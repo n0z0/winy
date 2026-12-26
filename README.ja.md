@@ -62,6 +62,8 @@ Winy にテレメトリはありません。ネットワークを使う場面は
 
 開発者の方は [DEV.md](DEV.md) をご覧ください。
 
+[コード署名ポリシー (Code signing policy)](CODE_SIGNING.md)
+
 ## ライセンス
 
 [MIT](LICENSE-MIT) または [Apache-2.0](LICENSE-APACHE)。[Lemxy と貢献者](CONTRIBUTORS.md)の成果に基づいています。

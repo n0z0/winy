@@ -2,6 +2,23 @@
 
 **Status:** Winy releases are **not code-signed**, so Windows SmartScreen may warn about them. Updates are checked against a manifest signed with this repository's own key (`update-key.pub`).
 
+## Who does what
+
+| Role | Who |
+|---|---|
+| Committers and reviewers | [@n0z0](https://github.com/n0z0). Changes from anybody else come as a pull request and are reviewed before they go in |
+| Approvers of a release | [@n0z0](https://github.com/n0z0) |
+
+## How a release is made
+
+- Releases are built by [GitHub Actions](.github/workflows/release.yml) from the source in this repository, after the tests have passed. Nothing built on a private computer is published.
+- Every program in a release is built from this repository. Libraries come from [crates.io](https://crates.io) at the versions fixed in `Cargo.lock`, and from `vendor/`.
+- Every program names itself in its file details: product name "Winy" and what it is.
+
+## Where Winy comes from
+
+Winy started from the open source work of Lemxy and its contributors, under the MIT and Apache-2.0 licenses. It is now developed separately, under its own name and by its own maintainer. Everyone whose work is in it is listed in [CONTRIBUTORS.md](CONTRIBUTORS.md).
+
 ## Privacy
 
 Winy has no telemetry, analytics or accounts. It connects to the network only as follows:

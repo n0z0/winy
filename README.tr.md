@@ -62,6 +62,8 @@ Bir sorun mu var? [Issue açın](https://github.com/n0z0/winy/issues/new); Windo
 
 Geliştiriciler: [DEV.md](DEV.md).
 
+[Kod imzalama ilkesi (Code signing policy)](CODE_SIGNING.md)
+
 ## Lisans
 
 [MIT](LICENSE-MIT) veya [Apache-2.0](LICENSE-APACHE). [Lemxy ve katkıda bulunanların](CONTRIBUTORS.md) çalışmasına dayanır.

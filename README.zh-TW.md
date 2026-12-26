@@ -62,6 +62,8 @@ Winy 沒有遙測。它何時使用網路請見[隱私權說明](CODE_SIGNING.md
 
 開發人員請看 [DEV.md](DEV.md)。
 
+[程式碼簽署政策 (Code signing policy)](CODE_SIGNING.md)
+
 ## 授權
 
 [MIT](LICENSE-MIT) 或 [Apache-2.0](LICENSE-APACHE)。以 [Lemxy 和貢獻者](CONTRIBUTORS.md)的成果為基礎。

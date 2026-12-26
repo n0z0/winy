@@ -62,6 +62,8 @@ Winy каждый час ищет обновления и ставит их са
 
 Разработчикам: [DEV.md](DEV.md).
 
+[Политика подписи кода (Code signing policy)](CODE_SIGNING.md)
+
 ## Лицензия
 
 [MIT](LICENSE-MIT) или [Apache-2.0](LICENSE-APACHE). Основано на работе [Lemxy и участников](CONTRIBUTORS.md).

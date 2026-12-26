@@ -6,8 +6,8 @@
 // rs-shell --overlay    run NEXT TO explorer.exe (it stays the shell): topbar + desktop + keep the bar alive. Started at logon by the "rs-overlay" scheduled task (HKCU Run as the fallback).
 // Put it next to topbar.exe. Recovery from a black screen: Ctrl+Alt+Del -> Task Manager -> run explorer.exe,
 // then `rs-shell --disable`; or sign in as another admin and run `reg delete` on the key printed by --enable.
-// Also: starts `rust-explorer.exe --desktop` (desktop icons), Win+D = show desktop / bring the windows back (winy-common),
-// Win+E = file manager (rust-explorer.exe if next to us). Put rust-explorer.exe next to rs-shell.exe.
+// Also: starts `winy-explorer.exe --desktop` (desktop icons), Win+D = show desktop / bring the windows back (winy-common),
+// Win+E = file manager (winy-explorer.exe if next to us). Put winy-explorer.exe next to winy-shell.exe.
 // shortcuts: Win+D only minimizes ordinary top-level windows (no per-monitor / virtual-desktop logic),
 // Run .exe entries are started directly via winy_common::launch::new_instance (CreateProcessW / ShellExecuteW; Task Manager's disabled list in StartupApproved is honoured; no
 // RunOnce, no startup-delay rules), topbar's "open" still shells out to explorer.exe for /select; upgrade when those matter.
@@ -91,7 +91,7 @@ mod tests {
         let base = std::env::temp_dir().join(format!("winy-find-explorer-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let (own, pf) = (base.join("own"), base.join("pf"));
-        let (rx_dir, top_dir) = (pf.join("rust-explorer"), pf.join("topbar"));
+        let (rx_dir, top_dir) = (pf.join("winy-explorer"), pf.join("topbar"));
         std::fs::create_dir_all(&own).unwrap();
         std::fs::create_dir_all(&rx_dir).unwrap();
         std::fs::create_dir_all(&top_dir).unwrap();
@@ -99,23 +99,23 @@ mod tests {
         // Missing everywhere: None.
         assert_eq!(find_explorer(&own, &pf), None);
 
-        // Directory named rust-explorer.exe is ignored.
-        let own_exe = own.join("rust-explorer.exe");
+        // Directory named winy-explorer.exe is ignored.
+        let own_exe = own.join("winy-explorer.exe");
         std::fs::create_dir(&own_exe).unwrap();
         assert_eq!(find_explorer(&own, &pf), None);
         std::fs::remove_dir(&own_exe).unwrap();
 
         // Fallback to topbar's folder.
-        let top_exe = top_dir.join("rust-explorer.exe");
+        let top_exe = top_dir.join("winy-explorer.exe");
         std::fs::write(&top_exe, b"top").unwrap();
         assert_eq!(find_explorer(&own, &pf), Some(top_exe));
 
-        // Program Files\rust-explorer takes precedence over topbar.
-        let rx_exe = rx_dir.join("rust-explorer.exe");
+        // Program Files\winy-explorer takes precedence over topbar.
+        let rx_exe = rx_dir.join("winy-explorer.exe");
         std::fs::write(&rx_exe, b"rx").unwrap();
         assert_eq!(find_explorer(&own, &pf), Some(rx_exe));
 
-        // Next to rs-shell.exe takes precedence over Program Files folders.
+        // Next to winy-shell.exe takes precedence over Program Files folders.
         std::fs::write(&own_exe, b"own").unwrap();
         assert_eq!(find_explorer(&own, &pf), Some(own_exe));
 
@@ -226,9 +226,9 @@ mod tests {
     #[test]
     fn night_light_entry_only_when_on() {
         let utf16 = |s: &str| s.encode_utf16().flat_map(u16::to_le_bytes).chain([0, 0]).collect::<Vec<u8>>();
-        let run = vec![("Steam".to_string(), 1, utf16("x")), ("WinyNightLight".to_string(), 1, utf16("\"C:\\Program Files\\rust-settings\\rust-settings.exe\" --nightlight"))];
+        let run = vec![("Steam".to_string(), 1, utf16("x")), ("WinyNightLight".to_string(), 1, utf16("\"C:\\Program Files\\winy-settings\\winy-settings.exe\" --nightlight"))];
         let c = night_light_cmd(&run, &[]).expect("entry found");
-        assert_eq!(split_exe_command(&c), Some((r"C:\Program Files\rust-settings\rust-settings.exe".to_string(), "--nightlight".to_string())));
+        assert_eq!(split_exe_command(&c), Some((r"C:\Program Files\winy-settings\winy-settings.exe".to_string(), "--nightlight".to_string())));
         let off = vec![("WinyNightLight".to_string(), 3, vec![3, 0, 0, 0])];
         assert_eq!(night_light_cmd(&run, &off), None, "turned off in Task Manager");
         let empty = vec![("WinyNightLight".to_string(), 1, vec![0, 0])];

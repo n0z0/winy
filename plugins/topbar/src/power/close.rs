@@ -85,7 +85,7 @@ fn wait_exit(pids: &[u32], max: std::time::Duration) {
 
 fn stop_with_arg(exe: &str, arg: &'static str) -> Vec<SavedProc> {
     use winy_common::proc;
-    let pids: Vec<u32> = proc::pids(exe).into_iter().filter(|&p| proc::cmdline(p).is_some_and(|c| c.contains(arg))).collect();
+    let pids: Vec<u32> = winy_common::renamed::pids(exe).into_iter().filter(|&p| proc::cmdline(p).is_some_and(|c| c.contains(arg))).collect();
     let mut saved: Vec<SavedProc> = Vec::new();
     for &p in &pids {
         if let Some(path) = proc::exe_path(p).map(PathBuf::from) {
@@ -108,13 +108,13 @@ impl CloseEnv for RealCloseEnv {
         winy_common::settings::explorer_ready()
     }
     fn stop_overlay(&mut self) -> Vec<SavedProc> {
-        stop_with_arg("rs-shell.exe", "--overlay")
+        stop_with_arg("winy-shell.exe", "--overlay")
     }
     fn release_host(&mut self) {
         unsafe { SendMessageW(self.bar, CLOSE_HOST, 0, 0); }
     }
     fn stop_desktop(&mut self) -> Vec<SavedProc> {
-        stop_with_arg("rust-explorer.exe", "--desktop")
+        stop_with_arg("winy-explorer.exe", "--desktop")
     }
     fn start_explorer(&mut self) -> bool {
         use winy_common::{proc, settings};

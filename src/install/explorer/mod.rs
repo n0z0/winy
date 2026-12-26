@@ -14,7 +14,7 @@ use service_control::{change_start, current_state, ensure_state, is_stopped};
 use service_state::{ServiceState, restore_start_and_state};
 
 pub(crate) fn rx_dir() -> PathBuf {
-    program_files().join("rust-explorer")
+    program_files().join("winy-explorer")
 }
 
 // ---------- rust-explorer: file manager + Explorer replacement ----------
@@ -80,7 +80,7 @@ fn remove_dword((key, name): Dword<'_>) -> Result<(), String> {
 
 pub(crate) fn rx_installed() -> bool {
     // An interrupted or damaged installation can still have registry changes to undo.
-    rx_dir().join("rust-explorer.exe").is_file()
+    moved::installed(r"winy-explorer\winy-explorer.exe")
         || !matches!(AUTO_RESTART_SHELL.load(trim_read), Ok(None))
 }
 
@@ -113,7 +113,7 @@ pub(crate) fn rx_install() -> Result<(), String> {
     // An older installation may already have applied the tweaks without saving the originals.
     let has_snapshot = AUTO_RESTART_SHELL.load(trim_read)?.is_some();
     let setup_pending = trim_read(RX_SETUP_PENDING)? == Some(1);
-    let first_setup = setup_pending || (!rx_dir().join("rust-explorer.exe").is_file() && !has_snapshot);
+    let first_setup = setup_pending || (!rx_dir().join("winy-explorer.exe").is_file() && !has_snapshot);
     let session_sid = init()?.sid.as_str();
     let saved_sid = winy_common::reg::get_text(RX_STATE, RX_USER_SID);
     let sid = folder_backup::resolve_target_sid(saved_sid.as_deref(), &export_sids(), Some(session_sid))
@@ -121,13 +121,13 @@ pub(crate) fn rx_install() -> Result<(), String> {
     let sid = sid.as_str();
     ensure_user_hive_loaded(sid)?;
     let mut stopped = false;
-    let r = with_payload(&["rust-explorer.exe", "rs-shell.exe"], |d| {
+    let r = with_payload(&["winy-explorer.exe", "winy-shell.exe"], |d| {
         // an antivirus may delete a freshly unpacked exe: find out before the running copies are stopped
-        for n in ["rust-explorer.exe", "rs-shell.exe"] {
+        for n in ["winy-explorer.exe", "winy-shell.exe"] {
             staged(&d.join(n))?;
         }
-        for n in ["rs-shell.exe", "rust-explorer.exe"] {
-            let _ = run("taskkill", &["/f", "/im", n]); // an update: a running exe cannot be overwritten
+        for n in ["winy-shell.exe", "winy-explorer.exe"] {
+            moved::taskkill(n); // an update: a running exe cannot be overwritten
         }
         stopped = true;
         fs::create_dir_all(rx_dir()).map_err(|e| e.to_string())?;
@@ -135,9 +135,9 @@ pub(crate) fn rx_install() -> Result<(), String> {
             run("reg", &["add", RX_STATE, "/f"])?;
             trim_write(RX_SETUP_PENDING, 1)?;
         }
-        let (fm, sh) = (rx_dir().join("rust-explorer.exe"), rx_dir().join("rs-shell.exe"));
-        put(&d.join("rust-explorer.exe"), &fm)?;
-        put(&d.join("rs-shell.exe"), &sh)?;
+        let (fm, sh) = (rx_dir().join("winy-explorer.exe"), rx_dir().join("winy-shell.exe"));
+        put(&d.join("winy-explorer.exe"), &fm)?;
+        put(&d.join("winy-shell.exe"), &sh)?;
         // folders and drives opened by other programs, the desktop, Win+R: rust-explorer. DelegateExecute is emptied on purpose:
         // while it is set, Windows ignores the command and uses Explorer's built-in handler.
         // Another file manager's verbs (Directory Opus, Total Commander) are exported first, once, and imported back on uninstall.
@@ -205,9 +205,9 @@ pub(crate) fn rx_install() -> Result<(), String> {
         }
         Ok(())
     });
-    // An update that failed after the overlay was stopped (the antivirus took the new rs-shell.exe, a registry write was
+    // An update that failed after the overlay was stopped (the antivirus took the new winy-shell.exe, a registry write was
     // denied): start the installed one again instead of leaving the session without its desktop until the next sign-in.
-    if r.is_err() && stopped && !first_setup && rx_dir().join("rs-shell.exe").is_file() && crate::task::run("rs-overlay").is_err() {
+    if r.is_err() && stopped && !first_setup && rx_dir().join("winy-shell.exe").is_file() && crate::task::run("rs-overlay").is_err() {
         let _ = Command::new(winy_common::launch::system_program("explorer.exe")).arg(rx_lnk()).spawn();
     }
     r
@@ -225,12 +225,12 @@ pub(crate) fn rx_uninstall() -> Result<(), String> {
         }
         return remove_dword(RX_SETUP_PENDING);
     }
-    if !has_snapshot && !rx_dir().join("rust-explorer.exe").is_file() {
+    if !has_snapshot && !rx_dir().join("winy-explorer.exe").is_file() {
         return Ok(());
     }
     let service_restore = restore_service_trim();
     // Windows may restart its shell again; our hooks off; then the shell back, unelevated, only if none is running
-    if !AUTO_RESTART_SHELL.restore(trim_read, trim_write, remove_dword)? && rx_dir().join("rust-explorer.exe").is_file() {
+    if !AUTO_RESTART_SHELL.restore(trim_read, trim_write, remove_dword)? && rx_dir().join("winy-explorer.exe").is_file() {
         WARN.lock().unwrap().push(MISSING_AUTO_RESTART_BACKUP.get().into());
     }
     let saved_sid = winy_common::reg::get_text(RX_STATE, RX_USER_SID);
@@ -265,8 +265,8 @@ pub(crate) fn rx_uninstall() -> Result<(), String> {
         }
         if errs.is_empty() { Ok(()) } else { Err(errs.join("; ")) }
     };
-    for n in ["rs-shell.exe", "rust-explorer.exe"] {
-        let _ = run("taskkill", &["/f", "/im", n]);
+    for n in ["winy-shell.exe", "winy-explorer.exe"] {
+        moved::taskkill(n);
     }
     winy_common::settings::ensure_explorer_shell();
     // Hand back the shell even on a failed import. Keep the executable and every export for retry.

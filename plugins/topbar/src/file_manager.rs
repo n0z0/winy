@@ -24,7 +24,7 @@ fn default_rust_link(exe: &str, installed: &std::path::Path) -> bool {
     if key(&installed.to_string_lossy()) == exe {
         return true;
     }
-    [("LOCALAPPDATA", r"plugin-launcher\bin\rust-explorer.exe"), ("ProgramFiles", r"topbar\rust-explorer.exe")]
+    [("LOCALAPPDATA", r"plugin-launcher\bin\winy-explorer.exe"), ("LOCALAPPDATA", r"plugin-launcher\bin\rust-explorer.exe"), ("ProgramFiles", r"topbar\rust-explorer.exe"), ("ProgramFiles", r"rust-explorer\rust-explorer.exe")]
         .iter().any(|(base, path)| std::env::var_os(base).is_some_and(|base| key(&PathBuf::from(base).join(path).to_string_lossy()) == exe))
 }
 
@@ -64,7 +64,7 @@ pub(super) unsafe fn target(path: &str, installed: &std::path::Path) -> Option<T
 }
 
 pub(super) unsafe fn window(w: HWND, exe: &str) -> bool {
-    if !std::path::Path::new(exe).file_name().is_some_and(|name| name.eq_ignore_ascii_case("rust-explorer.exe")) {
+    if !std::path::Path::new(exe).file_name().is_some_and(|name| ["winy-explorer.exe", "rust-explorer.exe"].iter().any(|n| name.eq_ignore_ascii_case(n))) {
         return false;
     }
     let mut class = [0; 32];
@@ -89,7 +89,7 @@ mod tests {
     fn replacement_is_visible_from_the_hook_thread() {
         // kb_hook (WH_KEYBOARD_LL) runs on its own thread: what load_pins sets on the UI thread must be process-wide
         let prev = replacement();
-        let exe = Some(PathBuf::from(r"C:\Program Files\rust-explorer\rust-explorer.exe"));
+        let exe = Some(PathBuf::from(r"C:\Program Files\winy-explorer\winy-explorer.exe"));
         set_replacement(exe.clone());
         let seen = std::thread::spawn(replacement).join().unwrap();
         set_replacement(prev);

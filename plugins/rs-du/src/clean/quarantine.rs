@@ -3,7 +3,7 @@ use crate::*;
 
 fn qroot(drive: char) -> PathBuf { PathBuf::from(format!(r"{}:\.rs-du-quarantine", drive.to_ascii_uppercase())) }
 
-/// The list of quarantined items lives next to rs-du.exe (Program Files, admin-only), not in the quarantine folder: under a
+/// The list of quarantined items lives next to winy-cleaner.exe (Program Files, admin-only), not in the quarantine folder: under a
 /// drive root any user can create and edit files, and a forged row would make this elevated process delete or move any path.
 fn mpath(drive: char) -> PathBuf {
     env::current_exe().expect("exe path").with_file_name(format!("quarantine-{}.tsv", drive.to_ascii_uppercase()))

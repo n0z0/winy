@@ -98,7 +98,7 @@ pub(crate) fn overlay() {
     let hk = find_exe("reshell.exe");
     if hk.exists() { log(&format!("reshell spawn -> {:?}", quiet(&hk).spawn().map(|_| ()))); }
     let _ = wp.join(); // the BMP conversion (only on a fresh install or a new wallpaper) finishes before the desktop paints it
-    let desktop = find_explorer_exe().unwrap_or_else(|| dir().join("rust-explorer.exe"));
+    let desktop = find_explorer_exe().unwrap_or_else(|| dir().join("winy-explorer.exe"));
     let up = || unsafe { !FindWindowW(wide("Progman").as_ptr(), wide("rs-desktop").as_ptr()).is_null() };
     if policy.custom_desktop && desktop.exists() && !up() { log(&format!("desktop spawn -> {:?}", quiet(&desktop).arg("--desktop").spawn().map(|_| ()))); }
     if replace {
@@ -214,7 +214,7 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
 /// A missing copy or one that dies within 3 s (it started nothing yet) leaves false: the loader then does the job itself.
 pub(crate) fn bootstrap() -> bool {
     let Ok(base) = std::env::var("LOCALAPPDATA") else { return false };
-    let real = PathBuf::from(base).join(r"plugin-launcher\bin\rs-shell.exe");
+    let real = PathBuf::from(base).join(r"plugin-launcher\bin\winy-shell.exe");
     let me = std::env::current_exe().and_then(|p| p.canonicalize()).ok();
     let age = |p: &PathBuf| p.metadata().and_then(|m| m.modified()).ok();
     // an older user copy is a leftover (nothing writes there any more): the installed shell runs itself

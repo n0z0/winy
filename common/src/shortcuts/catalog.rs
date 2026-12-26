@@ -75,10 +75,10 @@ impl Tool {
     }
     pub fn is_installed(self) -> bool {
         match self {
-            Tool::Search => pf(r"rs-search\rs.exe") || pf(r"rs-search\rs-launcher.exe"),
+            Tool::Search => pf(r"winy-search\winy-search.exe") || pf(r"winy-search\winy-launcher.exe"),
             Tool::Topbar => pf(r"topbar\topbar.exe") || user_bin("topbar.exe") || !crate::proc::pids("topbar.exe").is_empty(),
-            Tool::Explorer => pf(r"rust-explorer\rust-explorer.exe") || pf(r"winy-files\rs-files.exe") || user_bin("rust-explorer.exe"),
-            Tool::TaskMgr => pf(r"rtaskmgr\rtaskmgr-win32.exe"),
+            Tool::Explorer => pf(r"winy-explorer\winy-explorer.exe") || pf(r"winy-files\winy-files.exe") || user_bin("winy-explorer.exe"),
+            Tool::TaskMgr => pf(r"winy-taskmgr\winy-taskmgr.exe"),
             Tool::PhotoView => pf(r"photoview\photoview.exe"),
             Tool::WizTree => {
                 pf(r"winy-disk\wiztree.exe")

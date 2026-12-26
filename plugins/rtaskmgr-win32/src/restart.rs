@@ -114,7 +114,7 @@ mod tests {
     #[test]
     fn rust_explorer_and_user_groups_are_not_explorer() {
         assert!(is_explorer(Some(r"C:\Windows\Explorer.EXE")));
-        assert!(!is_explorer(Some(r"C:\Program Files\rust-explorer\rust-explorer.exe")));
+        assert!(!is_explorer(Some(r"C:\Program Files\winy-explorer\winy-explorer.exe")));
         assert!(!is_explorer(None)); // the row of a user on the Users page
         assert!(!offered(&Row { icon_path: Some(r"C:\Windows\notepad.exe".into()), pids: shell_pid().into_iter().collect(), ..Default::default() }));
     }

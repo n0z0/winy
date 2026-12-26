@@ -25,8 +25,8 @@ if ($Undo) {
 }
 
 $src = @{
-    'rs-shell.exe'      = "$root\target\release\rs-shell.exe"
-    'rust-explorer.exe' = "$root\target\release\rust-explorer.exe"
+    'winy-shell.exe'      = "$root\target\release\rs-shell.exe"
+    'winy-explorer.exe' = "$root\target\release\rust-explorer.exe"
     'topbar.exe'        = "$root\target\release\topbar.exe"
     'reshell.exe'       = "$root\target\release\reshell.exe"
 }
@@ -39,13 +39,13 @@ foreach ($k in $src.Keys) {
     Copy-Item $src[$k] $to -Force
 }
 Get-ChildItem $bin -Filter *.old -ErrorAction SilentlyContinue | ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
-reg add $run /v rs-overlay /t REG_SZ /d "`"$bin\rs-shell.exe`" --overlay" /f | Out-Null
+reg add $run /v rs-overlay /t REG_SZ /d "`"$bin\winy-shell.exe`" --overlay" /f | Out-Null
 "overlay: starts at sign-in from $bin"
 # Folders and drives opened from other programs / the desktop / Win+R open in rust-explorer. DelegateExecute is emptied on
 # purpose: while it is set, Windows ignores the command and uses Explorer's built-in handler.
 foreach ($k in $folderKeys) {
     New-Item "$k\command" -Force | Out-Null
-    Set-ItemProperty "$k\command" -Name '(default)' -Value "`"$bin\rust-explorer.exe`" `"%1`""
+    Set-ItemProperty "$k\command" -Name '(default)' -Value "`"$bin\winy-explorer.exe`" `"%1`""
     Set-ItemProperty "$k\command" -Name 'DelegateExecute' -Value ''
 }
 'folders: open in rust-explorer (undo: scripts\user-mode.ps1 -Undo)'

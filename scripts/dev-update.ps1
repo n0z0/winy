@@ -6,13 +6,15 @@ param([Parameter(Mandatory)][ValidateSet('topbar', 'rs-shell', 'rust-explorer', 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $bin = "$env:LOCALAPPDATA\plugin-launcher\bin"
-$exe = "$Name.exe"
-if (-not (Test-Path "$bin\rs-shell.exe")) { throw "run scripts\user-mode.ps1 first" }
+$exe = @{ 'rs-shell' = 'winy-shell.exe'; 'rust-explorer' = 'winy-explorer.exe' }[$Name] # the installed name of the package's exe
+if (-not $exe) { $exe = "$Name.exe" }
+$built = "$Name.exe"
+if (-not (Test-Path "$bin\winy-shell.exe")) { throw "run scripts\user-mode.ps1 first" }
 Push-Location $root; cargo build --release -p $Name; $rc = $LASTEXITCODE; Pop-Location
 if ($rc -ne 0) { throw "cargo build failed" }
 $to = "$bin\$exe"
 if (Test-Path $to) { Rename-Item $to ("$exe." + (Get-Date -Format HHmmssfff) + '.old') -Force }
-Copy-Item "$root\target\release\$exe" $to -Force
+Copy-Item "$root\target\release\$built" $to -Force
 Get-ChildItem $bin -Filter "$exe.*.old" | ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
 switch ($Name) {
     'topbar'  { Stop-Process -Name topbar -Force -ErrorAction SilentlyContinue; "topbar stopped: rs-shell starts the new one in a few seconds" }

@@ -199,7 +199,7 @@ pub(crate) unsafe fn read_link(lnk: &[u16], has_args: Option<&mut bool>, factory
         sl.GetPath(&mut b, null_mut(), 0).ok()?;
         let path = String::from_utf16_lossy(&b[..b.iter().position(|&c| c == 0)?]);
         if !path.is_empty() {
-            return Some(path);
+            return Some(winy_common::renamed::here(path)); // a pin made before v0.8.32
         }
         // shell links without a file target (the File Explorer pin) usually take their icon from the app's exe:
         // "%windir%\explorer.exe,0" -> match the app's windows by that exe

@@ -14,6 +14,7 @@ mod menu_util;
 #[allow(clippy::duplicate_mod)]
 mod menu;
 mod drop_util;
+pub mod moved_links;
 mod drop;
 mod tab_drop;
 

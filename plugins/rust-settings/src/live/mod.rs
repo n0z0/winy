@@ -1,7 +1,7 @@
 //! rust-settings: live wallpapers. With Wallpaper Engine installed, it plays them: every Workshop subscription (scenes, web
 //! pages and videos; a new one shows up the next time Settings opens) and the user's own videos (Videos\Winy Wallpapers)
 //! go to it through its command line (`-control openWallpaper`), and what it shows is read from its config.json. Without
-//! it there are only the user's own videos, played by rs-wallpaper.exe next to this exe.
+//! it there are only the user's own videos, played by winy-wallpaper.exe next to this exe.
 
 use super::*;
 use std::{cell::Cell, path::Path, path::PathBuf};
@@ -132,9 +132,9 @@ pub fn play(video: Option<&str>) -> Result<(), String> {
         engine_play(&exe, video);
         return Ok(());
     }
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("rs-wallpaper.exe");
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("winy-wallpaper.exe");
     if video.is_some() && !exe.is_file() {
-        return Err(t!("Нет rs-wallpaper.exe: переустановите «Параметры» через Winy", "rs-wallpaper.exe is missing: reinstall Settings with Winy", ja: "rs-wallpaper.exe がありません。Winy で設定を再インストールしてください", pt: "Falta rs-wallpaper.exe: reinstale as Configurações pelo Winy", zh: "缺少 rs-wallpaper.exe：请用 Winy 重新安装“设置”", es: "Falta rs-wallpaper.exe: reinstala Configuración con Winy", de: "rs-wallpaper.exe fehlt: Einstellungen mit Winy neu installieren", fr: "rs-wallpaper.exe est absent : réinstallez Paramètres avec Winy", tr: "rs-wallpaper.exe yok: Ayarlar’ı Winy ile yeniden kurun", tw: "缺少 rs-wallpaper.exe：請用 Winy 重新安裝「設定」", ko: "rs-wallpaper.exe가 없습니다. Winy로 설정을 다시 설치하세요", uk: "Немає rs-wallpaper.exe: перевстановіть «Параметри» через Winy").into());
+        return Err(t!("Нет winy-wallpaper.exe: переустановите «Параметры» через Winy", "winy-wallpaper.exe is missing: reinstall Settings with Winy", ja: "winy-wallpaper.exe がありません。Winy で設定を再インストールしてください", pt: "Falta winy-wallpaper.exe: reinstale as Configurações pelo Winy", zh: "缺少 winy-wallpaper.exe：请用 Winy 重新安装“设置”", es: "Falta winy-wallpaper.exe: reinstala Configuración con Winy", de: "winy-wallpaper.exe fehlt: Einstellungen mit Winy neu installieren", fr: "winy-wallpaper.exe est absent : réinstallez Paramètres avec Winy", tr: "winy-wallpaper.exe yok: Ayarlar’ı Winy ile yeniden kurun", tw: "缺少 winy-wallpaper.exe：請用 Winy 重新安裝「設定」", ko: "winy-wallpaper.exe가 없습니다. Winy로 설정을 다시 설치하세요", uk: "Немає winy-wallpaper.exe: перевстановіть «Параметри» через Winy").into());
     }
     let mut live = Live::load();
     live.set_video(screen().as_deref(), video.unwrap_or_default());

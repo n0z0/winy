@@ -17,7 +17,7 @@ fn pin_file() -> PathBuf {
 
 pub(in crate::fly) fn pinned_load() {
     let next = match std::fs::read_to_string(pin_file()) {
-        Ok(s) => crate::start_pins::PinLayout::parse_with_default(&s, default_group_name()),
+        Ok(s) => crate::start_pins::PinLayout::parse_with_default(&winy_common::renamed::here(s), default_group_name()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Default::default(),
         Err(_) => return, // unreadable: keep what we have rather than save an empty list over it
     };
@@ -94,7 +94,7 @@ fn loose_worker() -> &'static (Mutex<Option<(u64, String, isize)>>, Condvar) {
     LOOSE_WORK.get_or_init(|| {
         let pair = (Mutex::new(None), Condvar::new());
         crate::shared::spawn(|| {
-            let rs = PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_default()).join(r"rs-search\rs.exe");
+            let rs = PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_default()).join(r"winy-search\winy-search.exe");
             let (lock, cvar) = LOOSE_WORK.get().unwrap();
             let mut last_done = 0u64;
             loop {
@@ -121,7 +121,7 @@ fn loose_worker() -> &'static (Mutex<Option<(u64, String, isize)>>, Condvar) {
                 if q.chars().count() < 2 || !rs.is_file() {
                     continue;
                 }
-                // straight to the service's pipe: no rs.exe process per query (and no full disk scan when the service is down)
+                // straight to the service's pipe: no winy-search.exe process per query (and no full disk scan when the service is down)
                 let mut found = winy_common::search::ask_all(&q);
                 // like Windows' Start: no loose .exe (every app folder's helpers), only the desktop's shortcuts (#610)
                 if crate::opt(crate::Opt::StartAll) == 0 {

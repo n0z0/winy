@@ -38,6 +38,10 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-wintools-links.ps1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./scripts/test-wintools-links.ps1
+      - name: Update from the old program names (throwaway machine)
+        if: matrix.name == 'build' && github.ref == 'refs/heads/winy'
+        timeout-minutes: 15
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-renamed.ps1
       - name: Clippy and tests
         run: powershell -ExecutionPolicy Bypass -File scripts\check.ps1
       - uses: actions/upload-artifact@v4

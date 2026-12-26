@@ -89,7 +89,7 @@ fn remove_in_with(
     let mut stopped = clear_video(live, &target);
     if stopped { save(live)?; }
     stopped |= stop_engine(&target);
-    // rs-wallpaper.exe polls wallpaper.txt every 500 ms and Wallpaper Engine may close its handle asynchronously.
+    // winy-wallpaper.exe polls wallpaper.txt every 500 ms and Wallpaper Engine may close its handle asynchronously.
     remove_with_retry(
         if stopped { REMOVE_RETRY_COUNT } else { 0 },
         || std::fs::remove_file(&target),

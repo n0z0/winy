@@ -54,6 +54,8 @@ Winy cherche les mises à jour toutes les heures et les installe tout seul. Une 
 
 Winy n’a pas de télémétrie. Les cas où il utilise le réseau sont décrits dans les [notes de confidentialité](CODE_SIGNING.md#privacy). Windows Update, Defender et SmartScreen restent actifs, car ils protègent votre PC.
 
+**Paramètres → Sécurité → Fuites connues** ferme des failles utilisées par de vraies attaques, et Winy avertit avant de lancer une commande ou un raccourci piégé.
+
 ## Aide
 
 Un problème ? [Ouvrez une issue](https://github.com/n0z0/winy/issues/new) en indiquant votre version de Windows et ce que vous avez installé.

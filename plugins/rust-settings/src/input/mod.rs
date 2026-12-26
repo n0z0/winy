@@ -133,6 +133,8 @@ pub(super) unsafe fn display_or_mute(_hwnd: HWND, op: Op) {
         Op::AutoTime => clock::toggle_auto(),
         Op::SetTime => unsafe { open_prompt(_hwnd, Prompt::Time) },
         Op::UploadBlock => security::upload_block(),
+        Op::Shield(i) => security::shield(i),
+        Op::ShieldAll => security::shield_all(),
         Op::UploadAdd => unsafe { open_prompt(_hwnd, Prompt::UploadSite) },
         Op::HotName => unsafe { open_prompt(_hwnd, Prompt::HotName) },
         Op::HotPass => unsafe { open_prompt(_hwnd, Prompt::HotPass) },

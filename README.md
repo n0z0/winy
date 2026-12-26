@@ -54,6 +54,8 @@ Winy looks for updates every hour and installs them by itself. A small window sh
 
 Winy has no telemetry. When it uses the network is listed in the [privacy notes](CODE_SIGNING.md#privacy). Windows Update, Defender and SmartScreen stay on, because they keep your PC safe.
 
+**Settings → Security → Known leaks** closes gaps that real attacks use, and Winy warns before a trap command or shortcut runs.
+
 ## Help
 
 Something is wrong? [Open an issue](https://github.com/n0z0/winy/issues/new) and say which Windows version you have and what you installed.

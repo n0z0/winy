@@ -54,6 +54,8 @@ Winy は 1 時間ごとに更新を確認し、自動でインストールしま
 
 Winy にテレメトリはありません。ネットワークを使う場面は[プライバシーの説明](CODE_SIGNING.md#privacy)にあります。Windows Update、Defender、SmartScreen は PC を守るためオンのままです。
 
+**設定 → セキュリティ → 既知の漏えい経路** で、実際の攻撃に使われる穴をふさげます。罠のコマンドやショートカットを実行する前には Winy が警告します。
+
 ## ヘルプ
 
 問題がありますか? [issue を作成](https://github.com/n0z0/winy/issues/new)し、Windows のバージョンとインストールしたものを書いてください。

@@ -62,6 +62,8 @@ pub(crate) unsafe fn run_selected(h: HWND, line: &str, admin: bool) {
     if admin && !run::can_admin(&file) { return; }
     AllowSetForegroundWindow(u32::MAX);
     hide(h);
+    // what was run before was looked at then
+    if !run::history().iter().any(|l| l == line.trim()) && !winy_common::bait::allowed(0, &run::expand(line), true) { return; }
     if start_cmd(file, args, admin, Some(line)) {
         run::remember(line);
     }

@@ -55,6 +55,7 @@ fn split_address_cmd(raw: &str) -> Option<(&str, &str)> {
 
 fn run_address_cmd(h: HWND, raw: &str, dir: &Path) -> bool {
     let Some((exe, args)) = split_address_cmd(raw) else { return false };
+    if !winy_common::bait::allowed(h as isize, raw, true) { return true; } // dealt with: nothing to look for on the disk
     let cwd = if console_dir(dir) {
         Some(dir.to_path_buf())
     } else {
@@ -145,7 +146,7 @@ pub(super) fn icon_of(p: &PathBuf, dir: bool) -> i32 {
         a != u32::MAX && a & 0x5 != 0 // READONLY | SYSTEM
     };
     let path = p.to_string_lossy();
-    if custom || (!dir && own_icon_type(&ext)) {
+    if (custom || (!dir && own_icon_type(&ext))) && !winy_common::bait::icon_calls_out(p, dir) {
         let mut fi: SHFILEINFOW = unsafe { std::mem::zeroed() };
         // it fails for what is not on the disk as a file (an entry of a ZIP): the general icon then
         if unsafe { SHGetFileInfoW(w(&path).as_ptr(), 0, &mut fi, size_of::<SHFILEINFOW>() as u32, SHGFI_SYSICONINDEX | SHGFI_SMALLICON) } != 0 { return fi.iIcon; }

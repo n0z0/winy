@@ -86,6 +86,9 @@ pub fn run_task(cmd: &str) -> bool {
     if cmd.is_empty() {
         return false;
     }
+    if !winy_common::bait::allowed(0, cmd, true) {
+        return true; // the person took it back: no "not found"
+    }
     unsafe {
         let mut si: STARTUPINFOW = std::mem::zeroed();
         si.cb = size_of::<STARTUPINFOW>() as u32;

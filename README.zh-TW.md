@@ -54,6 +54,8 @@ Winy 每小時檢查更新並自動安裝。更新進行中和完成時會顯示
 
 Winy 沒有遙測。它何時使用網路請見[隱私權說明](CODE_SIGNING.md#privacy)。Windows Update、Defender 和 SmartScreen 保持開啟，因為它們保護您的電腦。
 
+**設定 → 安全性 → 已知的外洩途徑** 可封堵真實攻擊所利用的漏洞；執行陷阱命令或捷徑之前，Winy 會發出警告。
+
 ## 協助
 
 遇到問題？請[提交 issue](https://github.com/n0z0/winy/issues/new)，說明 Windows 版本和已安裝的元件。

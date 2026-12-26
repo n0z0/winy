@@ -54,6 +54,8 @@ Winy는 매시간 업데이트를 확인해 스스로 설치합니다. 업데이
 
 Winy에는 원격 분석이 없습니다. 네트워크를 사용하는 경우는 [개인 정보 안내](CODE_SIGNING.md#privacy)에 있습니다. Windows 업데이트, Defender, SmartScreen은 PC를 보호하므로 켜져 있습니다.
 
+**설정 → 보안 → 알려진 유출 경로**는 실제 공격에 쓰이는 틈을 막고, Winy는 함정 명령이나 바로 가기를 실행하기 전에 경고합니다.
+
 ## 도움말
 
 문제가 있나요? [이슈를 열고](https://github.com/n0z0/winy/issues/new) Windows 버전과 설치한 항목을 알려 주세요.

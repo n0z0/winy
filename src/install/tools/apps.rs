@@ -24,6 +24,9 @@ pub(crate) fn st_uninstall() -> Result<(), String> {
     if exe.is_file() && i18n::reg::exists(r"HKLM\SOFTWARE\Winy\secure-dns", None) {
         out(&exe.display().to_string(), &["--sec", "dns", "off"])?;
     }
+    if exe.is_file() && i18n::reg::exists(r"HKLM\SOFTWARE\Winy\shield", None) {
+        out(&exe.display().to_string(), &["--sec", "shield", "all", "0"])?; // the known leaks: as Windows had them
+    }
     i18n::upload_guard::set_block(&[]); // the sites blocked in Settings open again
     let _ = run("reg", &["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "WinyWallpaper", "/f"]);
     tool_remove("rust-settings.exe", &st_dir(), Some("Winy Settings")); // also ends the night-light helper (same exe)

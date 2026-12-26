@@ -54,6 +54,8 @@ Winy her saat güncelleme arar ve kendisi kurar. Küçük bir pencere güncellem
 
 Winy’de telemetri yoktur. Ağı ne zaman kullandığı [gizlilik notlarında](CODE_SIGNING.md#privacy) yazılıdır. Windows Update, Defender ve SmartScreen bilgisayarınızı koruduğu için açık kalır.
 
+**Ayarlar → Güvenlik → Bilinen sızıntılar** gerçek saldırıların kullandığı açıkları kapatır; Winy, tuzak bir komut veya kısayol çalışmadan önce uyarır.
+
 ## Yardım
 
 Bir sorun mu var? [Issue açın](https://github.com/n0z0/winy/issues/new); Windows sürümünüzü ve ne kurduğunuzu yazın.

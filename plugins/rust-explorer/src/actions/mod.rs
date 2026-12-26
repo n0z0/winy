@@ -259,6 +259,7 @@ fn shell_open(h: HWND, p: PathBuf) {
     let hw = h as usize; // HWND is not Send
     let path = p;
     std::thread::spawn(move || unsafe {
+        if !winy_common::bait::file_allowed(hw as isize, &path) { return; }
         let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
         // like Explorer: the program starts in the file's folder (games look for files next to it)
         let (file, dir) = (w(&path.to_string_lossy()), path.parent().map(|d| w(&d.to_string_lossy())));

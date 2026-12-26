@@ -69,6 +69,7 @@ pub(super) fn parse_op(args: &[String]) -> Option<SecOp> {
         [cmd, val] if cmd == "clock-auto" => Some(SecOp::Clock(ClockOp::Auto(bit(val)?))),
         [cmd] if cmd == "clock-sync" => Some(SecOp::Clock(ClockOp::Sync)),
         [cmd, t] if cmd == "clock-set" && clock::parse_time(t).is_some() => Some(SecOp::Clock(ClockOp::Time(t.clone()))),
+        [cmd, id, val] if cmd == "shield" => shield::IDS.into_iter().chain(["all"]).find(|i| i == id).zip(bit(val)).map(|(i, on)| SecOp::Shield(i, on)),
         [cmd, off] if cmd == "sites" && off == "off" => Some(SecOp::BlockSites(vec![])),
         [cmd, list] if cmd == "sites" => {
             let sites: Vec<String> = list.split(',').map(String::from).collect();
@@ -93,6 +94,7 @@ pub(super) fn encode_op(op: &SecOp) -> Vec<String> {
         SecOp::Clock(ClockOp::Auto(on)) => vec!["--sec".into(), "clock-auto".into(), b(*on)],
         SecOp::Clock(ClockOp::Sync) => vec!["--sec".into(), "clock-sync".into()],
         SecOp::Clock(ClockOp::Time(t)) => vec!["--sec".into(), "clock-set".into(), t.clone()],
+        SecOp::Shield(id, on) => vec!["--sec".into(), "shield".into(), id.to_string(), b(*on)],
         SecOp::BlockSites(s) => vec!["--sec".into(), "sites".into(), if s.is_empty() { "off".into() } else { s.join(",") }],
         SecOp::BrowserRule(id) => vec!["--sec".into(), "rule".into(), id.clone()],
     }
@@ -228,6 +230,7 @@ pub(super) fn apply_op(op: &SecOp) -> bool {
         SecOp::Clock(ClockOp::Auto(on)) => clock::apply_auto(*on),
         SecOp::Clock(ClockOp::Sync) => clock::sync_now(),
         SecOp::Clock(ClockOp::Time(t)) => clock::apply_time(t),
+        SecOp::Shield(id, on) => shield::apply(id, *on),
         SecOp::BlockSites(s) => winy_common::upload_guard::set_block(s),
         SecOp::BrowserRule(id) if id == "restore" => browser_rules::put_back(),
         SecOp::BrowserRule(id) => browser_rules::remove(id),

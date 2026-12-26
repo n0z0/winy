@@ -51,6 +51,7 @@ enum SecView {
     History,
     Sensors,
     Autoruns,
+    Shield,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,6 +119,7 @@ enum SecOp {
     SecureDns(String),   // a provider's id or "off"
     BrowserRule(String), // "Chrome|Policy" or "restore"
     Clock(ClockOp),
+    Shield(&'static str, bool), // see shield.rs
     BlockSites(Vec<String>), // the upload guard's block; none lifts it
 }
 
@@ -133,7 +135,7 @@ pub(super) fn page_title() -> String {
     title_of(VIEW.get())
 }
 
-const VIEWS: [SecView; 7] = [SecView::Threats, SecView::Firewall, SecView::AppBrowser, SecView::Device, SecView::History, SecView::Sensors, SecView::Autoruns];
+const VIEWS: [SecView; 8] = [SecView::Threats, SecView::Firewall, SecView::AppBrowser, SecView::Device, SecView::History, SecView::Sensors, SecView::Autoruns, SecView::Shield];
 
 /// The titles of the sub-pages, for the search.
 pub(super) fn view_titles() -> Vec<String> {
@@ -156,6 +158,7 @@ fn title_of(view: SecView) -> String {
         SecView::Device => t!("Безопасность устройства", "Device security", ja: "デバイス セキュリティ", pt: "Segurança do dispositivo", zh: "设备安全性", es: "Seguridad del dispositivo", de: "Gerätesicherheit", fr: "Sécurité de l’appareil", tr: "Cihaz güvenliği", tw: "裝置安全性", ko: "장치 보안", uk: "Безпека пристрою").into(),
         SecView::Sensors => t!("Камера и микрофон", "Camera & microphone", ja: "カメラとマイク", pt: "Câmera e microfone", zh: "摄像头和麦克风", es: "Cámara y micrófono", de: "Kamera und Mikrofon", fr: "Caméra et microphone", tr: "Kamera ve mikrofon", tw: "攝影機與麥克風", ko: "카메라 및 마이크", uk: "Камера й мікрофон").into(),
         SecView::Autoruns => t!("Что запускается само", "What starts by itself", ja: "自動で起動するもの", pt: "O que inicia sozinho", zh: "自行启动的项目", es: "Lo que se inicia solo", de: "Was von selbst startet", fr: "Ce qui démarre tout seul", tr: "Kendiliğinden başlayanlar", tw: "自行啟動的項目", ko: "스스로 시작되는 항목", uk: "Що запускається саме").into(),
+        SecView::Shield => t!("Известные утечки", "Known leaks", ja: "既知の漏えい経路", pt: "Vazamentos conhecidos", zh: "已知的泄露途径", es: "Fugas conocidas", de: "Bekannte Lecks", fr: "Fuites connues", tr: "Bilinen sızıntılar", tw: "已知的外洩途徑", ko: "알려진 유출 경로", uk: "Відомі витоки", cs: "Známé úniky").into(),
         SecView::History => t!("Журнал защиты", "Protection history", ja: "保護の履歴", pt: "Histórico de proteção", zh: "保护历史记录", es: "Historial de protección", de: "Schutzverlauf", fr: "Historique de protection", tr: "Koruma geçmişi", tw: "保護歷程記錄", ko: "보호 기록", uk: "Журнал захисту").into(),
     }
 }
@@ -165,6 +168,7 @@ fn title_of(view: SecView) -> String {
 pub(super) fn forget() {
     *THREATS.lock().unwrap() = None;
     *DEF.lock().unwrap() = None;
+    shield::forget_state();
 }
 
 
@@ -179,6 +183,7 @@ mod paint;
 mod rows;
 mod autoruns;
 mod sensors;
+mod shield;
 mod status;
 mod uploads;
 mod wmi;
@@ -191,6 +196,7 @@ pub(super) use paint::{paint_home, subtitle};
 pub(super) use rows::{on_label, rows};
 pub(super) use autoruns::{autorun_all, autorun_manage, autorun_warn};
 pub(super) use sensors::sensor_warn;
+pub(super) use shield::{shield, shield_all};
 pub(super) use uploads::{upload_add, upload_block, upload_remove, upload_warn};
 pub(super) use status::{edge_smartscreen_on, pua_on};
 
@@ -247,6 +253,8 @@ mod tests {
             SecOp::AddExclusion(r"C:\My Projects\Build\".into()),
             SecOp::RemoveExclusion(r"C:\Temp".into()),
             SecOp::SecureDns("quad9".into()),
+            SecOp::Shield("smb", true),
+            SecOp::Shield("all", false),
             SecOp::BrowserRule("Chrome|PolicyName".into()),
             SecOp::BlockSites(vec!["scribd.com".into(), "studocu.com".into()]),
             SecOp::BlockSites(vec![]),

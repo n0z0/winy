@@ -135,7 +135,7 @@ pub(crate) enum Op {
     UploadWarn,  // the upload guard, see security/uploads.rs
     UploadBlock,
     SensorWarn, AutorunWarn, Zone, AutoTime, SetTime, AddKeyboard, // see security/sensors.rs, autoruns.rs and clock/
-    UploadAdd, // asks for a site
+    UploadAdd, Shield(usize), ShieldAll, // asks for a site; see security/shield.rs
 }
 
 /// The languages the drop-down offers, in the order it shows them.

@@ -36,6 +36,7 @@ Use it with `#[macro_use] extern crate winy_common;` at the crate root.
 | `sensors.rs` | who used the camera, microphone and location, from Windows' own record; first uses |
 | `autoruns/` (`mod`, `command`, `sources`, `tasks`), `signature.rs` | everything that starts by itself and what is new in it; who signed a file, offline, Windows' catalogs included (feature `autoruns`) |
 | `known.rs` | "seen before" lists and on/off files in `%APPDATA%\Winy` |
+| `bait.rs` | trap commands and shortcuts (ClickFix, hidden .lnk lines, icons on strangers' servers): ask `allowed` / `file_allowed` before starting what a person typed or opened |
 | `upload_guard.rs` | public upload sites: the user's list, when a window title calls for a warning, the browser block |
 | `quiet.rs` | the "Do not disturb" switch shared by the bar and the notification centre |
 | `crash.rs` | `log_panics(name)`, first in `main`: writes a panic to `%LOCALAPPDATA%\Winy\<name>-crash.log` |

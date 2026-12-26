@@ -139,12 +139,18 @@ pub(super) fn cards() -> Vec<CardInfo> {
             badge: Badge::None,
             target: CardTarget::View(SecView::Autoruns),
         },
+        CardInfo {
+            title: title_of(SecView::Shield),
+            sub: shield::summary(),
+            badge: if shield::all_on() { Badge::Ok } else { Badge::None }, // a choice, no fault
+            target: CardTarget::View(SecView::Shield),
+        },
     ]
 }
 
 pub(super) const CARD_TOP: i32 = HEAD + 20;
 pub(super) const CARD_H: i32 = 176;
-pub(super) const CARDS_N: usize = 10;
+pub(super) const CARDS_N: usize = 11;
 pub(super) const CARD_GAP: i32 = 14;
 
 pub(super) fn grid_cols(area_logical: i32) -> usize {

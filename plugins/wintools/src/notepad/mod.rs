@@ -7,6 +7,7 @@ mod editing;
 mod find;
 mod ids;
 mod keys;
+mod kinds;
 mod lang;
 mod lines;
 mod look;
@@ -92,7 +93,13 @@ mod tests {
             let b = encode("a\r\nб", e).unwrap();
             assert_eq!(decode(&b), Some(("a\r\nб".to_string(), e)));
         }
-        assert_eq!(decode(&[0x4d, 0x5a, 0, 0]), None);
+        for e in [Enc::Utf16LeBare, Enc::Utf16BeBare] {
+            let b = encode("[Section]\r\nname=б\r\n", e).unwrap();
+            assert_eq!(decode(&b), Some(("[Section]\r\nname=б\r\n".to_string(), e)));
+        }
+        for none in [&[0x4d, 0x5a, 0, 0][..], &[1, 0, 2, 0, 3, 0], b"a\0", b"text with one \0 in it, no more.."] {
+            assert_eq!(decode(none), None);
+        }
     }
 
     #[test]

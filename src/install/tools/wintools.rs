@@ -1,6 +1,6 @@
 use super::*;
 use super::super::wintools_links::{self, OLD_NOTEPAD, WT_LINKS};
-use winy_common::assoc::{self, STORE_NOTEPAD_MENU, WT_REPLACES, WT_TYPES};
+use winy_common::assoc::{self, STORE_NOTEPAD_MENU, TEXT_MORE, WT_REPLACES, WT_TYPES};
 
 pub(crate) fn wt_dir() -> PathBuf {
     program_files().join("wintools")
@@ -83,6 +83,18 @@ pub(crate) fn wt_install() -> Result<(), String> {
     wt_redirect()
 }
 
+/// The types a tool is offered for.
+fn all_types(tool: &str, exts: &'static [&'static str]) -> impl Iterator<Item = &'static str> {
+    let more: &[&str] = if tool == "notepad" { &TEXT_MORE } else { &[] };
+    exts.iter().chain(more).copied()
+}
+
+/// An install from before Winypad was offered for more than plain text.
+fn types_missing() -> bool {
+    let last = format!(".{}", TEXT_MORE[TEXT_MORE.len() - 1]); // written last
+    reg_str(r"HKLM\SOFTWARE\Winy\wintools\notepad\Capabilities\FileAssociations", &last).is_none()
+}
+
 /// "Open with" and Default apps entries; Windows lets only the user pick the default.
 fn wt_open_with() -> Result<(), String> {
     let exe = wt_dir().join("wintools.exe").display().to_string();
@@ -101,7 +113,7 @@ fn wt_open_with() -> Result<(), String> {
         let caps = format!(r"SOFTWARE\Winy\wintools\{tool}\Capabilities");
         add(&format!(r"HKLM\{caps}"), Some("ApplicationName"), i18n::tables::extra(app, app))?;
         add(&format!(r"HKLM\{caps}"), Some("ApplicationDescription"), what)?;
-        for e in exts {
+        for e in all_types(tool, exts) {
             add(&format!(r"HKLM\{caps}\FileAssociations"), Some(&format!(".{e}")), prog)?;
             add(&format!(r"HKLM\SOFTWARE\Classes\.{e}\OpenWithProgids"), Some(prog), "")?;
         }
@@ -143,7 +155,7 @@ pub(crate) fn wt_update() {
     let given = reg_str(GIVEN, "Links");
     let late = wintools_links::not_given(given.as_deref());
     let new: Vec<&str> = WT_TYPES.iter().filter(|t| reg_str(REGISTERED, t.1).is_none()).map(|t| t.2).collect();
-    if !new.is_empty() || reg_str(REGISTERED, OLD_APP).is_some() {
+    if !new.is_empty() || types_missing() || reg_str(REGISTERED, OLD_APP).is_some() {
         soft("Open with", wt_open_with());
     }
     for (i, (ru, en, _)) in WT_LINKS.into_iter().enumerate().filter(|(_, l)| new.contains(&l.2) || late.contains(&l.2)) {
@@ -165,8 +177,8 @@ fn wt_menu_remove() {
 }
 
 fn wt_open_without() {
-    for (prog, app, _, _, exts) in WT_TYPES {
-        for e in exts {
+    for (prog, app, tool, _, exts) in WT_TYPES {
+        for e in all_types(tool, exts) {
             let _ = run("reg", &["delete", &format!(r"HKLM\SOFTWARE\Classes\.{e}\OpenWithProgids"), "/v", prog, "/f"]);
         }
         let _ = run("reg", &["delete", r"HKLM\SOFTWARE\RegisteredApplications", "/v", app, "/f"]);

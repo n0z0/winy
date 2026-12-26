@@ -1,7 +1,7 @@
 //! What each command number does. The menus, the shortcuts, the status line and macros all come through `run`.
 use super::codec::{Enc, ansi_to_string, decode};
 use super::lines::Op;
-use super::{conflict::compare_view, editing, find, ids::*, lang::LANGS, look, macros, menus, prefs, preview, print::print, session, split, state::*, tabs::*};
+use super::{conflict::compare_view, editing, find, ids::*, kinds, lang::LANGS, look, macros, menus, prefs, preview, print::print, session, split, state::*, tabs::*};
 use crate::{gui::*, sci::{self, msgs::*}};
 use windows_sys::Win32::{
     Graphics::Gdi::*,
@@ -18,7 +18,7 @@ pub(super) fn run(id: usize) {
     match id {
         NEW => new_tab(),
         OPEN => {
-            if let Some(p) = open_file(main_h(), "*.txt|*.txt|*.*|*.*|") {
+            if let Some(p) = open_file(main_h(), kinds::OPEN) {
                 open(p);
             }
         }
@@ -114,7 +114,7 @@ fn edits(id: usize) -> bool {
 fn picked(id: usize) {
     let e = edit();
     match id {
-        ENC_0..=144 => {
+        ENC_0..=146 => {
             let enc = Enc::ALL[id - ENC_0];
             if enc != doc().enc {
                 DOCS.with_borrow_mut(|d| (d[CUR.get()].enc, d[CUR.get()].text_id) = (enc, 0));

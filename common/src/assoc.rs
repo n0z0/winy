@@ -12,6 +12,14 @@ pub const WT_TYPES: [(&str, &str, &str, &str, &[&str]); 4] = [
     ("WinyPaint", "Winy Paint", "paint", "Picture", &["png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp"]),
 ];
 
+/// Further types that offer Winypad in "Open with". Not in WT_TYPES: the Default apps page counts those, and nobody sets fifty
+/// types by hand. Left out is what runs on a double-click (bat, ps1, reg, js, py) and what browsers, players and office programs
+/// open (html, xml, svg, csv, ts): Windows would ask again which program to use. "Edit in Winypad" covers these too.
+pub const TEXT_MORE: [&str; 60] = ["json", "jsonc", "json5", "yaml", "yml", "toml", "conf", "properties", "markdown", "rst", "nfo", "diff", "patch",
+    "sql", "sh", "bash", "zsh", "php", "rb", "c", "h", "cc", "cpp", "cxx", "hpp", "hxx", "cs", "java", "kt", "kts", "go", "rs", "swift", "dart", "lua",
+    "pas", "asm", "jl", "zig", "css", "scss", "less", "jsx", "tsx", "vue", "svelte", "tex", "bib", "srt", "vtt", "gradle", "cmake", "mk", "lock",
+    "gitignore", "gitattributes", "gitconfig", "editorconfig", "dockerignore", "npmrc"];
+
 /// Photo Viewer's types, in step with photoview's EXTS.
 pub const PV_EXTS: [&str; 11] = ["jpg", "jpeg", "jfif", "png", "bmp", "gif", "tif", "tiff", "webp", "heic", "avif"];
 pub const PV_PROG: &str = "WinyPhoto";
@@ -42,5 +50,6 @@ pub fn may_be_text(path: &std::path::Path) -> bool {
 fn notepad_is_offered_for_text_only() {
     let text = |n: &str| may_be_text(std::path::Path::new(n));
     assert!(text("a.txt") && text("b.RS") && text("Makefile") && text(".gitignore"));
+    assert!(TEXT_MORE.iter().all(|e| text(&format!("a.{e}")) && WT_TYPES.iter().all(|t| !t.4.contains(e))));
     assert!(!text("a.EXE") && !text("b.jpg") && !text("c.mp4") && !text("d.docx") && !text("e.lnk"));
 }

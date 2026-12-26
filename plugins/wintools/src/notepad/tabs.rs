@@ -3,7 +3,7 @@ use super::conflict::{Choice, compare_view, external_choice, read_only_view, rel
 use super::session::{clear_session, enabled as session_enabled, persist_session, schedule_save};
 use super::same_file::tab_of;
 use super::state::*;
-use super::{find, lang, look, prefs, split};
+use super::{find, kinds, lang, look, prefs, split};
 use crate::{gui::*, sci};
 use std::path::PathBuf;
 use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
@@ -130,13 +130,17 @@ pub(super) fn close_all() {
     unsafe { DestroyWindow(main_h()) };
 }
 
+fn save_types(d: &Doc) -> String {
+    kinds::save(d.path.as_deref(), lang::LANGS[look::lang_of(d.edit as HWND)].files)
+}
+
 pub(super) fn save(ask: bool) -> bool {
     let main = main_h();
     let mut d = doc();
     let picked = ask || d.path.is_none();
     if picked {
         let initial = d.path.as_ref().map_or(String::new(), |p| p.display().to_string());
-        let Some(p) = save_file(main, &initial, "*.txt|*.txt|*.*|*.*|") else { return false };
+        let Some(p) = save_file(main, &initial, &save_types(&d)) else { return false };
         d.path = Some(p);
         d.disk = None;
     } else if let Some(p) = d.path.clone() {
@@ -164,7 +168,7 @@ pub(super) fn save(ask: bool) -> bool {
                     }
                     Choice::SaveAs => {
                         let initial = p.display().to_string();
-                        let Some(np) = save_file(main, &initial, "*.txt|*.txt|*.*|*.*|") else { return false };
+                        let Some(np) = save_file(main, &initial, &save_types(&d)) else { return false };
                         d.path = Some(np);
                         d.disk = None;
                     }
@@ -216,12 +220,11 @@ pub(super) fn open(p: PathBuf) {
         Err(e) => return info(main, &format!("{}: {e}", p.display())),
     };
     let Some((s, enc)) = decode(&bytes) else {
-        if let Some(preview) = nul_preview(&bytes) {
-            let file = p.file_name().unwrap_or(p.as_os_str()).to_string_lossy();
-            let title = tf!("Только чтение (␀ = NUL) - {file}", "Read-only preview (␀ = NUL) - {file}", tw: "唯讀預覽（␀ = NUL） - {file}", uk: "Лише читання (␀ = NUL) - {file}", es: "Vista previa de solo lectura (␀ = NUL) - {file}");
-            return read_only_view(main, &title, &preview, false);
-        }
-        return info(main, &tf!("{}: это не текстовый файл", "{}: not a text file", tw: "{}: 這不是文字檔案", uk: "{}: це не текстовий файл", es: "{}: no es un archivo de texto", p.display()));
+        // never into a tab: saving it would ruin the file
+        let (preview, note) = nul_preview(&bytes).map_or_else(|| kinds::raw(&bytes), |s| (s, String::new()));
+        let file = format!("{}{note}", p.file_name().unwrap_or(p.as_os_str()).to_string_lossy());
+        let title = tf!("Только чтение (␀ = NUL) - {file}", "Read-only preview (␀ = NUL) - {file}", tw: "唯讀預覽（␀ = NUL） - {file}", uk: "Лише читання (␀ = NUL) - {file}", es: "Vista previa de solo lectura (␀ = NUL) - {file}");
+        return read_only_view(main, &title, &preview, false);
     };
     let d = doc();
     if d.path.is_some() || modified(&d) || sci::len(d.edit as HWND) > 0 {

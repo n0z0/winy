@@ -47,6 +47,8 @@ fn enc_code(enc: Enc) -> &'static str {
         Enc::Utf16Le => "utf16le",
         Enc::Utf16Be => "utf16be",
         Enc::Ansi => "ansi",
+        Enc::Utf16LeBare => "utf16le-bare",
+        Enc::Utf16BeBare => "utf16be-bare",
     }
 }
 
@@ -57,6 +59,8 @@ fn parse_enc(s: &str) -> Option<Enc> {
         "utf16le" => Some(Enc::Utf16Le),
         "utf16be" => Some(Enc::Utf16Be),
         "ansi" => Some(Enc::Ansi),
+        "utf16le-bare" => Some(Enc::Utf16LeBare),
+        "utf16be-bare" => Some(Enc::Utf16BeBare),
         _ => None,
     }
 }

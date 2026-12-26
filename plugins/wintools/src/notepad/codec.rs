@@ -11,17 +11,22 @@ pub enum Enc {
     Utf16Le,
     Utf16Be,
     Ansi,
+    /// The same two without the mark at the start, as some programs export.
+    Utf16LeBare,
+    Utf16BeBare,
 }
 
 impl Enc {
-    pub(super) const ALL: [Enc; 5] = [Enc::Utf8, Enc::Utf8Bom, Enc::Utf16Le, Enc::Utf16Be, Enc::Ansi];
+    pub(super) const ALL: [Enc; 7] = [Enc::Utf8, Enc::Utf8Bom, Enc::Utf16Le, Enc::Utf16Be, Enc::Ansi, Enc::Utf16LeBare, Enc::Utf16BeBare];
 
     pub(super) fn name(self) -> &'static str {
         match self {
             Enc::Utf8 => "UTF-8",
             Enc::Utf8Bom => "UTF-8 BOM",
-            Enc::Utf16Le => "UTF-16 LE",
-            Enc::Utf16Be => "UTF-16 BE",
+            Enc::Utf16Le => "UTF-16 LE BOM",
+            Enc::Utf16Be => "UTF-16 BE BOM",
+            Enc::Utf16LeBare => "UTF-16 LE",
+            Enc::Utf16BeBare => "UTF-16 BE",
             Enc::Ansi => "ANSI",
         }
     }
@@ -52,15 +57,29 @@ pub(super) fn string_to_ansi(s: &str) -> Option<Vec<u8>> {
     (n > 0 && ansi_to_string(&b) == s).then_some(b)
 }
 
+fn utf16(b: &[u8], f: fn([u8; 2]) -> u16) -> Option<String> {
+    b.len().is_multiple_of(2).then(|| String::from_utf16(&b.chunks(2).map(|c| f([c[0], c[1]])).collect::<Vec<_>>()).ok()).flatten()
+}
+
+/// UTF-16 without its mark: the zero bytes stand on one side of the pairs only, often, and what comes out is clean text.
+fn bare_utf16(b: &[u8]) -> Option<(String, Enc)> {
+    let zeros = |side: usize| b.iter().skip(side).step_by(2).filter(|&&x| x == 0).count();
+    let (first, second) = (zeros(0), zeros(1));
+    let (s, enc) = match (first, second) {
+        (0, n) if n * 8 >= b.len() => (utf16(b, u16::from_le_bytes)?, Enc::Utf16LeBare),
+        (n, 0) if n * 8 >= b.len() => (utf16(b, u16::from_be_bytes)?, Enc::Utf16BeBare),
+        _ => return None,
+    };
+    (b.len() >= 4 && !s.chars().any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t' | '\x0c'))).then_some((s, enc))
+}
+
 /// None = not a text file.
 pub fn decode(b: &[u8]) -> Option<(String, Enc)> {
-    let utf16 = |b: &[u8], f: fn([u8; 2]) -> u16| {
-        b.len().is_multiple_of(2).then(|| String::from_utf16(&b.chunks(2).map(|c| f([c[0], c[1]])).collect::<Vec<_>>()).ok()).flatten()
-    };
     let r = match b {
         [0xEF, 0xBB, 0xBF, rest @ ..] => (String::from_utf8(rest.to_vec()).ok()?, Enc::Utf8Bom),
         [0xFF, 0xFE, rest @ ..] => (utf16(rest, u16::from_le_bytes)?, Enc::Utf16Le),
         [0xFE, 0xFF, rest @ ..] => (utf16(rest, u16::from_be_bytes)?, Enc::Utf16Be),
+        _ if b.contains(&0) => return bare_utf16(b),
         _ => match std::str::from_utf8(b) {
             Ok(s) => (s.to_string(), Enc::Utf8),
             Err(_) => (ansi_to_string(b), Enc::Ansi),
@@ -89,6 +108,8 @@ pub fn encode(s: &str, e: Enc) -> Option<Vec<u8>> {
         Enc::Utf8Bom => [&[0xEF, 0xBB, 0xBF], s.as_bytes()].concat(),
         Enc::Utf16Le => [0xFF, 0xFE].into_iter().chain(s.encode_utf16().flat_map(u16::to_le_bytes)).collect(),
         Enc::Utf16Be => [0xFE, 0xFF].into_iter().chain(s.encode_utf16().flat_map(u16::to_be_bytes)).collect(),
+        Enc::Utf16LeBare => s.encode_utf16().flat_map(u16::to_le_bytes).collect(),
+        Enc::Utf16BeBare => s.encode_utf16().flat_map(u16::to_be_bytes).collect(),
         Enc::Ansi => string_to_ansi(s)?,
     })
 }

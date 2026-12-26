@@ -173,10 +173,10 @@ pub fn current_mods() -> u32 {
         | (if down(VK_LWIN) || down(VK_RWIN) { MOD_WIN } else { 0 })
 }
 
-/// rust-shortcuts.exe: where the installer puts it, else next to this program (a development build).
+/// winy-shortcuts.exe: where the installer puts it, else next to this program (a development build).
 pub fn tool_exe() -> Option<PathBuf> {
-    let installed = PathBuf::from(crate::launch::program_files_dir()).join(r"rust-shortcuts\rust-shortcuts.exe");
-    let beside = std::env::current_exe().ok().map(|e| e.with_file_name("rust-shortcuts.exe"));
+    let installed = PathBuf::from(crate::launch::program_files_dir()).join(r"winy-shortcuts\winy-shortcuts.exe");
+    let beside = std::env::current_exe().ok().map(|e| e.with_file_name("winy-shortcuts.exe"));
     [Some(installed), beside].into_iter().flatten().find(|p| p.is_file())
 }
 

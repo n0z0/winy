@@ -102,7 +102,7 @@ unsafe fn taskband_links() -> Vec<((String, String), PathBuf)> {
         let _ = std::fs::remove_file(e.path());
     });
     let tmp = dir.join("tmp.lnk");
-    let gone: Vec<String> = std::fs::read_to_string(unpinned_file()).unwrap_or_default().lines().map(str::to_string).collect();
+    let gone: Vec<String> = std::fs::read_to_string(unpinned_file()).unwrap_or_default().lines().map(|l| winy_common::renamed::here(l.to_string()).to_lowercase()).collect();
     let mut out = vec![];
     for (k, &a) in starts.iter().enumerate() {
         let b = starts.get(k + 1).copied().unwrap_or(blob.len());
@@ -164,7 +164,7 @@ pub(crate) unsafe fn load_pins() {
     // the Windows taskbar's own order (#90) and the pins that have no file in the folder (#93)
     let fav = taskband_links();
     // an order the user set (Move left / right) wins; pins not in it keep the order above, after the listed ones
-    let order: Vec<String> = std::fs::read_to_string(pin_order_file()).unwrap_or_default().lines().map(|l| l.to_lowercase()).collect();
+    let order: Vec<String> = std::fs::read_to_string(pin_order_file()).unwrap_or_default().lines().map(|l| winy_common::renamed::here(l.to_string()).to_lowercase()).collect();
     let files = arrange_pins(files, |f| pin_key(&wide(&f.to_string_lossy())), &fav, &order);
     let suppressed = std::fs::read_to_string(unpinned_file()).unwrap_or_default().lines().any(|s| s == file_manager::UNPINNED);
     PINS.set(load_pin_files(files, replacement.as_deref(), suppressed));

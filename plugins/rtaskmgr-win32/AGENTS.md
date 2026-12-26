@@ -1,6 +1,6 @@
 # rtaskmgr-win32
 
-The task manager (`Task manager.exe` in the payload). Installed as an IFEO Debugger for `taskmgr.exe`, so every start of Windows'
+The task manager (`winy-taskmgr.exe` in the payload). Installed as an IFEO Debugger for `taskmgr.exe`, so every start of Windows'
 Task Manager opens this one. Test with `scripts\check.ps1 -p rtaskmgr-win32`. User docs: `README.md`. Most source comments are in Russian.
 
 | File under `src/` | What |
@@ -20,4 +20,4 @@ Task Manager opens this one. Test with `scripts\check.ps1 -p rtaskmgr-win32`. Us
 | `sys/` (`mod`, `process`, `launch`, `diag`) | thin Win32 wrappers: services, priority, cores, suspend, elevation/launch, and diagnostics |
 | `single.rs`, `typeahead.rs` | one instance only; letter input on a list |
 
-`rs-du.exe` (the disk cleaner, `plugins/rs-du`) is installed next to it and is read by this program as a child process (UTF-8 output over a pipe).
+`winy-cleaner.exe` (the disk cleaner, `plugins/rs-du`) is installed next to it and is read by this program as a child process (UTF-8 output over a pipe).

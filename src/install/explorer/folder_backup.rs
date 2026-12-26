@@ -164,13 +164,13 @@ mod tests {
 
     #[test]
     fn matches_the_executable_even_with_argument_spacing() {
-        let exe = r"C:\Program Files\rust-explorer\rust-explorer.exe";
+        let exe = r"C:\Program Files\winy-explorer\winy-explorer.exe";
         assert!(uses_executable(&format!(" \t\"{exe}\"  \t\"%1\""), exe));
         assert!(uses_executable(&format!("\"{}\" --open \"%1\"", exe.to_uppercase()), exe));
         assert!(!uses_executable(&format!("\"{exe}.old\" \"%1\""), exe));
         assert!(!uses_executable(&format!("other.exe \"{exe}\""), exe));
         assert!(!uses_executable(&format!("\"{exe}\".old \"%1\""), exe));
-        assert!(uses_executable(r"C:\Winy\rust-explorer.exe  %1", r"C:\Winy\rust-explorer.exe"));
+        assert!(uses_executable(r"C:\Winy\winy-explorer.exe  %1", r"C:\Winy\winy-explorer.exe"));
     }
 
     #[test]

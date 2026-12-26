@@ -93,7 +93,7 @@ fn name_sid(account: &str) -> Option<String> {
 /// process list (WMI is not always reachable from an elevated installer) it answered "no shell" although the shell was
 /// right there.
 fn shell_sid(session: u32) -> Option<String> {
-    const NAMES: [&str; 4] = ["explorer.exe", "topbar.exe", "rust-explorer.exe", "rs-shell.exe"];
+    const NAMES: [&str; 6] = ["explorer.exe", "topbar.exe", "winy-explorer.exe", "winy-shell.exe", "rust-explorer.exe", "rs-shell.exe"];
     let mut best: Option<(usize, bool, String)> = None; // (rank of the name, same session, SID)
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);

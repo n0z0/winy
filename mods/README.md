@@ -16,7 +16,7 @@ Open Start: **Mod store** is pinned at the top and opens the store window (typin
 **New mod** at the bottom of the store creates `my-mod.rhai` from a template and opens it in Notepad. Save, open the search card (Alt+Space), and the mod is loaded. Check a file from a terminal:
 
 ```powershell
-& "C:\Program Files\rs-search\rs-launcher.exe" --check my-mod.rhai
+& "C:\Program Files\winy-search\winy-launcher.exe" --check my-mod.rhai
 ```
 
 ### The language

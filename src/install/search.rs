@@ -8,14 +8,14 @@ pub(crate) const SB_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion
 pub(crate) const SH_KEY: &str = r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SearchHost.exe";
 
 pub(crate) fn prog_dir() -> PathBuf {
-    program_files().join("rs-search")
+    program_files().join("winy-search")
 }
 
 /// What this plugin changed in the system (journal.rs). An install by an older launcher is read from STATE: the Windows
 /// defaults where it saved nothing.
 pub(crate) fn journal() -> Result<Journal, String> {
     let j = Journal::open("rust-search", || {
-        if run("reg", &["query", STATE]).is_err() && !prog_dir().join("rs.exe").is_file() {
+        if run("reg", &["query", STATE]).is_err() && !prog_dir().join("winy-search.exe").is_file() {
             return vec![]; // never installed
         }
         let ws = svc_mode(reg_dword(STATE, "WSearchStart"), reg_dword(STATE, "WSearchDelayed")).unwrap_or("delayed-auto");
@@ -53,14 +53,14 @@ pub(crate) fn kept_text(plugin: &str) -> Option<&'static str> {
 /// last: after an error the switch stands where it was and the same click tries again.
 pub(crate) fn set_keep_windows_search(keep: bool) -> Result<(), String> {
     WARN.lock().unwrap().clear();
-    if prog_dir().join("rs.exe").is_file() {
+    if prog_dir().join("winy-search.exe").is_file() {
         init()?; // whose taskbar setting it is
         let j = journal()?;
         // the launcher looks for the SearchHost block only when it starts, and from then on ends SearchHost
-        let running = run("taskkill", &["/f", "/im", "rs-launcher.exe"]).is_ok();
+        let running = moved::taskkill("winy-launcher.exe");
         let r = if keep { give_back_windows_search(&j) } else { block_windows_search(&j) };
         if running {
-            let _ = winy_common::launch::program(&prog_dir().join("rs-launcher.exe").to_string_lossy());
+            let _ = winy_common::launch::program(&prog_dir().join("winy-launcher.exe").to_string_lossy());
         }
         r?;
     }
@@ -105,11 +105,11 @@ pub(crate) fn install() -> Result<(), String> {
     if keep {
         give_back_windows_search(&j)?; // an update; before the launcher starts, which ends SearchHost while the block is there
     }
-    with_payload(&["rs.exe", "rs-launcher.exe"], |src| {
-        run(src.join("rs.exe").to_str().unwrap(), &["--install"])?; // copies itself to Program Files, registers boot tasks
-        let dst = prog_dir().join("rs-launcher.exe"); // must live somewhere stable: --autostart registers its own path
-        let _ = run("taskkill", &["/f", "/im", "rs-launcher.exe"]);
-        put(&src.join("rs-launcher.exe"), &dst)?;
+    with_payload(&["winy-search.exe", "winy-launcher.exe"], |src| {
+        run(src.join("winy-search.exe").to_str().unwrap(), &["--install"])?; // copies itself to Program Files, registers boot tasks
+        let dst = prog_dir().join("winy-launcher.exe"); // must live somewhere stable: --autostart registers its own path
+        moved::taskkill("winy-launcher.exe");
+        put(&src.join("winy-launcher.exe"), &dst)?;
         if logon_task("rs-launcher", &dst) {
             let _ = run("reg", &["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "rs-launcher", "/f"]);
         } else {
@@ -128,12 +128,12 @@ pub(crate) fn install() -> Result<(), String> {
 pub(crate) fn uninstall() -> Result<(), String> {
     // Restore Windows Search before removing the launcher. An error leaves the plugin available for a retry.
     journal()?.undo()?;
-    let _ = run("taskkill", &["/f", "/im", "rs-launcher.exe"]);
+    moved::taskkill("winy-launcher.exe");
     let _ = run("reg", &["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "rs-launcher", "/f"]);
     let _ = crate::task::delete("rs-launcher");
     start_wsearch();
     // run the unpacked copy: an exe cannot delete itself, so the installed one would leave its folder behind
-    let files = with_payload(&["rs.exe"], |src| run(src.join("rs.exe").to_str().unwrap(), &["--uninstall"]));
+    let files = with_payload(&["winy-search.exe"], |src| run(src.join("winy-search.exe").to_str().unwrap(), &["--uninstall"]));
     let _ = fs::remove_dir_all(prog_dir());
     // what the text search remembered about the user's files (the registry backups next to it stay)
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {

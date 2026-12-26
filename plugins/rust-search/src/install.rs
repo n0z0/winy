@@ -15,7 +15,7 @@ pub(crate) fn ps(script: &str) -> Result<String, String> {
 }
 
 pub(crate) fn install_dir() -> std::path::PathBuf {
-    std::path::Path::new(&env::var("ProgramFiles").unwrap_or_else(|_| "C:\\Program Files".into())).join("rs-search")
+    std::path::Path::new(&env::var("ProgramFiles").unwrap_or_else(|_| "C:\\Program Files".into())).join("winy-search")
 }
 
 /// Registers and starts one boot task per drive. A drive whose task was disabled (Task Scheduler, `Disable-ScheduledTask`)
@@ -56,7 +56,7 @@ pub(crate) fn install() -> Result<(), String> {
     }
     let _ = ps(&format!("Get-ScheduledTask -TaskName '{TASK}*' -ErrorAction SilentlyContinue | Stop-ScheduledTask; Start-Sleep 1"));
     let dir = install_dir();
-    let dst = dir.join("rs.exe");
+    let dst = dir.join("winy-search.exe");
     let me = env::current_exe().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|e| winy_common::tf!("{}: {e} (запустите от имени администратора)", "{}: {e} (run as admin)", zh: "{}：{e}（请以管理员身份运行）", ja: "{}: {e}（管理者として実行してください）", pt: "{}: {e} (execute como administrador)", cs: "{}: {e} (spusťte jako správce)", de: "{}: {e} (als Administrator ausführen)", fr: "{} : {e} (exécutez en tant qu’administrateur)", tr: "{}: {e} (yönetici olarak çalıştırın)", ko: "{}: {e} (관리자 권한으로 실행하세요)", tw: "{}：{e}（請以系統管理員身分執行）", uk: "{}: {e} (запустіть від імені адміністратора)", es: "{}: {e} (ejecuta como administrador)", dir.display()))?;
     if me.canonicalize().ok() != dst.canonicalize().ok() {

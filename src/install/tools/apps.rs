@@ -2,15 +2,15 @@ use super::*;
 use winy_common::assoc::{PV_APP, PV_EXTS, PV_PROG};
 
 pub(crate) fn st_install() -> Result<(), String> {
-    let r = tool_install("rust-settings.exe", &st_dir(), Some("Winy Settings")).and_then(|_| tool_install("rs-wallpaper.exe", &st_dir(), None));
+    let r = tool_install("winy-settings.exe", &st_dir(), Some("Winy Settings")).and_then(|_| tool_install("winy-wallpaper.exe", &st_dir(), None));
     // the update ended a playing video wallpaper: start it again (it exits at once when none is chosen)
-    let player = st_dir().join("rs-wallpaper.exe");
+    let player = st_dir().join("winy-wallpaper.exe");
     if player.is_file() {
         let _ = winy_common::launch::executable_args(&player, &[]);
     }
     // replacing the exe ended the night-light helper (same exe), and the filter then went away for good at the next game or
     // sleep. Only while it is on: a helper started with the filter off puts neutral colours over a calibrated screen.
-    let exe = st_dir().join("rust-settings.exe");
+    let exe = st_dir().join("winy-settings.exe");
     if exe.is_file() && reg_dword(r"HKCU\Software\Winy\NightLight", "Kelvin").is_some_and(|k| k > 0) {
         let _ = winy_common::launch::executable_args(&exe, &["--nightlight"]);
     }
@@ -18,9 +18,9 @@ pub(crate) fn st_install() -> Result<(), String> {
 }
 
 pub(crate) fn st_uninstall() -> Result<(), String> {
-    i18n::proc::kill_exe(&st_dir().join("rs-wallpaper.exe"));
+    moved::end_exe(&st_dir().join("winy-wallpaper.exe"));
     // the network's own DNS comes back while the program that knows it is still here
-    let exe = st_dir().join("rust-settings.exe");
+    let exe = st_dir().join("winy-settings.exe");
     if exe.is_file() && i18n::reg::exists(r"HKLM\SOFTWARE\Winy\secure-dns", None) {
         out(&exe.display().to_string(), &["--sec", "dns", "off"])?;
     }
@@ -29,7 +29,7 @@ pub(crate) fn st_uninstall() -> Result<(), String> {
     }
     i18n::upload_guard::set_block(&[]); // the sites blocked in Settings open again
     let _ = run("reg", &["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "WinyWallpaper", "/f"]);
-    tool_remove("rust-settings.exe", &st_dir(), Some("Winy Settings")); // also ends the night-light helper (same exe)
+    tool_remove("winy-settings.exe", &st_dir(), Some("Winy Settings")); // also ends the night-light helper (same exe)
     // what the night-light switch left for the user: its autostart value and its setting
     let _ = run("reg", &["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "WinyNightLight", "/f"]);
     let _ = run("reg", &["delete", r"HKCU\Software\Winy\NightLight", "/f"]);
@@ -44,11 +44,11 @@ pub(crate) fn st_uninstall() -> Result<(), String> {
 }
 
 pub(crate) fn ks_install() -> Result<(), String> {
-    tool_install("rust-shortcuts.exe", &ks_dir(), Some("Winy Shortcuts"))
+    tool_install("winy-shortcuts.exe", &ks_dir(), Some("Winy Shortcuts"))
 }
 
 pub(crate) fn ks_uninstall() -> Result<(), String> {
-    tool_remove("rust-shortcuts.exe", &ks_dir(), Some("Winy Shortcuts"));
+    tool_remove("winy-shortcuts.exe", &ks_dir(), Some("Winy Shortcuts"));
     Ok(())
 }
 
@@ -57,7 +57,7 @@ pub(crate) fn ks_uninstall() -> Result<(), String> {
 pub(crate) fn explorer_entry(replacing: bool) -> Result<(), String> {
     const NAME: &str = "Winy Explorer";
     let _ = fs::remove_file(start_lnk("Rust Explorer")); // its name up to v0.8.15
-    let (main, plain) = (rx_dir().join("rust-explorer.exe"), files_dir().join(FILES_EXE));
+    let (main, plain) = (rx_dir().join("winy-explorer.exe"), files_dir().join(FILES_EXE));
     if replacing && main.is_file() {
         shortcut(&start_lnk(NAME), &main, "")
     } else if plain.is_file() {
@@ -81,14 +81,14 @@ pub(crate) fn files_dir() -> PathBuf {
     program_files().join("winy-files")
 }
 
-pub(crate) const FILES_EXE: &str = "rs-files.exe";
+pub(crate) const FILES_EXE: &str = "winy-files.exe";
 
 pub(crate) fn files_install() -> Result<(), String> {
-    with_payload(&["rust-explorer.exe"], |d| {
+    with_payload(&["winy-explorer.exe"], |d| {
         let dst = files_dir().join(FILES_EXE);
-        i18n::proc::kill_exe(&dst);
+        moved::end_exe(&dst);
         fs::create_dir_all(files_dir()).map_err(|e| e.to_string())?;
-        put(&d.join("rust-explorer.exe"), &dst)?;
+        put(&d.join("winy-explorer.exe"), &dst)?;
         soft("Winy Explorer", explorer_entry(rx_installed()));
         Ok(())
     })

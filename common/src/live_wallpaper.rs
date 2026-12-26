@@ -1,4 +1,4 @@
-//! Video wallpapers: what rs-wallpaper.exe plays and how, written by rust-settings (%APPDATA%\Winy\wallpaper.txt).
+//! Video wallpapers: what winy-wallpaper.exe plays and how, written by rust-settings (%APPDATA%\Winy\wallpaper.txt).
 use std::path::PathBuf;
 
 #[derive(Clone, PartialEq, Debug)]

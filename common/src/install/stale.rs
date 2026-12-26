@@ -16,12 +16,12 @@ pub fn component_exe_paths(id: &str) -> Vec<PathBuf> {
     let pf = PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into()));
     match id {
         "topbar" => vec![pf.join(r"topbar\topbar.exe"), pf.join(r"topbar\reshell.exe"), pf.join(r"topbar\oxid-settings.exe")],
-        "rust-explorer" => vec![pf.join(r"rust-explorer\rs-shell.exe"), pf.join(r"rust-explorer\rust-explorer.exe")],
-        "rust-explorer-app" => vec![pf.join(r"winy-files\rs-files.exe")],
-        "rust-search" => vec![pf.join(r"rs-search\rs-launcher.exe"), pf.join(r"rs-search\rs.exe")],
-        "rtaskmgr-win32" => vec![pf.join(r"rtaskmgr\rtaskmgr-win32.exe")],
-        "rust-settings" => vec![pf.join(r"rust-settings\rust-settings.exe")],
-        "rust-shortcuts" => vec![pf.join(r"rust-shortcuts\rust-shortcuts.exe")],
+        "rust-explorer" => vec![pf.join(r"winy-explorer\winy-shell.exe"), pf.join(r"winy-explorer\winy-explorer.exe")],
+        "rust-explorer-app" => vec![pf.join(r"winy-files\winy-files.exe")],
+        "rust-search" => vec![pf.join(r"winy-search\winy-launcher.exe"), pf.join(r"winy-search\winy-search.exe")],
+        "rtaskmgr-win32" => vec![pf.join(r"winy-taskmgr\winy-taskmgr.exe")],
+        "rust-settings" => vec![pf.join(r"winy-settings\winy-settings.exe")],
+        "rust-shortcuts" => vec![pf.join(r"winy-shortcuts\winy-shortcuts.exe")],
         "winy-drop" => vec![pf.join(r"winy-drop\winy-drop.exe")],
         "photoview" => vec![pf.join(r"photoview\photoview.exe")],
         "wiztree" => vec![pf.join(r"winy-disk\wiztree.exe")],
@@ -33,11 +33,16 @@ pub fn component_exe_paths(id: &str) -> Vec<PathBuf> {
 }
 
 pub fn matches_exe_or_old(proc_path_lower: &str, target_lower: &str) -> bool {
-    proc_path_lower == target_lower || proc_path_lower.starts_with(&format!("{target_lower}.old"))
+    proc_path_lower == target_lower || proc_path_lower.starts_with(&format!("{target_lower}.old")) || under_old_name(proc_path_lower, target_lower)
+}
+
+/// The program as it was called before the update (see `renamed`).
+fn under_old_name(proc_path_lower: &str, target_lower: &str) -> bool {
+    crate::renamed::old_path(target_lower).is_some_and(|old| proc_path_lower == old || proc_path_lower.starts_with(&format!("{old}.old")))
 }
 
 pub fn is_running_stale(proc_path_lower: &str, target_lower: &str, created_100ns: Option<u64>, file_mtime_100ns: Option<u64>) -> bool {
-    if proc_path_lower.starts_with(&format!("{target_lower}.old")) {
+    if proc_path_lower.starts_with(&format!("{target_lower}.old")) || under_old_name(proc_path_lower, target_lower) {
         return true;
     }
     if proc_path_lower == target_lower {
@@ -185,13 +190,13 @@ pub fn restart_stale_component(
         }
         if id == "rust-explorer" {
             need_overlay = true;
-        } else if id == "rust-search" && target.ends_with(r"\rs.exe") {
+        } else if id == "rust-search" && target.ends_with(r"\winy-search.exe") {
             need_rs_search = true;
         } else if path.is_file() {
             let task = match file_name.as_str() {
                 "topbar.exe" => Some("topbar"),
                 "reshell.exe" => Some("reshell"),
-                "rs-launcher.exe" => Some("rs-launcher"),
+                "winy-launcher.exe" => Some("rs-launcher"),
                 _ => None,
             };
             relaunch.push((path.clone(), task));
@@ -205,7 +210,7 @@ pub fn restart_stale_component(
 
     if need_overlay && !run_task("rs-overlay") {
         let pf = PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into()));
-        let sh = pf.join(r"rust-explorer\rs-shell.exe");
+        let sh = pf.join(r"winy-explorer\winy-shell.exe");
         // Prefer starting rs-shell directly with the desktop user's normal token: `explorer.exe <shortcut>`
         // shows error -2147219195 when Explorer is replaced by Winy.
         if !(sh.is_file() && crate::launch::executable_args(&sh, &["--overlay"])) {
@@ -219,7 +224,7 @@ pub fn restart_stale_component(
     if need_rs_search && run_task_prefix("rs-search-") == 0 {
         use std::os::windows::process::CommandExt;
         let pf = PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into()));
-        let rs = pf.join(r"rs-search\rs.exe");
+        let rs = pf.join(r"winy-search\winy-search.exe");
         if rs.is_file() {
             let _ = std::process::Command::new(rs).arg("--install").creation_flags(0x0800_0000).status();
         }

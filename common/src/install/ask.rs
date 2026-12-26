@@ -23,7 +23,7 @@ pub fn arguments_of(pid: u32) -> String {
 
 /// A window with somebody's work in it, not the bar, the search or the desktop, which are started again without asking.
 pub fn has_work(exe: &str, args: &str) -> bool {
-    !matches!(exe, "topbar.exe" | "reshell.exe" | "rs-launcher.exe" | "rs.exe" | "rs-shell.exe") && args.split(' ').next() != Some("--desktop")
+    !matches!(exe, "topbar.exe" | "reshell.exe" | "winy-launcher.exe" | "winy-search.exe" | "winy-shell.exe") && args.split(' ').next() != Some("--desktop")
 }
 
 /// Whether it can be opened again just like that. wintools.exe is twelve programs in one: without a name it only shows its help.
@@ -83,8 +83,8 @@ mod tests {
 
     #[test]
     fn only_windows_with_work_are_asked() {
-        assert!(has_work("wintools.exe", "paint") && has_work("rust-explorer.exe", r"C:\Users"));
-        assert!(!has_work("topbar.exe", "") && !has_work("rust-explorer.exe", "--desktop"));
+        assert!(has_work("wintools.exe", "paint") && has_work("winy-explorer.exe", r"C:\Users"));
+        assert!(!has_work("topbar.exe", "") && !has_work("winy-explorer.exe", "--desktop"));
     }
 
     #[test]

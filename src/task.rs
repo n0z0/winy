@@ -3,7 +3,7 @@
 use std::path::Path;
 use windows::Win32::Foundation::{VARIANT_FALSE, VARIANT_TRUE};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
-use windows::Win32::System::TaskScheduler::{ITaskFolder, ITaskService, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN, TASK_LOGON_SERVICE_ACCOUNT, TaskScheduler};
+use windows::Win32::System::TaskScheduler::{ITaskFolder, ITaskService, TASK_CREATE_OR_UPDATE, TASK_ENUM_HIDDEN, TASK_LOGON_INTERACTIVE_TOKEN, TASK_LOGON_SERVICE_ACCOUNT, TaskScheduler};
 use windows::Win32::System::Variant::VARIANT;
 use windows::core::BSTR;
 
@@ -103,6 +103,46 @@ pub fn run_prefix(prefix: &str) -> usize {
         }
     }
     started
+}
+
+/// Changes the definition of the root-folder tasks that `ours` names, where `to` has another text for it. Whether a task is
+/// switched on, whom it runs as and who may start it stay; a running copy goes on. Returns how many changed, and the errors.
+pub fn rewrite(ours: impl Fn(&str) -> bool, to: impl Fn(&str) -> Option<String>) -> (usize, Vec<String>) {
+    let (mut n, mut errs) = (0, vec![]);
+    let v = VARIANT::default();
+    let folder = match root() {
+        Ok(f) => f,
+        Err(e) => return (0, vec![e]),
+    };
+    let tasks = match unsafe { folder.GetTasks(TASK_ENUM_HIDDEN.0) } {
+        Ok(t) => t,
+        Err(e) => return (0, vec![e.to_string()]),
+    };
+    for i in 1..=unsafe { tasks.Count() }.unwrap_or(0) {
+        let Ok(t) = (unsafe { tasks.get_Item(&VARIANT::from(i)) }) else { continue };
+        let Ok(name) = (unsafe { t.Name() }) else { continue };
+        if !ours(&name.to_string()) {
+            continue;
+        }
+        let r = unsafe { t.Xml() }.and_then(|xml| {
+            let Some(new) = to(&xml.to_string()) else { return Ok(false) };
+            let system = new.contains("<UserId>S-1-5-18</UserId>");
+            let logon = if system { TASK_LOGON_SERVICE_ACCOUNT } else { TASK_LOGON_INTERACTIVE_TOKEN };
+            let rights = unsafe { t.GetSecurityDescriptor(4) }.map(VARIANT::from).unwrap_or_default(); // 4 = the access list
+            let put = |sddl: &VARIANT| unsafe { folder.RegisterTask(&name, &BSTR::from(&new), TASK_CREATE_OR_UPDATE.0, &v, &v, logon, sddl) };
+            let off = unsafe { t.Enabled() }.is_ok_and(|on| on == VARIANT_FALSE);
+            let made = put(&rights).or_else(|_| put(&v))?;
+            if off {
+                unsafe { made.SetEnabled(VARIANT_FALSE) }?; // a drive somebody took out of the search stays out
+            }
+            Ok(true)
+        });
+        match r {
+            Ok(changed) => n += changed as usize,
+            Err(e) => errs.push(format!("task {name}: {e}")),
+        }
+    }
+    (n, errs)
 }
 
 /// Ends the running copies of a task: `delete` leaves them running (#1569).

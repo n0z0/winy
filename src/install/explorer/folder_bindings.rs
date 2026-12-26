@@ -55,8 +55,10 @@ pub(super) fn our_folder_binding(sid: &str, verb: &str) -> Result<bool, String> 
     use folder_backup::RegistryString;
     let subkey = format!(r"{}\command", folder_subkey(sid, verb));
     let RegistryString::Text(command) = folder_string(&subkey, "")? else { return Ok(false) };
-    let executable = rx_dir().join("rust-explorer.exe");
-    if !folder_backup::uses_executable(&command, &executable.to_string_lossy()) {
+    let executable = rx_dir().join("winy-explorer.exe");
+    let executable = executable.to_string_lossy();
+    let before = winy_common::renamed::old_path(&executable);
+    if !folder_backup::uses_executable(&command, &executable) && !before.is_some_and(|old| folder_backup::uses_executable(&command, &old)) {
         return Ok(false);
     }
     Ok(folder_string(&subkey, "DelegateExecute")?.allows_direct_command())

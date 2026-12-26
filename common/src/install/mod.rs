@@ -42,11 +42,11 @@ pub fn updater_exe() -> PathBuf {
     home().join("Winy Updater.exe")
 }
 
-/// `%ProgramFiles%\rust-settings\rust-settings.exe`.
+/// `%ProgramFiles%\winy-settings\winy-settings.exe`.
 pub fn settings_exe() -> PathBuf {
     PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into()))
-        .join("rust-settings")
-        .join("rust-settings.exe")
+        .join("winy-settings")
+        .join("winy-settings.exe")
 }
 
 /// True when Winy Settings is installed (in which case Settings handles updates and standalone Updater is removed).
@@ -162,12 +162,12 @@ pub fn component_label(id: &str) -> &'static str {
 pub fn installed_components_in(pf: &Path) -> Vec<(&'static str, &'static str)> {
     let checks: &[(&str, &str)] = &[
         ("topbar", r"topbar\topbar.exe"),
-        ("rust-explorer", r"rust-explorer\rust-explorer.exe"),
-        ("rust-explorer-app", r"winy-files\rs-files.exe"),
-        ("rust-search", r"rs-search\rs.exe"),
-        ("rtaskmgr-win32", r"rtaskmgr\rtaskmgr-win32.exe"),
-        ("rust-settings", r"rust-settings\rust-settings.exe"),
-        ("rust-shortcuts", r"rust-shortcuts\rust-shortcuts.exe"),
+        ("rust-explorer", r"winy-explorer\winy-explorer.exe"),
+        ("rust-explorer-app", r"winy-files\winy-files.exe"),
+        ("rust-search", r"winy-search\winy-search.exe"),
+        ("rtaskmgr-win32", r"winy-taskmgr\winy-taskmgr.exe"),
+        ("rust-settings", r"winy-settings\winy-settings.exe"),
+        ("rust-shortcuts", r"winy-shortcuts\winy-shortcuts.exe"),
         ("winy-drop", r"winy-drop\winy-drop.exe"),
         ("photoview", r"photoview\photoview.exe"),
         ("wiztree", r"winy-disk\wiztree.exe"),
@@ -229,10 +229,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("winy-components-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         for rel in [
-            r"rs-search\rs.exe",
-            r"rtaskmgr\rtaskmgr-win32.exe",
+            r"winy-search\winy-search.exe",
+            r"winy-taskmgr\winy-taskmgr.exe",
             r"winy-disk\wiztree.exe",
-            r"winy-files\rs-files.exe",
+            r"winy-files\winy-files.exe",
             r"wintools\wintools.exe",
             r"debloat\debloat.exe",
         ] {

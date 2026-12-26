@@ -5,7 +5,7 @@ use super::*;
 /// Shell (`GetShellWindow()`), File Explorer, and Winy Explorer launch unrelated user apps, so only
 /// the window's own process should be ended for them.
 pub(super) fn may_sweep_descendants(image: &str, is_shell: bool) -> bool {
-    !is_shell && !image.ends_with(r"\explorer.exe") && !image.ends_with(r"\rust-explorer.exe")
+    !is_shell && !image.ends_with(r"\explorer.exe") && ![r"\winy-explorer.exe", r"\rust-explorer.exe"].iter().any(|n| image.ends_with(n))
 }
 
 /// Every process of the app these windows belong to, the windows' own first. "End process" ended only the process
@@ -14,7 +14,7 @@ pub(super) fn may_sweep_descendants(image: &str, is_shell: bool) -> bool {
 /// keeps helpers and a tray process going, and some start again from a helper that was left.
 /// So: the app behind a Store frame instead of the frame host; everything those processes started; and every other
 /// process of the same program file in this session. Programs that belong to Windows get no same-image sweep, and
-/// the shell (`GetShellWindow()` / `explorer.exe`) and `rust-explorer.exe` get neither same-image nor descendant sweeps.
+/// the shell (`GetShellWindow()` / `explorer.exe`) and `winy-explorer.exe` get neither same-image nor descendant sweeps.
 ///
 /// Returns per-root descendant-sweep flags (length = number of window-owning roots) and the process list.
 unsafe fn app_processes(wins: &[HWND]) -> (Vec<bool>, Vec<u32>) {

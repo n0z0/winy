@@ -52,7 +52,7 @@ pub(crate) fn shells_run(script: &str) -> Result<(), String> {
 }
 
 pub(crate) fn bar_install() -> Result<(), String> {
-    with_payload(&["topbar.exe", "rs-du.exe", "reshell.exe", "oxid-settings.exe"], |d| {
+    with_payload(&["topbar.exe", "winy-cleaner.exe", "reshell.exe", "oxid-settings.exe"], |d| {
         fs::create_dir_all(bar_dir()).map_err(|e| e.to_string())?;
         let _ = run("taskkill", &["/f", "/im", "oxid-settings.exe"]);
         put(&d.join("oxid-settings.exe"), &bar_dir().join("oxid-settings.exe"))?;
@@ -60,7 +60,7 @@ pub(crate) fn bar_install() -> Result<(), String> {
         let _ = run("taskkill", &["/f", "/im", "topbar.exe"]);
         put(&d.join("topbar.exe"), &dst)?;
         fs::create_dir_all(tm_dir()).map_err(|e| e.to_string())?;
-        put(&d.join("rs-du.exe"), &tm_dir().join("rs-du.exe"))?; // topbar menu "Чистильщик диска"
+        put(&d.join("winy-cleaner.exe"), &tm_dir().join("winy-cleaner.exe"))?; // topbar menu "Чистильщик диска"
         let rsh = bar_dir().join("reshell.exe"); // Win+1/2/3 desktop hotkeys, no args = hotkeys
         let _ = run("taskkill", &["/f", "/im", "reshell.exe"]);
         put(&d.join("reshell.exe"), &rsh)?;
@@ -97,12 +97,12 @@ pub(crate) fn bar_uninstall() -> Result<(), String> {
     let _ = profile_uninstall();
     let exe = bar_dir().join("topbar.exe"); // a killed bar cannot restore the taskbar itself
     let r = if exe.is_file() { run(exe.to_str().unwrap(), &["--restore"]) } else { Ok(()) };
-    if !rx_dir().join("rust-explorer.exe").is_file() {
+    if !rx_dir().join("winy-explorer.exe").is_file() {
         winy_common::settings::ensure_explorer_shell(); // with rust-explorer still there, rs-shell keeps the session
     }
     if r.is_ok() {
         let _ = fs::remove_dir_all(bar_dir()); // a failed restore keeps the exe, so the uninstall can be repeated
     }
-    cleaner_release(tm_dir().join("rtaskmgr-win32.exe").is_file());
+    cleaner_release(tm_dir().join("winy-taskmgr.exe").is_file());
     r
 }

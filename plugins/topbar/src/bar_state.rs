@@ -25,7 +25,7 @@ pub(crate) const SHOWDESK: i32 = -13; // the thin strip right of the clock: show
 pub(crate) const GEAR: i32 = -12; // the gear at the left end: the bar's settings window
 pub(crate) const TOOLS: i32 = -41; // Win7: the dropdown that holds Search, Task View, Recycle Bin and the gear
 pub(crate) fn winy_settings() -> Option<PathBuf> {
-    std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join(r"rust-settings\rust-settings.exe")).filter(|p| p.is_file())
+    std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join(r"winy-settings\winy-settings.exe")).filter(|p| p.is_file())
 }
 pub(crate) const GEAR_X: (i32, i32) = (6, 36); // its left edge and width, before scaling (sc() is applied where used)
 pub(crate) const POW_R: i32 = -15; // Restart button next to the clock (#173)

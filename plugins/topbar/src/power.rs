@@ -111,8 +111,8 @@ mod tests {
                 ready_seq,
                 ready_i: 0,
                 start_ok,
-                overlay: vec![SavedProc { exe: PathBuf::from(r"C:\Program Files\rust-explorer\rs-shell.exe"), arg: "--overlay" }],
-                desktop: vec![SavedProc { exe: PathBuf::from(r"C:\Program Files\rust-explorer\rust-explorer.exe"), arg: "--desktop" }],
+                overlay: vec![SavedProc { exe: PathBuf::from(r"C:\Program Files\winy-explorer\winy-shell.exe"), arg: "--overlay" }],
+                desktop: vec![SavedProc { exe: PathBuf::from(r"C:\Program Files\winy-explorer\winy-explorer.exe"), arg: "--desktop" }],
                 log: vec![],
             }
         }

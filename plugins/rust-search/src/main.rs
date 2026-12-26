@@ -601,12 +601,12 @@ mod tests {
 
     #[test]
     fn reinstall_keeps_disabled_drive_tasks_off() {
-        let s = task_script(&['C', 'W'], r"C:\Program Files\rs-search\rs.exe", "S-1-5-21-1-2-3-1001");
+        let s = task_script(&['C', 'W'], r"C:\Program Files\winy-search\winy-search.exe", "S-1-5-21-1-2-3-1001");
         let (off, reg) = (s.find("$off = ").unwrap(), s.find("Register-ScheduledTask").unwrap());
         assert!(off < reg, "the disabled tasks are read before they are replaced");
         assert!(s[..reg].contains("Where-Object State -eq 'Disabled'"));
         assert!(s.contains("foreach ($d in 'C','W')"));
         assert!(s[reg..].contains("if ($off -contains $n) { Disable-ScheduledTask -TaskName $n"), "{s}");
-        assert!(s.contains(r#"-Execute 'C:\Program Files\rs-search\rs.exe' -Argument "-d $d --serve --allow S-1-5-21-1-2-3-1001""#), "{s}");
+        assert!(s.contains(r#"-Execute 'C:\Program Files\winy-search\winy-search.exe' -Argument "-d $d --serve --allow S-1-5-21-1-2-3-1001""#), "{s}");
     }
 }

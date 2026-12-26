@@ -1,4 +1,4 @@
-//! Client of the rust-search service (rs.exe --serve): one named pipe per indexed drive. Shared by rs, rs-launcher and topbar,
+//! Client of the rust-search service (winy-search.exe --serve): one named pipe per indexed drive. Shared by rs, rs-launcher and topbar,
 //! so asking for files never needs a new process.
 use std::{
     fs::{self, OpenOptions},

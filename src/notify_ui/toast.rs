@@ -41,7 +41,7 @@ fn toast_exe_path() -> PathBuf {
 
 fn toast_command() -> String {
     if i18n::install::settings_installed() {
-        // Point directly at unelevated rust-settings.exe so clicking the toast does not pop UAC twice.
+        // Point directly at unelevated winy-settings.exe so clicking the toast does not pop UAC twice.
         format!("\"{}\" \"%1\"", i18n::install::settings_exe().display())
     } else {
         format!("\"{}\" --apply-uri \"%1\"", toast_exe_path().display())
@@ -57,7 +57,7 @@ fn register_toast() {
     let _ = run("reg", &["add", &format!(r"{PROTO_KEY}\shell\open\command"), "/ve", "/t", "REG_SZ", "/d", &cmd, "/f"]);
 }
 
-/// Keeps an existing `winy-update://` protocol registration pointing at `rust-settings.exe` when Settings is
+/// Keeps an existing `winy-update://` protocol registration pointing at `winy-settings.exe` when Settings is
 /// installed, or at `Winy Updater.exe` when Settings is removed.
 pub(crate) fn refresh_toast_if_registered() {
     if out("reg", &["query", PROTO_KEY]).is_ok() {

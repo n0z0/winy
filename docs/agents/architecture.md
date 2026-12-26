@@ -19,15 +19,15 @@ parts of Windows. Each program is its own exe; none of them links to another. Th
 
 | Plugin (`PLUGINS` name) | Exe | What it is |
 |---|---|---|
-| `rust-search` | `rs.exe`, `rs-launcher.exe` | NTFS file search service (reads the MFT, follows the USN journal, answers over a named pipe) and the Alt+Space launcher. Own project: `plugins/rust-search/AGENTS.md`. |
-| `rtaskmgr-win32` | `Task manager.exe` | Task manager; installed as an IFEO Debugger for `taskmgr.exe`. Ships `rs-du.exe` next to it. |
+| `rust-search` | `winy-search.exe`, `winy-launcher.exe` | NTFS file search service (reads the MFT, follows the USN journal, answers over a named pipe) and the Alt+Space launcher. Own project: `plugins/rust-search/AGENTS.md`. |
+| `rtaskmgr-win32` | `winy-taskmgr.exe` | Task manager; installed as an IFEO Debugger for `taskmgr.exe`. Ships `winy-cleaner.exe` next to it. |
 | `topbar` | `topbar.exe`, `reshell.exe` | The taskbar replacement and its hotkey helper. `plugins/topbar/AGENTS.md`. |
-| `rust-explorer` | `rust-explorer.exe`, `rs-shell.exe` | File manager, desktop and shell replacement. `plugins/rust-explorer/AGENTS.md`. |
-| `rust-explorer-app` | `rust-explorer.exe` | The same file manager without replacing Explorer. |
+| `rust-explorer` | `winy-explorer.exe`, `winy-shell.exe` | File manager, desktop and shell replacement. `plugins/rust-explorer/AGENTS.md`. |
+| `rust-explorer-app` | `winy-explorer.exe` | The same file manager without replacing Explorer. |
 | `wiztree` | `wiztree.exe` | Disk usage treemap from the NTFS MFT, or a directory walk on ReFS and other file systems (`common::mft`). |
 | `photoview` | `photoview.exe` | Image viewer (WIC). |
-| `rust-settings` | `rust-settings.exe`, `rs-wallpaper.exe` | Settings app. `plugins/rust-settings/AGENTS.md`. `rs-wallpaper.exe` plays video wallpapers behind the desktop icons; the two talk through `%APPDATA%\Winy\wallpaper.txt` (`common/src/live_wallpaper.rs`). |
-| `rust-shortcuts` | `rust-shortcuts.exe` | Keyboard shortcut settings UI backed by `%APPDATA%\Winy\shortcuts.txt` (`common/src/shortcuts.rs`). See `docs/agents/shortcuts.md`. |
+| `rust-settings` | `winy-settings.exe`, `winy-wallpaper.exe` | Settings app. `plugins/rust-settings/AGENTS.md`. `winy-wallpaper.exe` plays video wallpapers behind the desktop icons; the two talk through `%APPDATA%\Winy\wallpaper.txt` (`common/src/live_wallpaper.rs`). |
+| `rust-shortcuts` | `winy-shortcuts.exe` | Keyboard shortcut settings UI backed by `%APPDATA%\Winy\shortcuts.txt` (`common/src/shortcuts.rs`). See `docs/agents/shortcuts.md`. |
 | `wintools` | `wintools.exe` | Notepad, calculator, registry editor, event viewer and other small tools. `plugins/wintools/AGENTS.md`. |
 | `winy-drop` | `winy-drop.exe` | File transfer on the local network, compatible with LocalSend. Part of every install; an older one gets it once with an update (`wd_update`). `plugins/winy-drop/AGENTS.md`. |
 | `debloat`, `purge` | `debloat.exe`, `purge.exe` | Turn off / remove Windows junk. `purge` has no undo. |

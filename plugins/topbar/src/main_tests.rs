@@ -582,7 +582,7 @@ mod bar_tests {
     #[test]
     fn file_manager_windows_belong_to_the_file_explorer_pin() {
         use crate::as_pinned_exe;
-        let (rx, ex) = (r"c:\program files\rust-explorer\rust-explorer.exe", r"c:\windows\explorer.exe");
+        let (rx, ex) = (r"c:\program files\winy-explorer\winy-explorer.exe", r"c:\windows\explorer.exe");
         assert_eq!(as_pinned_exe(rx, ex, true), ex); // the pin the user clicks gets the windows
         assert_eq!(as_pinned_exe(rx, ex, false), rx); // no such pin: the file manager's own pin keeps them
         assert_eq!(as_pinned_exe(r"c:\tools\other.exe", ex, true), r"c:\tools\other.exe");

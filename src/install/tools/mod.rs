@@ -73,11 +73,11 @@ pub(crate) fn pv_dir() -> PathBuf {
 }
 
 pub(crate) fn st_dir() -> PathBuf {
-    program_files().join("rust-settings")
+    program_files().join("winy-settings")
 }
 
 pub(crate) fn ks_dir() -> PathBuf {
-    program_files().join("rust-shortcuts")
+    program_files().join("winy-shortcuts")
 }
 
 pub(crate) fn pu_dir() -> PathBuf {
@@ -92,7 +92,7 @@ pub(crate) fn db_dir() -> PathBuf {
 pub(crate) fn tool_install(exe: &str, dir: &Path, lnk: Option<&str>) -> Result<(), String> {
     with_payload(&[exe], |d| {
         let dst = dir.join(exe);
-        i18n::proc::kill_exe(&dst);
+        moved::end_exe(&dst);
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         put(&d.join(exe), &dst)?;
         if let Some(n) = lnk {
@@ -108,6 +108,6 @@ pub(crate) fn tool_remove(exe: &str, dir: &Path, lnk: Option<&str>) {
     if let Some(n) = lnk {
         let _ = fs::remove_file(start_lnk(n));
     }
-    i18n::proc::kill_exe(&dir.join(exe));
+    moved::end_exe(&dir.join(exe));
     soft(&dir.display().to_string(), retry(|| fs::remove_dir_all(dir)));
 }

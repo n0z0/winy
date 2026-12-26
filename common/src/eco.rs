@@ -16,7 +16,7 @@ const TICK: Duration = Duration::from_secs(5);
 /// Never touched: what keeps sound, the screen, voice chat and streaming smooth, and the shell itself.
 pub(crate) const KEEP: &[&str] = &[
     "system", "registry", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "dwm.exe",
-    "audiodg.exe", "fontdrvhost.exe", "svchost.exe", "msmpeng.exe", "topbar.exe", "reshell.exe", "rs-shell.exe", "task manager.exe", "rtaskmgr-win32.exe",
+    "audiodg.exe", "fontdrvhost.exe", "svchost.exe", "msmpeng.exe", "topbar.exe", "reshell.exe", "winy-shell.exe", "task manager.exe", "winy-taskmgr.exe",
     "discord.exe", "obs64.exe", "obs32.exe", "streamlabs obs.exe", "teamspeak.exe", "ts3client_win64.exe", "mumble.exe",
 ];
 

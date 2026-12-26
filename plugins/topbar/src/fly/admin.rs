@@ -255,7 +255,7 @@ mod tests {
         assert_eq!(path, wide(link));
         assert!(Launcher::for_pin(link, false, "").is_none());
         assert!(Launcher::for_pin("", true, "").is_none());
-        let manager = r"C:\Winy\rust-explorer.exe";
+        let manager = r"C:\Winy\winy-explorer.exe";
         assert!(matches!(Launcher::for_pin(manager, true, ""), Some(Launcher::File(p)) if p == wide(manager)));
     }
 

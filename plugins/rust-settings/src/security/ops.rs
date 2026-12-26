@@ -142,7 +142,7 @@ pub(super) fn hvci_needs_restart(reg_on: Option<bool>, running_on: Option<bool>)
     matches!((reg_on, running_on), (Some(r), Some(run)) if r != run)
 }
 
-/// Entry point for elevated helper calls: `rust-settings.exe --sec ...`.
+/// Entry point for elevated helper calls: `winy-settings.exe --sec ...`.
 /// Returns process exit code: 0 ok, 1 refused/failed, 2 invalid arguments.
 pub(crate) fn run_cli(args: &[String]) -> i32 {
     let Some(op) = parse_op(args) else { return 2 };
@@ -253,7 +253,7 @@ pub(super) fn dispatch_op(op: SecOp, ok_msg: String, blocked_msg: String) {
     });
 }
 
-/// Runs `rust-settings.exe --sec ...` elevated via UAC. Returns None if cancelled by user, Some(success) otherwise.
+/// Runs `winy-settings.exe --sec ...` elevated via UAC. Returns None if cancelled by user, Some(success) otherwise.
 pub(super) fn run_elevated(op: &SecOp) -> Option<bool> {
     use windows_sys::Win32::{
         Foundation::{CloseHandle, ERROR_CANCELLED, GetLastError},

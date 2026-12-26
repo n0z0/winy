@@ -26,12 +26,12 @@ pub(crate) fn find_exe(name: &str) -> PathBuf {
     program_files().join("topbar").join(name)
 }
 
-/// Finds `rust-explorer.exe` next to `rs-shell.exe`, else in its Program Files folder, else in topbar's folder.
+/// Finds `winy-explorer.exe` next to `winy-shell.exe`, else in its Program Files folder, else in topbar's folder.
 pub(crate) fn find_explorer(own_dir: &Path, program_files: &Path) -> Option<PathBuf> {
     [
-        own_dir.join("rust-explorer.exe"),
-        program_files.join("rust-explorer").join("rust-explorer.exe"),
-        program_files.join("topbar").join("rust-explorer.exe"),
+        own_dir.join("winy-explorer.exe"),
+        program_files.join("winy-explorer").join("winy-explorer.exe"),
+        program_files.join("topbar").join("winy-explorer.exe"),
     ]
     .into_iter()
     .find(|p| p.is_file())
@@ -127,7 +127,7 @@ pub(crate) fn run_shell() {
     // the desktop is blank without explorer: repaint the user's wallpaper (again below, once the session has settled)
     thread::spawn(set_wallpaper); // the first conversion takes a second or two; do not hold up autostart
     // the desktop first: with no explorer the screen stays black until it is up
-    let desktop = find_explorer_exe().unwrap_or_else(|| dir().join("rust-explorer.exe"));
+    let desktop = find_explorer_exe().unwrap_or_else(|| dir().join("winy-explorer.exe"));
     // the rust-explorer desktop: class "Progman" (so Wallpaper Engine finds it), title "rs-desktop" (explorer's is "Program Manager")
     let desktop_up = || unsafe { !FindWindowW(wide("Progman").as_ptr(), wide("rs-desktop").as_ptr()).is_null() };
     log(&format!("desktop exe {} exists={} up={}", desktop.display(), desktop.exists(), desktop_up()));

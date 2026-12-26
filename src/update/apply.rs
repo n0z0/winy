@@ -61,7 +61,7 @@ pub(crate) fn autoupdate_apply() -> Result<String, String> {
     let work = home().join(format!("update-{}", std::process::id()));
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
-    let r = from_self(&work);
+    let r = settle(&work);
     let _ = fs::remove_dir_all(&work);
     tell_end(current(), &r);
     start_menu_entry();
@@ -75,6 +75,16 @@ pub(crate) fn autoupdate_apply() -> Result<String, String> {
     r
 }
 
+/// The programs this copy carries go in: those under the old names move first, then what differs is replaced. As long as a
+/// program could not move, nothing is marked as done, so the next hour tries again.
+fn settle(work: &Path) -> Result<String, String> {
+    let names = moved::move_names();
+    if moved::waiting() {
+        return Err(names.err().unwrap_or_else(|| "new names: not finished".into()));
+    }
+    combine_outcomes(names.map(|()| String::new()), from_self(work))
+}
+
 /// `autoupdate`: one check. Each file is on its own: a failed download leaves the others updated and itself as it was.
 /// Only the version explicitly approved by the user may override the scheduled update preference.
 pub(crate) fn autoupdate(approved: Option<&str>) -> Result<String, String> {
@@ -85,6 +95,7 @@ pub(crate) fn autoupdate(approved: Option<&str>) -> Result<String, String> {
         return Ok(t!("обновление уже выполняется", "autoupdate: already running", ja: "自動更新: 実行中です", pt: "autoupdate: já em execução", zh: "自动更新：正在运行", es: "actualización automática: ya está en ejecución", tw: "自動更新：正在執行中", uk: "автооновлення: уже виконується").into());
     };
     sweep();
+    moved::tidy();
     // an older release left Winy Disk in the real WizTree's folder (#410): move it to its own before anything else
     if wz_old_install() {
         match wz_install() {
@@ -106,7 +117,7 @@ pub(crate) fn autoupdate(approved: Option<&str>) -> Result<String, String> {
     // Release UpdateLock before invoking the newly swapped Winy.exe so legacy releases (like v0.8.7)
     // that fall back to `Winy.exe autoupdate` can acquire the mutex cleanly.
     drop(lock);
-    let plugins_pending = fs::read_to_string(version_file()).ok().is_some_and(|v| {
+    let plugins_pending = moved::waiting() || fs::read_to_string(version_file()).ok().is_some_and(|v| {
         let v = v.trim();
         !v.is_empty() && fs::read_to_string(home().join("plugins.txt")).ok().is_none_or(|p| p.trim() != v)
     });
@@ -120,7 +131,7 @@ pub(crate) fn autoupdate(approved: Option<&str>) -> Result<String, String> {
     } else {
         let w2 = home().join(format!("update-self-{}", std::process::id()));
         let _ = fs::create_dir_all(&w2);
-        let out = from_self(&w2);
+        let out = settle(&w2);
         let _ = fs::remove_dir_all(&w2);
         out
     };

@@ -53,9 +53,9 @@ pub(crate) fn next_kelvin(now: u32, from: u32, to: u32, applied: Option<bool>, l
     Some(if on { last.filter(|&k| k > 0).unwrap_or(DEFAULT_KELVIN) } else { 0 })
 }
 
-/// rust-settings.exe next to us (a dev or user-mode folder), else where the installer puts it.
+/// winy-settings.exe next to us (a dev or user-mode folder), else where the installer puts it.
 fn settings_exe() -> PathBuf {
-    let own = dir().join("rust-settings.exe");
+    let own = dir().join("winy-settings.exe");
     if own.is_file() { own } else { winy_common::install::settings_exe() }
 }
 
@@ -87,7 +87,7 @@ pub(crate) fn apply() {
             reg::set_dword(KEY, APPLIED, u32::from(k > 0));
             FAILED.store(false, Ordering::Relaxed);
         }
-        // logged once: the tick runs every 3 s and a bare folder has no rust-settings.exe to run
+        // logged once: the tick runs every 3 s and a bare folder has no winy-settings.exe to run
         Err(e) => {
             if !FAILED.swap(true, Ordering::Relaxed) {
                 log(&format!("night light schedule: rust-settings --nightset {k} failed: {e}"));

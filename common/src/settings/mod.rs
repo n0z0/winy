@@ -28,7 +28,7 @@ fn run(uri: &str) {
     if !settings_shell() {
         lent = unsafe { windows_sys::Win32::System::Threading::CreateMutexW(std::ptr::null(), 0, w(LENT).as_ptr()) };
         // our desktop is a window of class Progman too: with it up Explorer thinks a shell exists and starts as a plain folder host
-        proc::pids("rust-explorer.exe").into_iter().filter(|&p| has_desktop(p)).for_each(proc::kill);
+        crate::renamed::pids("winy-explorer.exe").into_iter().filter(|&p| has_desktop(p)).for_each(proc::kill);
         // a frame host left from an earlier Explorer stays tied to that dead shell: the Settings frame it hosts is cloaked for
         // good. Without a shell its windows are not on screen anyway; COM starts a fresh one for the new Explorer.
         proc::pids("ApplicationFrameHost.exe").into_iter().for_each(proc::kill);
@@ -78,7 +78,7 @@ fn run(uri: &str) {
         kill_stale();
         proc::kill_shell_explorers();
         let rx = rust_explorer_exe();
-        if rx.is_file() && !proc::pids("rust-explorer.exe").into_iter().any(has_desktop) {
+        if rx.is_file() && !crate::renamed::pids("winy-explorer.exe").into_iter().any(has_desktop) {
             // with the user's normal token: the bar runs elevated and calls this from its own process, and an elevated desktop
             // shuts out wallpaper apps (Wallpaper Engine, Lively): Windows refuses their 0x052C request for the window behind
             // the icons, sent from a normal process to an elevated one (UIPI, #840)
@@ -91,7 +91,7 @@ fn run(uri: &str) {
 }
 
 pub(crate) fn rust_explorer_exe() -> std::path::PathBuf {
-    std::path::PathBuf::from(crate::launch::program_files_dir()).join(r"rust-explorer\rust-explorer.exe")
+    std::path::PathBuf::from(crate::launch::program_files_dir()).join(r"winy-explorer\winy-explorer.exe")
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -128,10 +128,10 @@ pub fn opens_own(uri: &str) -> bool {
     !native() && own_page(uri).is_some() && own_exe().is_some()
 }
 
-/// rust-settings.exe where the installer puts it: Program Files is writable by administrators only (a user-writable
+/// winy-settings.exe where the installer puts it: Program Files is writable by administrators only (a user-writable
 /// folder would let any program swap the exe that Win+I starts).
 pub(crate) fn own_exe() -> Option<std::path::PathBuf> {
-    let exe = std::path::PathBuf::from(crate::launch::program_files_dir()).join("rust-settings").join("rust-settings.exe");
+    let exe = std::path::PathBuf::from(crate::launch::program_files_dir()).join("winy-settings").join("winy-settings.exe");
     exe.is_file().then_some(exe)
 }
 

@@ -139,7 +139,7 @@ fn main() {
     let new_window = winy_common::launch::args().skip(1).any(|arg| arg == "--new-window");
     if !bin && !new_window && !desktop && single_marker().exists() && give_to_open_window() { return; }
     sh::init();
-    if !bin { pins::import_explorer_once(&pins::known_folders()); }
+    if !bin { pins::import_explorer_once(&pins::known_folders()); sh::moved_links::follow(); }
     unsafe {
         // DPI awareness is declared in the manifest. The screen DPI is just the startup default.
         ui::init_scale();

@@ -28,6 +28,10 @@ warnings follow `|`. Failure is `ERROR` (`ОШИБКА` in Russian).
 
 ## Replacing running exes
 
+Packages and component ids kept their first names (`rust-explorer`, `rs-shell`); the installed programs are called `winy-...`
+today (`payload.txt` maps one to the other). `common/src/renamed.rs` lists the old places, `src/install/moved.rs` moves an
+older install, and `scripts/test-renamed.ps1` tries that on a throwaway machine in CI. To rename a program again, add a pair there.
+
 A running exe cannot be overwritten but can be renamed. Update code renames the old one to `<name>.exe.old`, copies the new one
 and sweeps leftovers on the next run. New programs start from the next sign-in, reboot or restart by `rs-shell`. Do not "fix" this
 with delete-and-copy.

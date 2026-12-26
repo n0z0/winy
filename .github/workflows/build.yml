@@ -73,6 +73,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { name: new names from v0.8.30, run: scripts\test-renamed.ps1 -From v0.8.30 }
+          - { name: new names from v0.8.31, run: scripts\test-renamed.ps1 -From v0.8.31 }
+          - { name: new names from the last release, run: scripts\test-renamed.ps1 -From latest }
           - { name: go back to an earlier version, run: scripts\test-reissue.ps1 }
     runs-on: windows-latest
     timeout-minutes: 20

@@ -105,7 +105,7 @@ mod tests {
 
     const GOOD: &str = "winy-manifest 1\nversion v0.5.4\n\
         e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 topbar.exe\n\
-        e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 Task manager.exe\n";
+        e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 winy-taskmgr.exe\n";
 
     #[test]
     fn signed_manifest_is_read() {
@@ -113,7 +113,7 @@ mod tests {
         let m = verify(&t, &s, &k).unwrap();
         assert_eq!(m.version, "v0.5.4");
         assert_eq!(m.files.len(), 2);
-        assert_eq!(m.files[1].1, "Task manager.exe");
+        assert_eq!(m.files[1].1, "winy-taskmgr.exe");
         assert_eq!(sha256_hex(b""), m.files[0].0);
     }
 

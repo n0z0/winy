@@ -62,6 +62,8 @@ Winy 没有遥测。它何时使用网络见[隐私说明](CODE_SIGNING.md#priva
 
 开发者请看 [DEV.md](DEV.md)。
 
+[代码签名政策 (Code signing policy)](CODE_SIGNING.md)
+
 ## 许可证
 
 [MIT](LICENSE-MIT) 或 [Apache-2.0](LICENSE-APACHE)。基于 [Lemxy 和贡献者](CONTRIBUTORS.md)的成果。

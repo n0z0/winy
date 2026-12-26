@@ -62,6 +62,8 @@ Un problème ? [Ouvrez une issue](https://github.com/n0z0/winy/issues/new) en in
 
 Développeurs : voir [DEV.md](DEV.md).
 
+[Politique de signature du code (Code signing policy)](CODE_SIGNING.md)
+
 ## Licence
 
 [MIT](LICENSE-MIT) ou [Apache-2.0](LICENSE-APACHE). Basé sur le travail de [Lemxy et des contributeurs](CONTRIBUTORS.md).

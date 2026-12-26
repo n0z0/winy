@@ -62,6 +62,8 @@ Winy에는 원격 분석이 없습니다. 네트워크를 사용하는 경우는
 
 개발자는 [DEV.md](DEV.md)를 참고하세요.
 
+[코드 서명 정책 (Code signing policy)](CODE_SIGNING.md)
+
 ## 라이선스
 
 [MIT](LICENSE-MIT) 또는 [Apache-2.0](LICENSE-APACHE). [Lemxy와 기여자들](CONTRIBUTORS.md)의 작업을 바탕으로 합니다.

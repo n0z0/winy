@@ -62,6 +62,8 @@ Something is wrong? [Open an issue](https://github.com/n0z0/winy/issues/new) and
 
 Developers: see [DEV.md](DEV.md).
 
+[Code signing policy](CODE_SIGNING.md)
+
 ## License
 
 [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE). Based on the work of [Lemxy and contributors](CONTRIBUTORS.md).

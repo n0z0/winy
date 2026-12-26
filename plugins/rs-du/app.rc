@@ -1,1 +1,4 @@
 1 ICON "app.ico"
+
+#define WINY_NAME "Winy Disk Cleaner"
+#include "../../assets/version.rc"

@@ -89,10 +89,11 @@ fn all_types(tool: &str, exts: &'static [&'static str]) -> impl Iterator<Item = 
     exts.iter().chain(more).copied()
 }
 
-/// An install from before Winypad was offered for more than plain text.
+/// An install from before Winypad was offered for more than plain text, or before each tool had its own name in "Open with".
 fn types_missing() -> bool {
     let last = format!(".{}", TEXT_MORE[TEXT_MORE.len() - 1]); // written last
     reg_str(r"HKLM\SOFTWARE\Winy\wintools\notepad\Capabilities\FileAssociations", &last).is_none()
+        || WT_TYPES.iter().any(|t| reg_str(&format!(r"HKLM\SOFTWARE\Classes\{}\Application", t.0), "ApplicationName").is_none())
 }
 
 /// "Open with" and Default apps entries; Windows lets only the user pick the default.
@@ -110,6 +111,12 @@ fn wt_open_with() -> Result<(), String> {
         let what = i18n::tables::extra(what, what);
         add(&format!(r"HKLM\SOFTWARE\Classes\{prog}"), None, what)?;
         add(&format!(r"HKLM\SOFTWARE\Classes\{prog}\shell\open\command"), None, &format!("\"{exe}\" {tool} \"%1\""))?;
+        // one exe holds all the tools: without these Windows calls each of them "wintools.exe" and shows Winypad's icon
+        let icon = format!("{exe},{}", WT_LINKS.iter().position(|l| l.2 == tool).unwrap_or(0));
+        add(&format!(r"HKLM\SOFTWARE\Classes\{prog}\DefaultIcon"), None, &icon)?;
+        add(&format!(r"HKLM\SOFTWARE\Classes\{prog}\shell\open"), Some("FriendlyAppName"), app)?;
+        add(&format!(r"HKLM\SOFTWARE\Classes\{prog}\Application"), Some("ApplicationIcon"), &icon)?;
+        add(&format!(r"HKLM\SOFTWARE\Classes\{prog}\Application"), Some("ApplicationName"), app)?;
         let caps = format!(r"SOFTWARE\Winy\wintools\{tool}\Capabilities");
         add(&format!(r"HKLM\{caps}"), Some("ApplicationName"), i18n::tables::extra(app, app))?;
         add(&format!(r"HKLM\{caps}"), Some("ApplicationDescription"), what)?;

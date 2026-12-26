@@ -1,1 +1,4 @@
 1 ICON "app.ico"
+
+#define WINY_NAME "Winy Drop"
+#include "../../assets/version.rc"

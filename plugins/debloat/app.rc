@@ -1,1 +1,4 @@
 1 ICON "app.ico"
+
+#define WINY_NAME "Winy Debloat"
+#include "../../assets/version.rc"

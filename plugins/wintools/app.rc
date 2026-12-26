@@ -301,3 +301,6 @@
 1225 ICON "../../assets/icons/paint/c5.ico"
 1226 ICON "../../assets/icons/paint/c6.ico"
 1227 ICON "../../assets/icons/paint/c7.ico"
+
+#define WINY_NAME "Winy Tools"
+#include "../../assets/version.rc"

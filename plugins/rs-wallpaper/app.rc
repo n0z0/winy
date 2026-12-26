@@ -1,0 +1,2 @@
+#define WINY_NAME "Winy Wallpaper"
+#include "../../assets/version.rc"

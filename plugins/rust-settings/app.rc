@@ -25,3 +25,6 @@
 125 ICON "../../assets/icons/settings/c5.ico"
 126 ICON "../../assets/icons/settings/c6.ico"
 127 ICON "../../assets/icons/settings/c7.ico"
+
+#define WINY_NAME "Winy Settings"
+#include "../../assets/version.rc"

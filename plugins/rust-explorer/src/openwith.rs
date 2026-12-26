@@ -98,6 +98,15 @@ pub(super) fn ordered<T>(items: Vec<T>, key: impl Fn(&T) -> (&str, &str)) -> Vec
     menu_order(&keys).into_iter().filter_map(|i| items[i].take()).collect()
 }
 
+/// Winy's small tools share one exe, and Windows may only know its file name: the name and the icon of the one for this type.
+pub(super) fn own_tool(exe: &str, ext: &str) -> Option<(String, i32)> {
+    if !exe.to_lowercase().ends_with(r"\wintools.exe") { return None; }
+    let ext = ext.to_lowercase();
+    let t = winy_common::assoc::WT_TYPES.iter().find(|t| t.4.contains(&ext.as_str())).unwrap_or(&winy_common::assoc::WT_TYPES[0]);
+    let icon = match t.2 { "player" => 6, "pdf" => 8, "paint" => 11, _ => 0 }; // the order of plugins/wintools/app.rc
+    Some((t.1.to_string(), icon))
+}
+
 /// The handlers Windows has for the file's type (RECOMMENDED: the ones Explorer's own list shows; NONE: every app that can open it).
 pub(super) unsafe fn enum_handlers(file: &Path, filter: ASSOC_FILTER) -> Vec<(App, IAssocHandler)> {
     let Some(ext) = file.extension() else { return vec![] };
@@ -112,6 +121,7 @@ pub(super) unsafe fn enum_handlers(file: &Path, filter: ASSOC_FILTER) -> Vec<(Ap
         let exe = h.GetName().map(|p| take(p)).unwrap_or_default();
         let (mut loc, mut index) = (PWSTR::null(), 0i32);
         let icon = match h.GetIconLocation(&mut loc, &mut index) { Ok(()) if !loc.is_null() => icon_file(&take(loc)).map(|f| (f.to_string(), index)), _ => None };
+        let (name, icon) = own_tool(&exe, &ext.to_string_lossy()).map_or((name, icon), |(n, i)| (n, Some((exe.clone(), i))));
         all.push((App { name, exe, icon, program: false }, h));
     }
     all
@@ -213,6 +223,16 @@ mod tests {
         let f = found(&[("Zen", r"C:\z\zen.exe"), ("Notepad", r"C:\n\notepad.exe"), ("", r"C:\x.exe"), ("notepad", r"C:\n2\notepad.exe"), ("Zen Browser", r"c:\z\ZEN.exe"), ("Code", "")]);
         assert_eq!(menu_order(&f), vec![5, 1, 0]);
         assert!(menu_order(&[]).is_empty());
+    }
+
+    #[test]
+    fn each_small_tool_has_its_own_name() {
+        let own = |ext| own_tool(r"C:\Program Files\wintools\wintools.exe", ext);
+        assert_eq!(own("PDF"), Some(("Winy PDF".into(), 8)));
+        assert_eq!(own("png"), Some(("Winy Paint".into(), 11)));
+        assert_eq!(own("mp3"), Some(("Winy Player".into(), 6)));
+        assert_eq!(own("json"), Some(("Winypad".into(), 0)));
+        assert_eq!(own_tool(r"C:\x\foxit.exe", "pdf"), None);
     }
 
     #[test]

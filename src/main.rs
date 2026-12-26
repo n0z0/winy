@@ -180,7 +180,7 @@ const PLUGINS: &[Plugin] = &[
         installed: || wd_dir().join("winy-drop.exe").is_file(),
         actions: Some((wd_install, wd_uninstall)),
         settings: false,
-        bulk: false, // it opens a port: never part of "install everything"
+        bulk: true,
         glyph: "\u{E724}", // send
     },
     Plugin {

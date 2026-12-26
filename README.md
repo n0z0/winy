@@ -36,8 +36,8 @@ Do not pick everything at once. You can add more later by opening Winy again.
 
 | Choice | Components |
 |---|---|
-| **Start with these** | Disk analysis, photo viewer and Settings. They replace nothing in Windows, except that Win+I opens Winy Settings. |
-| **Optional** | Taskbar, Task Manager, file search and file manager. Taking them out brings the Windows ones back. Winy Drop sends files to and from your phone, with the free app LocalSend on it. |
+| **Start with these** | Disk analysis, photo viewer, Settings and Winy Drop. They replace nothing in Windows, except that Win+I opens Winy Settings. Winy Drop sends files to and from your phone, with the free app LocalSend on it. |
+| **Optional** | Taskbar, Task Manager, file search and file manager. Taking them out brings the Windows ones back. |
 | **Experienced users** | Replacing Explorer as the desktop. |
 | **Avoid** | Remove apps, unless you are sure. |
 

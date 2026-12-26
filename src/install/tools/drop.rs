@@ -62,6 +62,35 @@ pub(crate) fn wd_install() -> Result<(), String> {
     Ok(())
 }
 
+/// Says that this PC has had its chance to get Winy Drop: by an update, or in the window. It lies with the installer's copy
+/// and goes with it.
+fn offered() -> PathBuf {
+    i18n::install::home().join("winy-drop-offered.txt")
+}
+
+pub(crate) fn wd_offered() {
+    let f = offered();
+    if !f.exists() {
+        soft("Winy Drop", fs::write(&f, "").map_err(|e| format!("{}: {e}", f.display())));
+    }
+}
+
+/// An install from before Winy Drop was a part of every one gets it with an update, once: taken out later, it stays out.
+/// Not where only a cleanup runs: nobody chose Winy's programs there.
+pub(crate) fn wd_update() {
+    let chosen = PLUGINS.iter().any(|p| p.group != CLEANUP && (p.installed)());
+    if !chosen || offered().exists() {
+        return;
+    }
+    if !wd_dir().join(EXE).is_file() {
+        if let Err(e) = wd_install() {
+            return log(&format!("Winy Drop: {e}")); // the next update tries again
+        }
+        log("Winy Drop: installed with the update");
+    }
+    wd_offered();
+}
+
 pub(crate) fn wd_uninstall() -> Result<(), String> {
     close_port().map_err(|e| format!("Windows Firewall: {}", e.message()))?;
     tool_remove(EXE, &wd_dir(), Some("Winy Drop"));

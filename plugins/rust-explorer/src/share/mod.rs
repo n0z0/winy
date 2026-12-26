@@ -81,12 +81,21 @@ pub unsafe fn append_submenu(parent_menu: HMENU, paths: &[PathBuf]) -> Vec<Share
     if entries.is_empty() { return entries; }
     let sub = unsafe { CreatePopupMenu() };
     for e in &entries {
+        // in the menu itself: inside "Share" nobody finds it
+        if matches!(e.kind, ShareKind::Drop(_)) {
+            unsafe { menu::item(parent_menu, e.id as usize, e.glyph, send_label(), false) };
+            continue;
+        }
         if e.sep_before { unsafe { menu::sep(sub) }; }
         unsafe { menu::item(sub, e.id as usize, e.glyph, &e.label, false) };
     }
     let lbl = t!("Поделиться", "Share", ja: "共有", pt: "Compartilhar", zh: "分享", es: "Compartir", de: "Teilen", fr: "Partager", tr: "Paylaş", tw: "分享", ko: "공유", uk: "Поділитися");
     unsafe { menu::submenu(parent_menu, "\u{E72D}", lbl, sub) };
     entries
+}
+
+fn send_label() -> &'static str {
+    t!("Отправить на телефон или ПК…", "Send to a phone or PC…", ja: "スマートフォンや PC に送る…", pt: "Enviar para celular ou PC…", zh: "发送到手机或电脑…", es: "Enviar a un móvil o PC…", de: "An Handy oder PC senden…", fr: "Envoyer vers un téléphone ou un PC…", tr: "Telefona veya PC'ye gönder…", tw: "傳送到手機或電腦…", uk: "Надіслати на телефон або ПК…", cs: "Odeslat do telefonu nebo počítače…", ko: "휴대폰이나 PC로 보내기…")
 }
 
 pub fn is_share_id(id: u32) -> bool { (MENU_SHARE_BASE..=MENU_SHARE_MAX).contains(&id) }

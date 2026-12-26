@@ -83,6 +83,12 @@ pub(crate) fn replaces_nothing(name: &str) -> bool {
     matches!(name, "wiztree" | "photoview" | "rust-settings")
 }
 
+/// What a new PC starts with. Winy Drop is one of them, or nobody would know it is there; since it opens a port for itself,
+/// the window asks first and says so.
+pub(crate) fn starter(name: &str) -> bool {
+    replaces_nothing(name) || name == "winy-drop"
+}
+
 /// Nobody has picked a component yet: nothing is installed, or only debloat, which install.ps1 puts there before it opens
 /// the window.
 pub(crate) fn untouched<'a>(mut installed: impl Iterator<Item = &'a str>) -> bool {
@@ -98,14 +104,14 @@ pub(crate) fn advice(name: &str) -> Advice {
         "purge" => Advice::Permanent,
         RUST_EXPLORER | "wintools" => Advice::Advanced, // the biggest change, and the newest programs
         "debloat" => Advice::Recommended,
-        _ if replaces_nothing(name) => Advice::Recommended,
+        _ if starter(name) => Advice::Recommended,
         _ => Advice::Optional,
     }
 }
 
-/// What the window has picked when it opens: what is installed, and on a system without Winy the tools that replace nothing.
+/// What the window has picked when it opens: what is installed, and on a system without Winy the ones to start with.
 pub(crate) fn preselected(name: &str, installed: bool, fresh: bool) -> bool {
-    installed || (fresh && replaces_nothing(name))
+    installed || (fresh && starter(name))
 }
 
 #[cfg(test)]
@@ -169,7 +175,7 @@ mod tests {
             assert!(!preselected(name, false, true), "{name}");
             assert!(preselected(name, true, false), "{name}");
         }
-        for name in ["wiztree", "photoview", "rust-settings"] {
+        for name in ["wiztree", "photoview", "rust-settings", "winy-drop"] {
             assert!(preselected(name, false, true), "{name}");
             assert!(!preselected(name, false, false), "{name}"); // removed on purpose earlier: not picked again
         }
@@ -185,10 +191,11 @@ mod tests {
 
     #[test]
     fn only_what_is_safe_to_start_with_is_recommended() {
-        for name in ["wiztree", "photoview", "rust-settings", "debloat"] {
+        for name in ["wiztree", "photoview", "rust-settings", "winy-drop", "debloat"] {
             assert_eq!(advice(name), Advice::Recommended, "{name}");
         }
-        for name in ["rust-search", "rtaskmgr-win32", "topbar", "rust-shortcuts", "rust-explorer-app", "winy-drop", "future-plugin"] {
+        assert!(!replaces_nothing("winy-drop"), "its port is told before it is opened");
+        for name in ["rust-search", "rtaskmgr-win32", "topbar", "rust-shortcuts", "rust-explorer-app", "future-plugin"] {
             assert_eq!(advice(name), Advice::Optional, "{name}");
         }
         assert_eq!(advice(RUST_EXPLORER), Advice::Advanced);

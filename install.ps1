@@ -183,7 +183,7 @@ function Install-Winy {
             Say (T 'Selesai.' 'Done.')
         } else {
             Say (T 'Panduan memilih komponen (jangan pilih semuanya sekaligus):' 'Which components to pick (not all of them at once):')
-            Say (T '  Mulai dengan    : Disk analysis, Photo viewer, Settings. Ketiganya sudah terpilih.' '  Start with       : Disk analysis, Photo viewer, Settings. They are already picked.')
+            Say (T '  Mulai dengan    : Disk analysis, Photo viewer, Settings, Winy Drop. Semuanya sudah terpilih.' '  Start with       : Disk analysis, Photo viewer, Settings, Winy Drop. They are already picked.')
             if (-not $KeepTelemetry) { Say (T '  Biarkan aktif   : Turn off the junk. Ini yang mematikan telemetri.' '  Leave on         : Turn off the junk. It is what keeps telemetry off.') }
             Say (T '  Nanti, bila mau : Taskbar, Task Manager, File search. Mengganti bagian Windows, bisa dikembalikan.' '  Later, if wanted : Taskbar, Task Manager, File search. They replace parts of Windows and can be undone.')
             Say (T '  Pengguna mahir  : Explorer replacement; Notepad, Calculator & co.' '  Advanced         : Explorer replacement; Notepad, Calculator & co.')

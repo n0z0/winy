@@ -36,8 +36,8 @@ Não marque tudo de uma vez. Dá para adicionar mais depois, abrindo o Winy de n
 
 | Escolha | Componentes |
 |---|---|
-| **Comece por aqui** | Análise de disco, visualizador de fotos e Configurações. Não substituem nada no Windows; só o Win+I passa a abrir as Configurações do Winy. |
-| **Opcional** | Barra de tarefas, Gerenciador de Tarefas, busca de arquivos e gerenciador de arquivos. Ao removê-los, os do Windows voltam. O Winy Drop troca arquivos com o celular, que precisa do app gratuito LocalSend. |
+| **Comece por aqui** | Análise de disco, visualizador de fotos, Configurações e Winy Drop. Não substituem nada no Windows; só o Win+I passa a abrir as Configurações do Winy. O Winy Drop troca arquivos com o celular, que precisa do app gratuito LocalSend. |
+| **Opcional** | Barra de tarefas, Gerenciador de Tarefas, busca de arquivos e gerenciador de arquivos. Ao removê-los, os do Windows voltam. |
 | **Usuários experientes** | Substituir o Explorador como área de trabalho. |
 | **Evite** | Remover apps, a menos que tenha certeza. |
 

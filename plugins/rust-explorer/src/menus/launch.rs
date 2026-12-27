@@ -170,6 +170,8 @@ pub(crate) fn cmd_label() -> &'static str { t!("Открыть командну�
 
 pub(crate) fn open_tab_label() -> &'static str { t!("Открыть в новой вкладке", "Open in new tab", ja: "新しいタブで開く", pt: "Abrir em nova guia", zh: "在新标签页中打开", es: "Abrir en nueva pestaña", de: "In neuem Tab öffnen", fr: "Ouvrir dans un nouvel onglet", tr: "Yeni sekmede aç", tw: "在新分頁中開啟", ko: "새 탭에서 열기", uk: "Відкрити в новій вкладці") }
 
+pub(crate) fn open_window_label() -> &'static str { t!("Открыть в новом окне", "Open in new window", ja: "新しいウィンドウで開く", pt: "Abrir em nova janela", zh: "在新窗口中打开", es: "Abrir en una ventana nueva", de: "In neuem Fenster öffnen", fr: "Ouvrir dans une nouvelle fenêtre", tr: "Yeni pencerede aç", tw: "在新視窗中開啟", ko: "새 창에서 열기", uk: "Відкрити в новому вікні", id: "Buka di jendela baru") }
+
 pub(crate) const MENU_CALC_SIZE: u32 = 0x901B;
 
 pub(crate) fn calc_size_label() -> &'static str { t!("Вычислить размер", "Calculate size", ja: "サイズを計算", pt: "Calcular tamanho", zh: "计算大小", es: "Calcular tamaño", de: "Größe berechnen", fr: "Calculer la taille", tr: "Boyutu hesapla", tw: "計算大小", ko: "크기 계산", uk: "Обчислити розмір") }

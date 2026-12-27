@@ -1,0 +1,99 @@
+# Folders open as tabs of one window, on a throwaway machine with a real desktop: the second folder does not make a second window, a
+# folder that is open comes to the front, a window of its own can still be had, and the tabs come back after an update. And the tabs
+# stay to be seen while Windows' long menu is open: until 0.8.38 its old white title bar lay over them.
+$ErrorActionPreference = 'Stop'
+trap { Write-Host "::error title=tabs::$_ (line $($_.InvocationInfo.ScriptLineNumber))%0A$(Install-Log 25)"; exit 1 }
+. "$PSScriptRoot\test-lib.ps1"
+Add-Type -ReferencedAssemblies System, System.Drawing @'
+using System; using System.Collections.Generic; using System.Drawing; using System.Runtime.InteropServices; using System.Text; using System.Threading;
+public static class E {
+  delegate bool Each(IntPtr h, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] struct R { public int l, t, r, b; }
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool r);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
+  [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
+  public static IntPtr[] Windows(string cls) { var v = new List<IntPtr>(); EnumWindows((h, l) => { var s = new StringBuilder(80); GetClassName(h, s, 80); if (s.ToString() == cls && IsWindowVisible(h)) v.Add(h); return true; }, IntPtr.Zero); return v.ToArray(); }
+  public static string Title(IntPtr h) { var s = new StringBuilder(400); GetWindowText(h, s, 400); return s.ToString(); }
+  public static void RightClick(int x, int y) { SetCursorPos(x, y); Thread.Sleep(200); mouse_event(8, 0, 0, 0, IntPtr.Zero); Thread.Sleep(80); mouse_event(16, 0, 0, 0, IntPtr.Zero); }
+  public static void Escape() { keybd_event(27, 1, 0, IntPtr.Zero); Thread.Sleep(60); keybd_event(27, 1, 2, IntPtr.Zero); }
+  // how bright the strip of the tabs is, right of the first tab and left of the buttons: 0 to 255
+  public static int Strip(IntPtr h) { R r; GetWindowRect(h, out r); int w = (r.r - r.l) / 4, x = r.l + (r.r - r.l) / 2;
+    using (var b = new Bitmap(w, 14)) { using (var g = Graphics.FromImage(b)) g.CopyFromScreen(x, r.t + 6, 0, 0, b.Size); long n = 0; for (int i = 0; i < w; i++) for (int j = 0; j < 14; j++) { var c = b.GetPixel(i, j); n += (c.R + c.G + c.B) / 3; } return (int)(n / (w * 14)); } }
+}
+'@
+$null = [E]::SetProcessDPIAware()
+$exe = "$pf\winy-files\winy-files.exe"; $own = "$env:APPDATA\rust-explorer"
+$a, $b, $c = 'C:\satu', 'C:\dua', 'C:\tiga'
+New-Item -ItemType Directory $a, $b, $c, "$a\isi", $own -Force | Out-Null
+function Windows { ,@([E]::Windows('RustExplorer')) }
+function Until($seconds, $what) { $t = [Diagnostics.Stopwatch]::StartNew(); while (-not (& $what) -and $t.Elapsed.TotalSeconds -lt $seconds) { Start-Sleep -Milliseconds 200 }; [bool](& $what) }
+function Titles { (Windows | ForEach-Object { $_ } | ForEach-Object { [E]::Title($_) }) -join ' | ' }
+function Close-All { foreach ($h in [E]::Windows('RustExplorer')) { $null = [E]::PostMessage($h, 0x10, 0, 0) }; $null = Until 10 { [E]::Windows('RustExplorer').Count -eq 0 }; Start-Sleep 1 }
+# what the window writes down when an update closes it
+function Tabs($h) { Remove-Item "$own\tabs-to-open" -ErrorAction SilentlyContinue; $null = [E]::SendMessage($h, 0x16, 1, 1); @(Get-Content "$own\tabs-to-open" -Encoding UTF8 -ErrorAction SilentlyContinue) }
+# the long menu over a folder: how much brighter the strip gets
+function Under-Menu {
+    Close-All; Set-Content "$own\full-menu" 1
+    Start-Process $exe $a; $null = Until 25 { [E]::Windows('RustExplorer').Count -gt 0 }; Start-Sleep 3
+    $h = [E]::Windows('RustExplorer')[0]; $null = [E]::MoveWindow($h, 40, 40, 900, 560, $true); Start-Sleep 1
+    $before = [E]::Strip($h)
+    [E]::RightClick(40 + 330, 40 + 125)
+    $menu = Until 15 { [E]::Windows('#32768').Count -gt 0 }; Start-Sleep 1
+    $during = [E]::Strip($h)
+    [E]::Escape(); Start-Sleep 1; [E]::Escape(); Start-Sleep 1
+    Remove-Item "$own\full-menu"; Close-All
+    @{ menu = $menu; before = $before; during = $during }
+}
+
+Write-Host '== the last release'
+$last = Latest-Release; $old = Join-Path $tmp 'before.exe'
+Invoke-WebRequest "https://github.com/n0z0/winy/releases/download/$last/Winy.exe" -OutFile $old -UseBasicParsing
+if ((Winy $old 'install', 'rust-explorer-app', '--yes') -ne 0) { throw $said }
+$m = Under-Menu
+Write-Host "::notice title=title bar in ${last}::menu $($m.menu), strip $($m.before) before, $($m.during) under the menu"
+
+Write-Host '== the title bar'
+if ((Winy $new 'install', 'rust-explorer-app', '--yes') -ne 0) { throw $said }
+$m = Under-Menu
+Check $m.menu 'the long menu opens'
+Check ([Math]::Abs($m.during - $m.before) -lt 25) "the tabs stay to be seen under it: $($m.before) before, $($m.during) under the menu"
+
+Write-Host '== one window'
+Start-Process $exe $a; Check (Until 25 { (Titles) -eq $a }) "the first folder: $(Titles)"
+Start-Process $exe $b; Check (Until 15 { (Titles) -eq $b }) "the second is in the same window: $(Titles)"
+Start-Process $exe $a; Check (Until 15 { (Titles) -eq $a }) "the first again: $(Titles)"
+$h = [E]::Windows('RustExplorer')[0]
+$t = Tabs $h; Check (($t -join ',') -eq "*$a, $b") "two tabs, none twice: $($t -join ',')"
+Remove-Item "$own\tabs-to-open"
+Start-Process $exe "--new-window $c"; Check (Until 15 { [E]::Windows('RustExplorer').Count -eq 2 }) "a window of its own when asked for: $(Titles)"
+Close-All
+
+Write-Host '== two at once'
+Start-Process $exe $a; Start-Process $exe $b
+Start-Sleep 8
+Check ([E]::Windows('RustExplorer').Count -eq 1) "one window: $(Titles)"
+if ([E]::Windows('RustExplorer').Count) { $t = Tabs ([E]::Windows('RustExplorer')[0]); Check ($t.Count -eq 2) "with both folders: $($t -join ',')" }
+
+Write-Host '== after an update'
+Get-Process winy-files -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+Start-Process $exe $c
+Check (Until 25 { [E]::Windows('RustExplorer').Count -eq 1 -and (Titles) -in $a, $b }) "the folder that was shown: $(Titles)"
+$t = Tabs ([E]::Windows('RustExplorer')[0]); Check ($t.Count -eq 2) "and the other tab: $($t -join ',')"
+Remove-Item "$own\tabs-to-open"; Close-All
+
+Write-Host '== switched off'
+Set-Content "$own\separate-windows" 1
+Start-Process $exe $a; $null = Until 25 { [E]::Windows('RustExplorer').Count -eq 1 }
+Start-Process $exe $b; Check (Until 15 { [E]::Windows('RustExplorer').Count -eq 2 }) "each folder has its window: $(Titles)"
+Remove-Item "$own\separate-windows"; Close-All
+Finish 'folders as tabs'

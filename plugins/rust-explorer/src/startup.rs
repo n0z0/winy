@@ -113,24 +113,6 @@ pub(super) fn parse_tab(s: &str) -> Option<(PathBuf, Option<String>)> {
     (!dir.is_empty()).then(|| (dir.into(), (!name.is_empty()).then(|| name.to_string())))
 }
 
-/// Hands this start's folder to the open window as a new tab; false = there is none, or it does not answer.
-pub(super) fn give_to_open_window() -> bool {
-    use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
-    let (dir, name) = window_target();
-    let dir = if this_pc(&dir) || sh::is_portable(&dir) { dir } else { std::path::absolute(&dir).unwrap_or(dir) };
-    let text = w(&format!("{}\0{}", dir.display(), name.unwrap_or_default()));
-    unsafe {
-        let open = FindWindowW(w("RustExplorer").as_ptr(), ptr::null());
-        if open.is_null() { return false; }
-        let mut pid = 0;
-        GetWindowThreadProcessId(open, &mut pid);
-        AllowSetForegroundWindow(pid);
-        let c = COPYDATASTRUCT { dwData: TAB_MAGIC, cbData: (text.len() * 2) as u32, lpData: text.as_ptr() as *mut _ };
-        let mut r = 0usize;
-        SendMessageTimeoutW(open, WM_COPYDATA, 0, &c as *const _ as isize, SMTO_ABORTIFHUNG, 3000, &mut r) != 0 && r == 1
-    }
-}
-
 /// Another app asked the shell to show `p` in a folder window (SHOpenFolderAndSelectItems): open its folder here, select it, come to front.
 pub(super) fn shell_select(h: isize, p: PathBuf) {
     let h = h as HWND;

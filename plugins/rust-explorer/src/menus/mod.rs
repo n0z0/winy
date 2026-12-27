@@ -79,6 +79,7 @@ pub(super) fn quick_menu(h: HWND, paths: &[PathBuf], extra: &[(u32, &str)], shor
             }
         }
         reuse(MENU_OPEN_TAB, "\u{E8A7}");
+        reuse(MENU_OPEN_WINDOW, "\u{E78B}");
         if single && paths[0].is_file() {
             add(MENU_OPEN_WITH, "\u{E7AC}", t!("Открыть с помощью…", "Open with…", pt: "Abrir com…", zh: "打开方式…", es: "Abrir con…", de: "Öffnen mit…", fr: "Ouvrir avec…", tw: "開啟檔案…", uk: "Відкрити за допомогою…"));
         }
@@ -159,6 +160,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
     if !paths.is_empty() && code().is_some() && (paths.len() == 1 || paths.iter().all(|p| p.is_file())) {
         extra.insert(1, (MENU_CODE, code_label()));
     }
+    if !desk() && matches!(paths, [p] if p.is_dir()) { extra.insert(1, (MENU_OPEN_WINDOW, open_window_label())); }
     let searching = ui::searching();
     let own = paths.first().map_or(dir, |p| item_folder(dir, p, searching));
     let here = match paths { [p] if p.is_dir() => p.as_path(), _ => own };
@@ -207,6 +209,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
     match picked {
         Ok(sh::MenuChoice::Custom(MENU_OPEN)) => for p in paths { unsafe { activate(h, p.clone(), p.is_dir()) } },
         Ok(sh::MenuChoice::Custom(MENU_OPEN_TAB)) => if let [p] = paths { tab_open(p.clone()); },
+        Ok(sh::MenuChoice::Custom(MENU_OPEN_WINDOW)) => if let [p] = paths { window_open(h, p); },
         Ok(sh::MenuChoice::Custom(MENU_OPEN_WITH)) => openwith::open_with(h, &paths[0]),
         Ok(sh::MenuChoice::Custom(MENU_RUNAS)) => run_verb(h, &paths[0], "runas"),
         Ok(sh::MenuChoice::Custom(MENU_EDIT)) => run_verb(h, &paths[0], "edit"),

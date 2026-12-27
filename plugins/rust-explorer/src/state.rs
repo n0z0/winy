@@ -169,6 +169,7 @@ pub(crate) const MENU_EDIT: u32 = 0x901D;
 pub(crate) const MENU_SHORTCUT: u32 = 0x901E;
 pub(crate) const MENU_CHECKSUM: u32 = 0x901F;
 pub(crate) const MENU_NOTEPAD: u32 = 0x9020;
+pub(crate) const MENU_OPEN_WINDOW: u32 = 0x9021;
 
 
 

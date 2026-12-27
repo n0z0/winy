@@ -137,7 +137,7 @@ fn main() {
         None
     };
     let new_window = winy_common::launch::args().skip(1).any(|arg| arg == "--new-window");
-    if !bin && !new_window && !desktop && single_marker().exists() && give_to_open_window() { return; }
+    let Some(turn) = turn_to_open(!bin && !new_window && !desktop) else { return };
     sh::init();
     if !bin { pins::import_explorer_once(&pins::known_folders()); sh::moved_links::follow(); }
     unsafe {
@@ -192,7 +192,7 @@ fn main() {
             }
             // a folder opened from another app came up behind the window in front: Windows refused it the foreground (#272)
             if IsIconic(win) == 0 && GetForegroundWindow() != win { winy_common::fg::force(win); }
-            win
+            opened(win, turn, new_window); win
         };
         let mut msg = std::mem::zeroed();
         while winy_common::msg::next(&mut msg) {

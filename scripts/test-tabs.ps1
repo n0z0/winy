@@ -27,6 +27,9 @@ public static class E {
   [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
   [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
   public static IntPtr[] Windows(string cls) { var v = new List<IntPtr>(); EnumWindows((h, l) => { var s = new StringBuilder(80); GetClassName(h, s, 80); if (s.ToString() == cls && IsWindowVisible(h)) v.Add(h); return true; }, IntPtr.Zero); return v.ToArray(); }
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+  // the place of the window, and what is at that point of the screen
+  public static string Under(int x, int y) { var h = WindowFromPoint(new Point(x, y)); var s = new StringBuilder(80); GetClassName(h, s, 80); R r; GetWindowRect(h, out r); return s + " at " + r.l + "," + r.t + "," + r.r + "," + r.b; }
   public static string Title(IntPtr h) { var s = new StringBuilder(400); GetWindowText(h, s, 400); return s.ToString(); }
   public static void RightClick(int x, int y) { SetCursorPos(x, y); Thread.Sleep(200); mouse_event(8, 0, 0, 0, IntPtr.Zero); Thread.Sleep(80); mouse_event(16, 0, 0, 0, IntPtr.Zero); }
   // Windows tells the window to draw its old title bar, the ways it does by itself
@@ -52,18 +55,20 @@ function Tabs($h) { Remove-Item "$own\tabs-to-open" -ErrorAction SilentlyContinu
 function Under-Menu([bool]$whole) {
     Close-All; Set-Content "$own\full-menu" 1
     Start-Process $exe $a; $null = Until 25 { [E]::Windows('RustExplorer').Count -gt 0 }; Start-Sleep 3
-    $h = [E]::Windows('RustExplorer')[0]; $null = [E]::MoveWindow($h, 40, 40, 900, 560, $true)
+    $h = [E]::Windows('RustExplorer')[0]
+    $null = [E]::ShowWindow($h, 9); $null = [E]::MoveWindow($h, 40, 40, 900, 560, $true) # it comes back as large as it was closed
     if ($whole) { $null = [E]::ShowWindow($h, 3) }
     $null = [E]::SetWindowPos($h, -1, 0, 0, 0, 0, 3); Start-Sleep 1
     $before = [E]::Strip($h); $seen = Seen
     [E]::Provoke($h); $provoked = [E]::Strip($h)
     $at = if ($whole) { 0 } else { 40 }
+    $under = [E]::Under($at + 330, $at + 125)
     [E]::RightClick($at + 330, $at + 125)
     $menu = Until 15 { [E]::Windows('#32768').Count -gt 0 }; Start-Sleep 1
     $during = [E]::Strip($h)
     [E]::Escape(); Start-Sleep 1; [E]::Escape(); Start-Sleep 1
     Remove-Item "$own\full-menu"; Close-All
-    @{ menu = $menu; worst = [Math]::Max([Math]::Abs($provoked - $before), [Math]::Abs($during - $before)); text = "$(if ($whole) { 'whole screen' } else { 'window' }): $before before, $provoked when provoked, $during under the menu; menu $menu; $seen" }
+    @{ menu = $menu; worst = [Math]::Max([Math]::Abs($provoked - $before), [Math]::Abs($during - $before)); text = "$(if ($whole) { 'whole screen' } else { 'window' }): $before before, $provoked when provoked, $during under the menu; menu $menu, clicked on $under; $seen" }
 }
 
 # a new Windows 11 asks for an account, over everything

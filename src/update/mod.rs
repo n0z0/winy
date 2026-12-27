@@ -27,6 +27,7 @@ mod events;
 mod held;
 mod locks;
 mod plan;
+mod privacy;
 mod refresh;
 mod report;
 mod session;

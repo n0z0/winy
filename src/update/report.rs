@@ -1,5 +1,5 @@
 //! The text of `audit --json` and the one word for how updates stand. No Windows call, so it can be tested.
-use std::fmt::Write;
+use winy_common::json::text;
 
 pub struct Program {
     pub program: String,
@@ -29,6 +29,8 @@ pub struct Facts {
     pub note: String,
     pub critical: Option<(String, u64)>,
     pub running: Vec<Program>,
+    /// What debloat.exe says about Windows itself, as JSON.
+    pub windows: Option<String>,
 }
 
 /// A PC that is on every day has checked within this time.
@@ -67,19 +69,6 @@ pub fn iso(t: u64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", t / 3600 % 24, t / 60 % 60, t % 60)
 }
 
-fn text(v: &str) -> String {
-    let mut out = String::from("\"");
-    for c in v.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\u{0}'..='\u{1f}' => write!(out, "\\u{:04x}", u32::from(c)).unwrap(),
-            _ => out.push(c),
-        }
-    }
-    out + "\""
-}
-
 fn maybe(v: Option<&str>) -> String {
     v.map_or("null".into(), text)
 }
@@ -100,9 +89,10 @@ pub fn json(f: &Facts) -> String {
         text(&p.program), text(p.component), p.pid, p.session, time(p.started), maybe(p.version.as_deref()), p.old
     )).collect();
     format!(
-        "{{\n  \"schema\": 1,\n  \"time\": {},\n  \"installed\": {},\n  \"latest_known\": {},\n  \"updates\": {{\n    \"status\": {},\n    \"required_by_policy\": {},\n    \"automatic\": {},\n    \"asks_first\": {},\n    \"switched_off_by_hand\": {},\n    \"task\": {},\n    \"last_check\": {},\n    \"last_check_that_worked\": {},\n    \"failures_in_a_row\": {},\n    \"last_answer\": {}\n  }},\n  \"critical\": {critical},\n  \"running\": [{}{}]\n}}",
+        "{{\n  \"schema\": 1,\n  \"time\": {},\n  \"installed\": {},\n  \"latest_known\": {},\n  \"updates\": {{\n    \"status\": {},\n    \"required_by_policy\": {},\n    \"automatic\": {},\n    \"asks_first\": {},\n    \"switched_off_by_hand\": {},\n    \"task\": {},\n    \"last_check\": {},\n    \"last_check_that_worked\": {},\n    \"failures_in_a_row\": {},\n    \"last_answer\": {}\n  }},\n  \"critical\": {critical},\n  \"running\": [{}{}],\n  \"windows\": {}\n}}",
         text(&iso(f.now)), maybe(f.installed.as_deref()), maybe(f.latest.as_deref()), text(status(f)), f.required, f.automatic, f.asks_first,
-        f.switched_off_by_hand, text(task), time(f.last_check), time(f.last_ok), f.failures, text(&f.note), running.join(","), if running.is_empty() { "" } else { "\n  " }
+        f.switched_off_by_hand, text(task), time(f.last_check), time(f.last_ok), f.failures, text(&f.note), running.join(","), if running.is_empty() { "" } else { "\n  " },
+        f.windows.as_deref().unwrap_or("null")
     )
 }
 
@@ -114,7 +104,7 @@ mod tests {
         Facts {
             now: 1_798_362_300, installed: Some("v0.8.33".into()), latest: None, newer: false, required: false, automatic: true, asks_first: false,
             switched_off_by_hand: false, task: Some(true), last_check: Some(1_798_362_000), last_ok: Some(1_798_362_000), failures: 0, note: "Up to date".into(),
-            critical: None, running: vec![],
+            critical: None, running: vec![], windows: None,
         }
     }
 
@@ -142,10 +132,11 @@ mod tests {
     #[test]
     fn the_json_is_whole_and_escaped() {
         let p = Program { program: "wintools.exe".into(), component: "wintools", pid: 7, session: 2, started: None, version: Some("v0.8.30".into()), old: true };
-        let j = json(&Facts { note: "a \"b\" C:\\x\n".into(), critical: Some(("v0.8.33".into(), 0)), running: vec![p], ..facts() });
+        let j = json(&Facts { note: "a \"b\" C:\\x\n".into(), critical: Some(("v0.8.33".into(), 0)), running: vec![p], windows: Some("{\"edition\": \"Core\"}".into()), ..facts() });
         assert!(j.contains(r#""last_answer": "a \"b\" C:\\x\u000a""#), "{j}");
         assert!(j.contains(r#""critical": {"replaces_older_than": "v0.8.33", "restart_after": "1970-01-01T00:00:00Z"}"#));
         assert!(j.contains(r#""started": null, "version": "v0.8.30", "old_version": true"#));
+        assert!(j.contains(r#""windows": {"edition": "Core"}"#) && json(&facts()).contains(r#""windows": null"#));
         assert_eq!((j.matches('{').count(), j.matches('[').count()), (j.matches('}').count(), j.matches(']').count()));
     }
 }

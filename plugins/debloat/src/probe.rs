@@ -52,8 +52,13 @@ pub(crate) fn reg_set(key: &str, value: &str, data: u32) -> bool {
     reg::set_dword(&reg::user_path(key), value, data)
 }
 
+/// The undo files. Only administrators write here (`apply::prepare`).
+pub(crate) fn data_dir() -> PathBuf {
+    PathBuf::from(env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into())).join("winy-debloat")
+}
+
 pub(crate) fn undo_path(g: Group) -> PathBuf {
-    PathBuf::from(env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into())).join("winy-debloat").join(g.file())
+    data_dir().join(g.file())
 }
 
 pub(crate) fn hosts_path() -> PathBuf {

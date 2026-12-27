@@ -25,6 +25,7 @@ pub mod dwrite;
 pub mod eco;
 pub mod fg;
 pub mod files;
+pub mod hive;
 pub mod icons;
 pub mod install;
 pub mod journal;
@@ -58,6 +59,7 @@ pub mod screens;
 pub mod search;
 pub mod sensors;
 pub mod known;
+pub mod json;
 #[cfg(feature = "autoruns")]
 pub mod autoruns;
 #[cfg(feature = "autoruns")]

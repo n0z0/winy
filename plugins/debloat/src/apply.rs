@@ -1,6 +1,6 @@
 use crate::catalog::{BLOCK, DEF_PROCS, Group, HOSTS_BEGIN, REPORT_TASKS, UPD_TASKS, WINGET_TASK, regs, services, upd_services};
 use crate::probe::{
-    Val, defender_exclusions, defender_paths, has_winget, hosts_block, hosts_path, ps, psq,
+    Val, defender_exclusions, defender_paths, has_winget, data_dir, hosts_block, hosts_path, ps, psq,
     read_hosts, reg_set, reg_val, run, start_mode, task_enabled, undo_path,
     tasks, write_hosts,
 };
@@ -8,16 +8,23 @@ use std::{
     env,
     fs::{self, File, OpenOptions},
     io::{self, Write},
+    path::Path,
 };
 use winy_common::{
     t, tf,
     tweaks::{TELEMETRY_TASKS, bg_regs, mem_regs, ntfs_regs, vbs_regs},
 };
 
+/// A company's Defender for Endpoint reports through DiagTrack: there it stays.
+fn services_here() -> Vec<(&'static str, &'static str)> {
+    let keep = crate::keep::addresses::guarded_by_company();
+    services().into_iter().filter(|s| !(keep && s.0 == "DiagTrack")).collect()
+}
+
 pub(crate) fn plan(g: Group) {
     println!("{}", t!("Пробный запуск: ничего не изменяется. Добавьте --apply (нужны права администратора), чтобы применить, или --undo, чтобы откатить.\n", "Dry run: nothing is changed. Add --apply (admin) to do it, --undo to revert.\n", ja: "ドライ ラン: 何も変更されません。--apply (管理者) で適用、--undo で元に戻します。\n", pt: "Simulação: nada é alterado. Adicione --apply (admin) para aplicar ou --undo para reverter.\n", zh: "试运行：不会更改任何内容。加上 --apply（管理员）即可应用，--undo 则回滚。\n", es: "Simulación: no se cambia nada. Agrega --apply (administrador) para hacerlo, --undo para revertirlo.\n", de: "Testlauf: Es wird nichts geändert. Mit --apply (Administrator) ausführen, mit --undo zurücksetzen.\n", fr: "Simulation : aucune modification. Ajoutez --apply (administrateur) pour appliquer, --undo pour annuler.\n", tr: "Deneme: hiçbir şey değişmez. Uygulamak için --apply (yönetici), geri almak için --undo ekle.\n", tw: "模擬執行：不會變更任何項目。請加上 --apply（系統管理員）以套用，或加上 --undo 以還原。\n", uk: "Пробний запуск: нічого не змінюється. Додайте --apply (адміністратор), щоб застосувати, або --undo, щоб скасувати.\n"));
     let (svcs, regs): (Vec<(&str, &str)>, Vec<(&str, &str, u32, &str)>) = match g {
-        Group::Base => (services(), regs()),
+        Group::Base => (services_here(), regs()),
         Group::Updaters => (upd_services(), vec![]),
         Group::Ntfs => (vec![], ntfs_regs()),
         Group::Background => (vec![], bg_regs()),
@@ -50,6 +57,10 @@ pub(crate) fn plan(g: Group) {
         println!("{}", tf!("  задача  {0}   -> disabled", "  task    {0}   -> disabled", ja: "  タスク  {0}   -> disabled", pt: "  tarefa  {0}   -> disabled", zh: "  任务    {0}   -> disabled", es: "  tarea   {0}   -> deshabilitada", de: "  Aufgabe    {0}   -> disabled", fr: "  tâche    {0}   -> désactivée", tr: "  görev   {0}   -> kapalı", tw: "  工作    {0}   -> disabled", uk: "  завдання  {0}   -> вимкнено", t));
     }
     match g {
+        Group::Base => {
+            crate::keep::addresses::plan();
+            println!("  HKCU -> HKU: {}", t!("настройки пользователя действуют для всех учётных записей, в том числе новых", "the settings of a user go to every account, also to new ones", ja: "ユーザーごとの設定は、新しいものも含めすべてのアカウントに適用されます", pt: "as configurações de usuário valem para todas as contas, também as novas", zh: "用户设置适用于所有帐户，包括新帐户", es: "los ajustes de usuario se aplican a todas las cuentas, también a las nuevas", de: "die Einstellungen eines Benutzers gelten für alle Konten, auch für neue", fr: "les réglages d'un utilisateur valent pour tous les comptes, y compris les nouveaux", tr: "kullanıcı ayarları yeniler dahil tüm hesaplara uygulanır", tw: "使用者設定適用於所有帳戶，包括新帳戶", ko: "사용자 설정은 새 계정을 포함한 모든 계정에 적용됩니다", uk: "налаштування користувача діють для всіх облікових записів, зокрема нових"));
+        }
         Group::Updaters => {
             let winget = if has_winget() {
                 t!("еженедельно winget upgrade --all", "weekly winget upgrade --all", ja: "毎週 winget upgrade --all", pt: "semanalmente winget upgrade --all", zh: "每周 winget upgrade --all", es: "winget upgrade --all semanal", de: "wöchentlich winget upgrade --all", fr: "mise à jour hebdomadaire avec winget upgrade --all", tr: "haftalık winget upgrade --all", tw: "每週執行 winget upgrade --all", uk: "щотижнево winget upgrade --all")
@@ -71,10 +82,15 @@ pub(crate) fn plan(g: Group) {
     }
 }
 
-struct Log(File);
+pub(crate) struct Log(File);
 
 impl Log {
-    fn line(&mut self, s: &str) -> Result<(), String> {
+    pub(crate) fn open(path: &Path) -> Result<Self, String> {
+        let f = OpenOptions::new().create(true).append(true).open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(Self(f))
+    }
+
+    pub(crate) fn line(&mut self, s: &str) -> Result<(), String> {
         writeln!(self.0, "{s}").and_then(|_| self.0.flush()).map_err(|e| e.to_string())
     }
 }
@@ -231,9 +247,8 @@ fn apply_dns(log: &mut Log) -> Result<u32, String> {
     Ok(!ok as u32)
 }
 
-pub(crate) fn apply(g: Group) -> Result<(), String> {
-    let path = undo_path(g);
-    let dir = path.parent().unwrap();
+/// The folder of the undo files, where only administrators write.
+pub(crate) fn prepare(dir: &Path) -> Result<(), String> {
     // a junction put there by another user must not be followed (and re-permissioned below)
     if fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
         let _ = fs::remove_dir(dir);
@@ -243,13 +258,18 @@ pub(crate) fn apply(g: Group) -> Result<(), String> {
     let d = dir.display().to_string();
     let _ = run("icacls.exe", &[&d, "/setowner", "*S-1-5-32-544", "/Q"]);
     let _ = run("icacls.exe", &[&d, "/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX", "/Q"]);
-    let f = OpenOptions::new().create(true).append(true).open(&path).map_err(|e| tf!("{}: {e}", "{}: {e}", ja: "{}: {e}", pt: "{}: {e}", zh: "{}: {e}", es: "{}: {e}", fr: "{} : {e}", tw: "{}：{e}", uk: "{}: {e}", path.display()))?;
-    let mut log = Log(f);
+    Ok(())
+}
+
+pub(crate) fn apply(g: Group) -> Result<(), String> {
+    let path = undo_path(g);
+    prepare(&data_dir())?;
+    let mut log = Log::open(&path)?;
     let result = (|| Ok::<u32, String>(match g {
         Group::Base => {
-            let failed = apply_services(&services(), &mut log)? + apply_regs(&regs(), &mut log)?;
+            let failed = apply_services(&services_here(), &mut log)? + apply_regs(&regs(), &mut log)?;
             apply_tasks(&[TELEMETRY_TASKS, REPORT_TASKS].concat(), &mut log)?; // a task this Windows refuses to disable is printed, but must not fail the install
-            failed
+            failed + crate::keep::beyond_base()?
         }
         Group::Updaters => apply_updaters(&mut log)?,
         Group::Defender => apply_defender(&mut log)?,

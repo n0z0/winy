@@ -192,7 +192,9 @@ pub(crate) fn undo_journal(path: &Path, read: io::Result<String>, mut restore: i
 }
 
 pub(crate) fn undo(g: Group) -> Result<(), String> {
+    // both are tried, whatever comes of the first
+    let more = if g == Group::Base { crate::keep::undo() } else { Ok(()) };
     let path = undo_path(g);
-    undo_journal(&path, fs::read_to_string(&path), restore_entry)
+    undo_journal(&path, fs::read_to_string(&path), restore_entry).and(more)
 }
 

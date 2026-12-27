@@ -14,6 +14,7 @@ pub(crate) enum Event {
     Refused = 6,
     Critical = 7,
     StillOld = 8,
+    Again = 9,
 }
 
 pub(crate) fn event(what: Event, text: &str) {

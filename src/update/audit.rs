@@ -48,5 +48,6 @@ pub(crate) fn audit() -> String {
         note,
         critical: deadline.map(|d| (d.version, d.due)),
         running,
+        windows: super::privacy::windows(),
     })
 }

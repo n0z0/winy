@@ -11,13 +11,18 @@
 //   vbs        virtualization-based security and memory integrity off (opt-in: faster games, weaker protection; after a reboot)
 //   memory     Edge tabs in the background sleep, no Widgets; while it is on, topbar lets background programs give up
 //              memory first (common/src/memsave.rs)
+// debloat --keep               every hour by the update task: what Windows switched on again is switched off again (src/keep)
+// debloat --audit              the state of Windows as JSON, for `Winy.exe audit --json`
 // debloat --status <group>...  prints on/off; exit code 0 = all applied (their undo files exist)
+//
+// The base group also blocks the addresses of Windows' telemetry (src/keep/addresses.rs) and covers every account of the PC.
 //
 // Only reversible things. Not touched on purpose: Windows Update, Print Spooler, Xbox/Game services, SysMain, installed apps,
 // browser updaters (a browser must patch itself quickly), Microsoft domains in hosts (Defender flags that as hijacking).
 // Side effect worth knowing: Edge shows "managed by your organization" while its two policies below are set.
 mod apply;
 mod catalog;
+mod keep;
 mod probe;
 mod undo;
 
@@ -43,6 +48,17 @@ fn main() {
         groups.push(Group::Base);
     }
     let has = |f: &str| args.iter().any(|a| a == f);
+    if has("--audit") {
+        println!("{}", keep::audit::json());
+        return;
+    }
+    if has("--keep") {
+        if let Err(e) = keep::keep() {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let mut failed = false;
     for (i, &group) in groups.iter().enumerate() {
         let r = if has("--status") {
@@ -259,6 +275,42 @@ mod tests {
         for name in TELEMETRY_TASKS.iter().chain(REPORT_TASKS) {
             assert!(known(&UndoEntry::EnableTask(name)), "{name}");
         }
+    }
+
+    #[test]
+    fn telemetry_is_blocked_and_what_protects_is_not() {
+        use crate::keep::addresses::{BLOCKED, TRY, blocks};
+        let hit = |name: &str| BLOCKED.iter().any(|b| if b.starts_with('.') { name.ends_with(b) } else { name == *b });
+        assert!(TRY.iter().all(|n| hit(n)));
+        for needed in ["windowsupdate.microsoft.com", "fe2cr.update.microsoft.com", "dl.delivery.mp.microsoft.com", "wdcp.microsoft.com", "wdcpalt.microsoft.com",
+            "definitionupdates.microsoft.com", "settings-win.data.microsoft.com", "checkappexec.microsoft.com", "urs.smartscreen.microsoft.com", "ctldl.windowsupdate.com",
+            "www.msftconnecttest.com", "login.live.com", "www.microsoft.com", "time.windows.com", "licensing.mp.microsoft.com"] {
+            assert!(!hit(needed), "{needed}");
+        }
+        assert!(blocks(r"v2.33|Action=Block|Active=TRUE|Dir=Out|App=%SystemRoot%\System32\svchost.exe|Svc=DiagTrack|Name=Winy: DiagTrack|", "DiagTrack"));
+        assert!(!blocks("v2.33|Action=Block|Active=FALSE|Dir=Out|Name=Winy: DiagTrack|", "DiagTrack"), "switched off");
+        assert!(!blocks("v2.33|Action=Allow|Active=TRUE|Dir=Out|Name=Winy: DiagTrack|", "DiagTrack"));
+    }
+
+    #[test]
+    fn the_undo_of_accounts_only_knows_what_winy_sets_for_a_person() {
+        use crate::keep::accounts::{parse, person, wanted};
+        let (k, v, _) = wanted()[0];
+        assert_eq!(parse(&format!("S-1-5-21-1-2-3-1001|{k}|{v}|-")), Some(("S-1-5-21-1-2-3-1001", k, v, None)));
+        assert_eq!(parse(&format!("template|{k}|{v}|1")).map(|l| l.3), Some(Some(1)));
+        for bad in [format!("S-1-5-18|{k}|{v}|-"), format!(r"S-1-5-21-1\x|{k}|{v}|-"), format!("template|{k}|{v}|x"), r"template|Software\Microsoft\Windows\CurrentVersion\Run|evil|1".into()] {
+            assert_eq!(parse(&bad), None, "{bad}");
+        }
+        assert!(person("S-1-12-1-5-6-7-8") && !person("S-1-5-21-1-1001_Classes") && !person(".DEFAULT"));
+    }
+
+    #[test]
+    fn what_is_kept_off_sends_data_and_can_be_undone() {
+        use crate::keep::{audit::can_send_nothing, machine_regs, sending};
+        assert!(sending().contains(&"DiagTrack") && !sending().contains(&"Fax"));
+        assert!(machine_regs().iter().all(|(k, v, _)| known(&UndoEntry::Registry { key: k, value: v, previous: "-" })));
+        assert!(!["Core", "CoreSingleLanguage", "Professional", "ProfessionalWorkstation"].into_iter().any(can_send_nothing));
+        assert!(["Enterprise", "EnterpriseS", "Education", "IoTEnterprise"].into_iter().all(can_send_nothing));
     }
 
     #[test]

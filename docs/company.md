@@ -45,6 +45,17 @@ Event log: Application, source `Winy`.
 | 6 | somebody tried to switch off updates that the policy requires |
 | 7 | a critical update is in, programs still run the old version |
 | 8 | a program still runs the old version after the deadline |
+| 9 | Windows settings that send data were on again, for example after an upgrade, and were switched off |
+
+## Files that Defender sends to Microsoft
+
+Defender sends files it finds suspicious to Microsoft. A document with client data can be among them. Winy leaves this on, because it helps to recognise new malware. A company that may not let such files out can stop only the sending:
+
+```powershell
+reg add HKLM\SOFTWARE\Policies\Winy /v NoDefenderSamples /t REG_DWORD /d 1 /f
+```
+
+The antivirus stays on, with its signatures and the check against the cloud. The cost: malware that nobody has seen before may be recognised later, on this PC and on others. Without the value the setting goes back to what it was, within an hour. Needs the component "Turn off the junk" (`debloat`).
 
 ## Mark a release as critical
 

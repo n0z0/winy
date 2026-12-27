@@ -10,14 +10,16 @@ struct Browser {
     name: &'static str,
     /// The extension in this browser's store. Empty: it is not there yet, and the browser is left alone.
     id: &'static str,
+    /// The store shows it to everybody, so Winy can install it. Until then Winy only answers it: those who review it have to see it work.
+    public: bool,
     store: &'static str,
     hosts: &'static str,
     rules: &'static str,
 }
 
 const BROWSERS: [Browser; 2] = [
-    Browser { name: "Chrome", id: "", store: "https://clients2.google.com/service/update2/crx", hosts: r"HKLM\SOFTWARE\Google\Chrome\NativeMessagingHosts", rules: r"HKLM\SOFTWARE\Policies\Google\Chrome" },
-    Browser { name: "Edge", id: "", store: "https://edge.microsoft.com/extensionwebstorebase/v1/crx", hosts: r"HKLM\SOFTWARE\Microsoft\Edge\NativeMessagingHosts", rules: r"HKLM\SOFTWARE\Policies\Microsoft\Edge" },
+    Browser { name: "Chrome", id: "hndgphohgmgbeabanbjfeeeoedhkkdna", public: false, store: "https://clients2.google.com/service/update2/crx", hosts: r"HKLM\SOFTWARE\Google\Chrome\NativeMessagingHosts", rules: r"HKLM\SOFTWARE\Policies\Google\Chrome" },
+    Browser { name: "Edge", id: "", public: false, store: "https://edge.microsoft.com/extensionwebstorebase/v1/crx", hosts: r"HKLM\SOFTWARE\Microsoft\Edge\NativeMessagingHosts", rules: r"HKLM\SOFTWARE\Policies\Microsoft\Edge" },
 ];
 pub const POLICY: &str = "ExtensionInstallForcelist";
 
@@ -53,7 +55,7 @@ pub fn set(on: bool, exe: &Path) -> Result<(), String> {
         let mut mine = now.iter().filter(|(_, e)| is(e, b.id));
         if on {
             ok &= reg::set_text(&key, "", &file.to_string_lossy());
-            if mine.next().is_none() {
+            if b.public && mine.next().is_none() {
                 // the list is numbered, and the numbers of other programs stay theirs
                 let free = (1u32..).map(|n| n.to_string()).find(|n| !now.iter().any(|x| x.0 == *n)).unwrap_or_default();
                 ok &= reg::set_text(&list, &free, &format!("{};{}", b.id, b.store));

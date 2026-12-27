@@ -31,6 +31,8 @@ Winy started from the open source work of Lemxy and its contributors, under the 
 
 ## Privacy
 
+Windows itself still sends data: Winy reduces that, but Windows Home and Pro always send a minimum that Microsoft calls required. What is left has not been measured from outside a PC yet.
+
 Winy has no telemetry, analytics or accounts. It connects to the network only as follows:
 
 | When | Where | What for |

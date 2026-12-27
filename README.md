@@ -26,7 +26,7 @@ Open PowerShell, paste this and press Enter. Choose **Yes** when Windows asks fo
 irm https://n0z0.if.co.id/winy/install.ps1 | iex
 ```
 
-It checks the download, turns off telemetry and opens Winy. Without PowerShell: download `Winy.exe` from the [latest release](https://github.com/n0z0/winy/releases/latest) and run it as administrator.
+It checks the download, reduces what Windows sends to Microsoft and opens Winy. Without PowerShell: download `Winy.exe` from the [latest release](https://github.com/n0z0/winy/releases/latest) and run it as administrator.
 
 Not sure? Choose **Try for 15 minutes**: nothing is installed.
 

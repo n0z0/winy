@@ -26,7 +26,7 @@ PowerShell’i açın, bu satırı yapıştırıp Enter’a basın. Windows izin
 irm https://n0z0.if.co.id/winy/install.ps1 | iex
 ```
 
-Komut indirmeyi doğrular, telemetriyi kapatır ve Winy’yi açar. PowerShell olmadan: [son sürümden](https://github.com/n0z0/winy/releases/latest) `Winy.exe` dosyasını indirip yönetici olarak çalıştırın.
+Komut indirmeyi doğrular, Windows’un Microsoft’a gönderdiklerini azaltır ve Winy’yi açar. PowerShell olmadan: [son sürümden](https://github.com/n0z0/winy/releases/latest) `Winy.exe` dosyasını indirip yönetici olarak çalıştırın.
 
 Emin değil misiniz? Kurmadan 15 dakika deneme modunu seçin.
 

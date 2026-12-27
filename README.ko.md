@@ -26,7 +26,7 @@ PowerShell을 열고 이 줄을 붙여 넣은 뒤 Enter를 누르세요. Windows
 irm https://n0z0.if.co.id/winy/install.ps1 | iex
 ```
 
-다운로드를 검증하고 원격 분석을 끈 뒤 Winy를 엽니다. PowerShell 없이: [최신 릴리스](https://github.com/n0z0/winy/releases/latest)에서 `Winy.exe`를 받아 관리자 권한으로 실행하세요.
+다운로드를 검증하고 Windows가 Microsoft로 보내는 정보를 줄인 뒤 Winy를 엽니다. PowerShell 없이: [최신 릴리스](https://github.com/n0z0/winy/releases/latest)에서 `Winy.exe`를 받아 관리자 권한으로 실행하세요.
 
 망설여지면 설치 없이 15분 동안 사용해 보는 모드를 선택하세요.
 

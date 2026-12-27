@@ -26,7 +26,7 @@ Winy 用小巧快速的程序替换任务栏、文件搜索、文件资源管理
 irm https://n0z0.if.co.id/winy/install.ps1 | iex
 ```
 
-该命令会校验下载、关闭遥测并打开 Winy。不用 PowerShell：从[最新版本](https://github.com/n0z0/winy/releases/latest)下载 `Winy.exe`，以管理员身份运行。
+该命令会校验下载、减少 Windows 发送给 Microsoft 的数据并打开 Winy。不用 PowerShell：从[最新版本](https://github.com/n0z0/winy/releases/latest)下载 `Winy.exe`，以管理员身份运行。
 
 不确定？可选择免安装试用 15 分钟。
 

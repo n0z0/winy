@@ -26,7 +26,7 @@ Ouvrez PowerShell, collez cette ligne et appuyez sur Entrée. Choisissez **Oui**
 irm https://n0z0.if.co.id/winy/install.ps1 | iex
 ```
 
-La commande vérifie le téléchargement, coupe la télémétrie et ouvre Winy. Sans PowerShell : téléchargez `Winy.exe` depuis la [dernière version](https://github.com/n0z0/winy/releases/latest) et exécutez-le en tant qu’administrateur.
+La commande vérifie le téléchargement, réduit ce que Windows envoie à Microsoft et ouvre Winy. Sans PowerShell : téléchargez `Winy.exe` depuis la [dernière version](https://github.com/n0z0/winy/releases/latest) et exécutez-le en tant qu’administrateur.
 
 Un doute ? Choisissez l’essai de 15 minutes sans installation.
 

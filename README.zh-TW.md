@@ -26,7 +26,7 @@ Winy 以小巧快速的程式取代工作列、檔案搜尋、檔案總管和工
 irm https://n0z0.if.co.id/winy/install.ps1 | iex
 ```
 
-這個命令會驗證下載、關閉遙測並開啟 Winy。不用 PowerShell：從[最新版本](https://github.com/n0z0/winy/releases/latest)下載 `Winy.exe`，以系統管理員身分執行。
+這個命令會驗證下載、減少 Windows 傳送給 Microsoft 的資料並開啟 Winy。不用 PowerShell：從[最新版本](https://github.com/n0z0/winy/releases/latest)下載 `Winy.exe`，以系統管理員身分執行。
 
 不確定嗎？可選擇免安裝試用 15 分鐘。
 

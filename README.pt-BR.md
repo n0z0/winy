@@ -26,7 +26,7 @@ Abra o PowerShell, cole esta linha e pressione Enter. Escolha **Sim** quando o W
 irm https://n0z0.if.co.id/winy/install.ps1 | iex
 ```
 
-O comando confere o download, desativa a telemetria e abre o Winy. Sem PowerShell: baixe o `Winy.exe` da [versão mais recente](https://github.com/n0z0/winy/releases/latest) e execute como administrador.
+O comando confere o download, reduz o que o Windows envia à Microsoft e abre o Winy. Sem PowerShell: baixe o `Winy.exe` da [versão mais recente](https://github.com/n0z0/winy/releases/latest) e execute como administrador.
 
 Em dúvida? Escolha o teste de 15 minutos sem instalar.
 

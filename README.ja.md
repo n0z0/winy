@@ -26,7 +26,7 @@ PowerShell を開き、次の行を貼り付けて Enter を押します。Windo
 irm https://n0z0.if.co.id/winy/install.ps1 | iex
 ```
 
-ダウンロードを検証し、テレメトリをオフにして Winy を開きます。PowerShell を使わない場合は、[最新リリース](https://github.com/n0z0/winy/releases/latest)の `Winy.exe` を管理者として実行します。
+ダウンロードを検証し、Windows が Microsoft に送る情報を減らして Winy を開きます。PowerShell を使わない場合は、[最新リリース](https://github.com/n0z0/winy/releases/latest)の `Winy.exe` を管理者として実行します。
 
 迷ったら、インストールせずに 15 分間試すモードを選んでください。
 

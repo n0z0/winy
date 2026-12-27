@@ -12,8 +12,8 @@
 #   -KeepTelemetry  leave the telemetry of Windows as it is
 #   -Components   install these without the window ("all" = the default ones; names: README, "What gets installed")
 #
-# Privacy: the script also installs Winy's `debloat` component, which turns off the telemetry of Windows, Edge and Office,
-# error reports, the advertising ID, Copilot, Recall, activity history and the cloud clipboard. Old values are saved first;
+# Privacy: the script also installs Winy's `debloat` component, which reduces the telemetry of Windows, Edge and Office (Windows
+# Home and Pro always send a minimum) and turns off error reports, the advertising ID, Copilot, Recall, activity history and the cloud clipboard. Old values are saved first;
 # `Winy.exe uninstall debloat` puts them back. Windows Update, Defender and SmartScreen stay on and still contact Microsoft.
 #
 # Nothing in Windows is loosened: the execution policy, SmartScreen, UAC and the antivirus stay as they are. Run this way
@@ -136,18 +136,18 @@ function Install-Winy {
     # a failure here is reported and does not stop the installation
     function Protect-Privacy($exe) {
         if ($KeepTelemetry) { return }
-        if (Test-Privacy -All) { Say (T 'Telemetri Windows sudah mati.' 'Windows telemetry is already off.'); return }
-        Say (T 'Mematikan telemetri Windows, Edge, dan Office, laporan error, ID iklan, Copilot, dan Recall. Pilih Yes saat Windows meminta izin.' 'Turning off the telemetry of Windows, Edge and Office, error reports, the advertising ID, Copilot and Recall. Choose Yes when Windows asks.')
+        if (Test-Privacy -All) { Say (T 'Telemetri Windows sudah dikurangi.' 'Windows telemetry is already reduced.'); return }
+        Say (T 'Mengurangi telemetri Windows, Edge, dan Office, dan mematikan laporan error, ID iklan, Copilot, dan Recall. Pilih Yes saat Windows meminta izin.' 'Reducing the telemetry of Windows, Edge and Office, and turning off error reports, the advertising ID, Copilot and Recall. Choose Yes when Windows asks.')
         $debloat = Join-Path $programs 'debloat\debloat.exe'
         try {
             # already installed: `install` would skip it, --apply adds what is missing and notes the old values as well
             $code = if (Test-Path -LiteralPath $debloat) { Start-Winy $debloat @('--apply') -Admin } else { Start-Winy $exe @('install', 'debloat', '--yes') }
         } catch { $code = $_.Exception.Message }
         if (Test-Privacy) {
-            Say (T 'Telemetri mati. Berlaku penuh setelah restart PC. Windows Update dan Defender tetap menyala.' 'Telemetry is off, fully after a restart of the PC. Windows Update and Defender stay on.')
+            Say (T 'Telemetri dikurangi. Berlaku penuh setelah restart PC. Windows Home dan Pro tetap mengirim data minimum. Windows Update dan Defender tetap menyala.' 'Telemetry is reduced, fully after a restart of the PC. Windows Home and Pro still send a minimum. Windows Update and Defender stay on.')
             Say (T "Untuk mengembalikan, di terminal administrator: & '$installed' uninstall debloat" "To put it back, in an administrator terminal: & '$installed' uninstall debloat")
         } else {
-            Say (T "Telemetri BELUM mati ($code). Catatannya di $env:ProgramData\plugin-launcher\install.log" "Telemetry is NOT off ($code). The log is $env:ProgramData\plugin-launcher\install.log")
+            Say (T "Telemetri BELUM dikurangi ($code). Catatannya di $env:ProgramData\plugin-launcher\install.log" "Telemetry is NOT reduced ($code). The log is $env:ProgramData\plugin-launcher\install.log")
         }
     }
 
@@ -248,7 +248,7 @@ function Install-Winy {
         } else {
             Say (T 'Panduan memilih komponen (jangan pilih semuanya sekaligus):' 'Which components to pick (not all of them at once):')
             Say (T '  Mulai dengan    : Disk analysis, Photo viewer, Settings, Winy Drop. Semuanya sudah terpilih.' '  Start with       : Disk analysis, Photo viewer, Settings, Winy Drop. They are already picked.')
-            if (-not $KeepTelemetry) { Say (T '  Biarkan aktif   : Turn off the junk. Ini yang mematikan telemetri.' '  Leave on         : Turn off the junk. It is what keeps telemetry off.') }
+            if (-not $KeepTelemetry) { Say (T '  Biarkan aktif   : Turn off the junk. Ini yang mengurangi telemetri.' '  Leave on         : Turn off the junk. It is what keeps telemetry reduced.') }
             Say (T '  Nanti, bila mau : Taskbar, Task Manager, File search. Mengganti bagian Windows, bisa dikembalikan.' '  Later, if wanted : Taskbar, Task Manager, File search. They replace parts of Windows and can be undone.')
             Say (T '  Pengguna mahir  : Explorer replacement; Notepad, Calculator & co.' '  Advanced         : Explorer replacement; Notepad, Calculator & co.')
             Say (T '  Hindari         : Remove apps. Menghapus aplikasi bawaan secara PERMANEN.' '  Avoid            : Remove apps. It removes the bundled apps FOR GOOD.')

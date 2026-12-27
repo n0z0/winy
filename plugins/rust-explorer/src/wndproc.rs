@@ -403,6 +403,7 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
             // Alt+F4 on the desktop or its icon list (Windows passes it up to us) ends up here. Like Explorer's desktop it
             // offers to shut down; DefWindowProcW would destroy the desktop, wallpaper and icons included (#189)
             WM_CLOSE if desk() => { power::ask(); 0 }
+            WM_QUERYENDSESSION => !jobs::busy() as LRESULT, // a sign-out or an update waits for the end of a copy
             WM_CLOSE if defer_move_close() => 0,
             WM_DESTROY => { wm::NETWORK_NAV.bump(); wm::LISTING.bump(); cancel_dir_sizes(); if !desk() && GetWindowLongW(h, GWL_STYLE) as u32 & WS_OVERLAPPEDWINDOW != 0 { save_place(h); } windows_sys::Win32::System::DataExchange::RemoveClipboardFormatListener(h); shellwin::revoke(); PostQuitMessage(0); 0 }
             _ => DefWindowProcW(h, m, wp, lp),

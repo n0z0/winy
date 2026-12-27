@@ -228,6 +228,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
             return 1;
         }
+        // signing out, or an update that wants to start the program again: not in the middle of a file
+        WM_QUERYENDSESSION => return !APP.with_borrow(|a| a.as_ref().is_some_and(App::busy)) as LRESULT,
         WM_CLOSE => {
             let busy = APP.with_borrow(|a| a.as_ref().is_some_and(App::busy));
             if !busy || MessageBoxW(hwnd, wide(texts::ask_close()).as_ptr(), wide("Winy Drop").as_ptr(), MB_YESNO | MB_ICONQUESTION) == IDYES {

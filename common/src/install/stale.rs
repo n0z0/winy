@@ -1,5 +1,5 @@
 //! Running component staleness detection and restart helpers.
-use super::{component_label, installed_components};
+use super::{agrees, arguments_of, component_label, has_work, installed_components, opens_again};
 use crate::tf;
 use std::{fs, path::{Path, PathBuf}};
 
@@ -129,7 +129,8 @@ pub fn read_last_install_log_autoupdate() -> Option<String> {
 }
 
 /// Restarts every stale running process belonging to `id` (skipping the current PID so an elevated helper
-/// never terminates itself). Returns `Err` if a stale process could not be stopped.
+/// never terminates itself). A window is asked first and opens again with what it had open; one that says no, because something in
+/// it is not saved, stays. Returns `Err` if a stale process is still there.
 pub fn restart_stale_component(
     id: &str,
     run_task: impl Fn(&str) -> bool,
@@ -141,10 +142,11 @@ pub fn restart_stale_component(
     }
     let my_pid = std::process::id();
     let procs = running_exe_snapshot();
-    let mut killed_any = false;
+    let (mut killed_any, mut refused) = (false, false);
     let mut need_overlay = false;
     let mut need_rs_search = false;
     let mut relaunch: Vec<(PathBuf, Option<&'static str>)> = vec![];
+    let mut reopen: Vec<(PathBuf, String)> = vec![];
 
     for path in &paths {
         let target = path.to_string_lossy().to_lowercase();
@@ -157,32 +159,46 @@ pub fn restart_stale_component(
         if stale_pids.is_empty() {
             continue;
         }
+        let file_name = path.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        let mut background = false; // the bar, the search or the desktop was among them
         for (pid, p, _) in &procs {
-            if stale_pids.contains(pid) && matches_exe_or_old(p, &target) {
-                crate::proc::kill(*pid);
-                killed_any = true;
+            if !stale_pids.contains(pid) || !matches_exe_or_old(p, &target) {
+                continue;
             }
+            let args = arguments_of(*pid);
+            if has_work(&file_name, &args) {
+                if !agrees(*pid) {
+                    refused = true;
+                    continue;
+                }
+                if opens_again(&file_name, &args) {
+                    reopen.push((path.clone(), args));
+                }
+            } else {
+                background = true;
+            }
+            crate::proc::kill(*pid);
+            killed_any = true;
+        }
+        if !background {
+            continue;
         }
         if id == "rust-explorer" {
             need_overlay = true;
         } else if id == "rust-search" && target.ends_with(r"\rs.exe") {
             need_rs_search = true;
         } else if path.is_file() {
-            let file_name = path.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-            let (task, should_relaunch) = match file_name.as_str() {
-                "topbar.exe" => (Some("topbar"), true),
-                "reshell.exe" => (Some("reshell"), true),
-                "rs-launcher.exe" => (Some("rs-launcher"), true),
-                "oxid-settings.exe" | "photoview.exe" | "debloat.exe" | "purge.exe" => (None, false),
-                _ => (None, true),
+            let task = match file_name.as_str() {
+                "topbar.exe" => Some("topbar"),
+                "reshell.exe" => Some("reshell"),
+                "rs-launcher.exe" => Some("rs-launcher"),
+                _ => None,
             };
-            if should_relaunch {
-                relaunch.push((path.clone(), task));
-            }
+            relaunch.push((path.clone(), task));
         }
     }
 
-    if !killed_any {
+    if !killed_any && !refused {
         return Ok(());
     }
     std::thread::sleep(std::time::Duration::from_millis(250));
@@ -218,6 +234,9 @@ pub fn restart_stale_component(
                 let _ = crate::launch::program(&exe.to_string_lossy());
             }
         }
+    }
+    for (exe, args) in reopen.iter().filter(|(e, _)| !["oxid-settings.exe", "debloat.exe", "purge.exe"].iter().any(|n| e.ends_with(n))) {
+        let _ = crate::launch::executable_cmdline(exe, args);
     }
     // Verify no stale process survived (e.g. access denied when terminating an elevated process).
     std::thread::sleep(std::time::Duration::from_millis(200));

@@ -266,6 +266,8 @@ pub(super) unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPA
         }
         WM_DROPFILES => dropped(h, wp as HDROP),
         WM_CLOSE if !files::leave(h) => {}
+        // signing out, or an update that wants to start the program again: not over a picture nobody has saved
+        WM_QUERYENDSESSION => return !files::unsaved() as LRESULT,
         WM_DESTROY => {
             screen::forget();
             unsafe { PostQuitMessage(0) };

@@ -58,6 +58,13 @@ pub(super) fn save(h: HWND, other: bool) -> bool {
 }
 
 /// Whether the picture may go: saved, unchanged, or not wanted.
+pub(super) fn unsaved() -> bool {
+    PAINT.with_borrow_mut(|s| {
+        s.settle();
+        s.history.dirty()
+    })
+}
+
 pub(super) fn leave(h: HWND) -> bool {
     PAINT.with_borrow_mut(|s| s.settle());
     let (dirty, name) = PAINT.with_borrow(|s| (s.history.dirty(), s.file.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned())));

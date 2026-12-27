@@ -163,6 +163,8 @@ pub(super) unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPA
                 act(h, id);
             }
         }
+        // an update that wants to start the program again (1 = ENDSESSION_CLOSEAPP) waits for the end of the recording
+        WM_QUERYENDSESSION if lp & 1 != 0 => return STATE.with_borrow(|r| r.now.is_none()) as LRESULT,
         // closed or signed out in the middle of it: the file is finished first
         WM_ENDSESSION if wp != 0 => finish(h),
         WM_DESTROY => {

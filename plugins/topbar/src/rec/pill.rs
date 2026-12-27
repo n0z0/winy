@@ -177,6 +177,8 @@ unsafe extern "system" fn pill_proc(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         OVER => {
             DestroyWindow(hw);
         }
+        // an update that wants to start the bar again (1 = ENDSESSION_CLOSEAPP) waits for the end of the recording
+        WM_QUERYENDSESSION if lp & 1 != 0 => return 0,
         WM_ENDSESSION if wp != 0 => {
             // signing out: Windows waits only for this answer, so the file has to be written before it
             stop();

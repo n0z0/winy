@@ -3,12 +3,19 @@
 # Needs the repository secret UPDATE_SIGNING_KEY: the private half of update-key.pub (scripts/ci-release.sh keygen).
 # A bigger step than the last number: raise `version` in Cargo.toml and in Cargo.lock (package plugin-launcher).
 # No release for a push: write [skip ci] in the commit message.
+# A bad release got out: Actions > release > Run workflow, and name the last good version. Its code goes out again under a higher
+# number, because installed copies refuse an older one. `main` still holds the bad change, so mend it there before the next push.
 name: release
 on:
   push:
     branches: [main]
     paths-ignore: ["**.md", "docs/**", "index.html", "install.ps1", "assets/winy.svg"]
   workflow_dispatch:
+    inputs:
+      good:
+        description: "Publish this earlier version again (for example v0.8.31). Empty: main as it is"
+        required: false
+        default: ""
 
 permissions: {}
 
@@ -23,8 +30,9 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.next.outputs.version }}
+      commit: ${{ steps.source.outputs.commit }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # the tags
           persist-credentials: false
@@ -32,6 +40,14 @@ jobs:
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: scripts/ci-release.sh check-key
+      - name: Choose the source
+        id: source
+        env:
+          GOOD: ${{ inputs.good }}
+        run: |
+          commit=$(scripts/ci-release.sh source "$GOOD")
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          [ -z "$GOOD" ] || echo "The code of $GOOD again" >> "$GITHUB_STEP_SUMMARY"
       - name: Choose the version
         id: next
         run: |
@@ -46,8 +62,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ needs.version.outputs.commit }}
           persist-credentials: false
       - name: Set the version
         shell: pwsh
@@ -75,7 +92,7 @@ jobs:
           Copy-Item target\release\plugin-launcher.exe out\Winy.exe
       - name: Clippy and tests
         run: powershell -ExecutionPolicy Bypass -File scripts\check.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-exe
           path: out/Winy.exe
@@ -87,13 +104,15 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # the tag and the release
+      id-token: write # the two for the attestation: GitHub vouches that this file came out of this workflow
+      attestations: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-exe
           path: out
@@ -101,9 +120,32 @@ jobs:
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: scripts/ci-release.sh sign "$VERSION" out
+      - name: Get the list of libraries of that source
+        env:
+          COMMIT: ${{ needs.version.outputs.commit }}
+        run: |
+          git fetch --depth 1 origin "$COMMIT"
+          mkdir source
+          git archive "$COMMIT" Cargo.lock plugins/rust-search/Cargo.lock | tar x -C source
+          python3 scripts/sbom.py "$VERSION" source > out/sbom.cdx.json
+      # these two are proof for whoever looks: an update that waits for them would be the worse deal
+      - name: Attest where the file comes from
+        continue-on-error: true
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-path: out/Winy.exe
+      - name: Attest what is in it
+        continue-on-error: true
+        uses: actions/attest-sbom@4651f806c01d8637787e274ac3bdf724ef169f34 # v3.0.0
+        with:
+          subject-path: out/Winy.exe
+          sbom-path: out/sbom.cdx.json
       - name: Tag and publish
         env:
           GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.version.outputs.commit }}
+          GOOD: ${{ inputs.good }}
         run: |
-          gh release create "$VERSION" out/Winy.exe out/manifest.txt out/manifest.sig \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Winy $VERSION" --generate-notes --latest
+          if [ -n "$GOOD" ]; then notes=(--notes "The same program as $GOOD, published again."); else notes=(--generate-notes); fi
+          gh release create "$VERSION" out/Winy.exe out/manifest.txt out/manifest.sig out/sbom.cdx.json \
+            --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "Winy $VERSION" "${notes[@]}" --latest

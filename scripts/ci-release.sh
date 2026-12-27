@@ -5,6 +5,7 @@
 #   ci-release.sh check-key               the key in $UPDATE_SIGNING_KEY is the private half of update-key.pub
 #   ci-release.sh next-version            the version after the highest v* tag; Cargo.toml's own when that is higher (a manual
 #                                         bump). Without any tag: the one after Cargo.toml's
+#   ci-release.sh source [version]        the commit to build: HEAD, or that of an earlier release which is to go out again
 #   ci-release.sh sign <version> <dir>    writes manifest.txt and manifest.sig next to <dir>/Winy.exe
 # The key file is the one tools/winy-sign uses: the 32 byte ed25519 seed in hex.
 set -euo pipefail
@@ -58,6 +59,22 @@ next-version)
         echo "v${top%.*}.$((${top##*.} + 1))"
     fi
     ;;
+source)
+    good=${2:-}
+    [ -n "$good" ] || { git rev-parse HEAD; exit; }
+    [[ $good =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "the version must look like v0.8.31"
+    commit=$(git rev-parse -q --verify "refs/tags/$good^{commit}") || fail "there is no release $good"
+    # an update may move files on the PC (moved.rs: the new program names). Code from before that would not find them again
+    moved=src/install/moved.rs
+    if git cat-file -e "HEAD:$moved" 2>/dev/null && ! git cat-file -e "$commit:$moved" 2>/dev/null; then
+        for t in $(git tag --list 'v*' --sort=-v:refname); do
+            if git cat-file -e "$t:$moved" 2>/dev/null; then
+                fail "$good is from before the programs got their new names: updated PCs would not work with it. Pick a later one"
+            fi
+        done
+    fi
+    echo "$commit"
+    ;;
 sign)
     version=${2:?version} dir=${3:?folder}
     [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "version must look like v0.2.0"
@@ -69,5 +86,5 @@ sign)
     printf '%s\n' "$(tohex < "$tmp/sig")" > "$dir/manifest.sig"
     chmod 644 "$dir/manifest.txt" "$dir/manifest.sig"
     ;;
-*) fail "usage: ci-release.sh keygen | check-key | next-version | sign <version> <dir>" ;;
+*) fail "usage: ci-release.sh keygen | check-key | next-version | source [version] | sign <version> <dir>" ;;
 esac

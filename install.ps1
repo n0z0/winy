@@ -18,8 +18,8 @@
 #
 # Nothing in Windows is loosened: the execution policy, SmartScreen, UAC and the antivirus stay as they are. Run this way
 # the script needs no change of the execution policy. Windows asks for administrator rights when Winy itself starts.
-# A first install is checked by SHA-256 against the release's manifest.txt. An update is done by the installed Winy.exe,
-# which also checks the ed25519 signature. Programs may stay open: a running exe is renamed to .old and the new one takes
+# The release's manifest.txt must carry the project's ed25519 signature, and Winy.exe the SHA-256 written there. An update is
+# done by the installed Winy.exe, which checks both again. Programs may stay open: a running exe is renamed to .old and the new one takes
 # its name, so an open window goes on with the old version until it is started again.
 # Written for Windows PowerShell 5.1 and PowerShell 7. ASCII only.
 param([switch]$Check, [switch]$Restart, [switch]$KeepTelemetry, [string[]]$Components = @())
@@ -29,6 +29,7 @@ function Install-Winy {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue' # the progress bar makes downloads in 5.1 many times slower
     $releases = 'https://github.com/n0z0/winy/releases'
+    $publicKey = '24ee2e3a70b20559d5a93332a82c6ca09c1b9eefdda1b7fa1b62acc6bee326e0' # update-key.pub, also built into Winy.exe
     $indonesian = (Get-UICulture).TwoLetterISOLanguageName -eq 'id'
     function T($id, $en) { if ($indonesian) { $id } else { $en } }
     function Say($text) { Write-Host "[Winy] $text" }
@@ -43,6 +44,62 @@ function Install-Winy {
             }
         }
     }
+    # RFC 8032, with plain numbers: Windows PowerShell has no ed25519 of its own. Nothing here is secret, so it need not be constant in time.
+    # true when `signature` (64 bytes) over `message` was made with the private half of `key` (32 bytes)
+    function Test-Ed25519([byte[]]$message, [byte[]]$signature, [byte[]]$key) {
+        Add-Type -AssemblyName System.Numerics
+        if ($signature.Length -ne 64 -or $key.Length -ne 32) { return $false }
+        $number = { param([byte[]]$b) [Numerics.BigInteger]::new([byte[]]($b + [byte]0)) } # little endian, never negative
+        $one = [Numerics.BigInteger]::One
+        $p = [Numerics.BigInteger]::Pow(2, 255) - 19
+        $order = [Numerics.BigInteger]::Pow(2, 252) + [Numerics.BigInteger]::Parse('27742317777372353535851937790883648493')
+        $mod = { param($n) $r = [Numerics.BigInteger]::Remainder($n, $p); if ($r.Sign -lt 0) { $r + $p } else { $r } }
+        $power = { param($n, $e) [Numerics.BigInteger]::ModPow($n, $e, $p) }
+        $d = & $mod ((& $power ([Numerics.BigInteger]121666) ($p - 2)) * -121665)
+        # a point is X, Y, Z, T with x = X/Z, y = Y/Z, x*y = T/Z
+        $add = {
+            param($a, $b)
+            $m = & $mod (($a[1] - $a[0]) * ($b[1] - $b[0])); $n = & $mod (($a[1] + $a[0]) * ($b[1] + $b[0]))
+            $c = & $mod ($a[3] * $b[3] * $d * 2); $z = & $mod ($a[2] * $b[2] * 2)
+            $e = $n - $m; $f = $z - $c; $g = $z + $c; $h = $n + $m
+            , @((& $mod ($e * $f)), (& $mod ($g * $h)), (& $mod ($f * $g)), (& $mod ($e * $h)))
+        }
+        $times = {
+            param($point, $n)
+            $sum = @([Numerics.BigInteger]::Zero, $one, $one, [Numerics.BigInteger]::Zero)
+            while ($n.Sign -gt 0) {
+                if (-not $n.IsEven) { $sum = & $add $sum $point }
+                $point = & $add $point $point
+                $n = [Numerics.BigInteger]::Divide($n, 2)
+            }
+            , $sum
+        }
+        $unpack = {
+            param([byte[]]$b)
+            $b = [byte[]]$b.Clone(); $odd = $b[31] -ge 128; $b[31] = $b[31] -band 127
+            $y = & $number $b
+            if ($y -ge $p) { return $null }
+            $square = & $mod (($y * $y - 1) * (& $power (& $mod ($d * $y * $y + 1)) ($p - 2)))
+            $x = & $power $square ([Numerics.BigInteger]::Divide($p + 3, 8))
+            if ((& $mod ($x * $x)) -ne $square) { $x = & $mod ($x * (& $power ([Numerics.BigInteger]2) ([Numerics.BigInteger]::Divide($p - 1, 4)))) }
+            if ((& $mod ($x * $x)) -ne $square -or ($x.IsZero -and $odd)) { return $null }
+            if ($x.IsEven -eq $odd) { $x = $p - $x }
+            , @($x, $y, $one, (& $mod ($x * $y)))
+        }
+        $s = & $number $signature[32..63]
+        if ($s -ge $order) { return $false }
+        $r = & $unpack $signature[0..31]
+        $a = & $unpack $key
+        if (-not $r -or -not $a) { return $false }
+        $sha = [Security.Cryptography.SHA512]::Create()
+        try { $k = [Numerics.BigInteger]::Remainder((& $number $sha.ComputeHash([byte[]]($signature[0..31] + $key + $message))), $order) } finally { $sha.Dispose() }
+        $g = & $unpack ([byte[]](@(0x58) + @(0x66) * 31)) # the base point, y = 4/5
+        $left = & $times $g $s
+        $right = & $add $r (& $times $a $k)
+        (& $mod ($left[0] * $right[2])) -eq (& $mod ($right[0] * $left[2])) -and (& $mod ($left[1] * $right[2])) -eq (& $mod ($right[1] * $left[2]))
+    }
+    function From-Hex($text) { if ("$text" -notmatch '^([0-9a-fA-F]{2})+$') { return , [byte[]]@() }; , [byte[]]@(for ($i = 0; $i -lt $text.Length; $i += 2) { [Convert]::ToByte($text.Substring($i, 2), 16) }) }
+
     # starts Winy.exe with administrator rights (its manifest asks for them) and returns the exit code
     function Start-Winy($exe, [string[]]$arguments, [switch]$Admin) {
         $start = @{ FilePath = $exe; PassThru = $true }
@@ -131,6 +188,13 @@ function Install-Winy {
             if ($line -match '^([0-9a-fA-F]{64})\s+Winy\.exe\s*$') { $hash = $Matches[1] }
         }
         if (-not $latest -or -not $hash) { throw (T 'Manifest rilis tidak lengkap.' 'The release manifest is incomplete.') }
+        # the signature of that very version, also if a newer one appears meanwhile. Whoever swaps files in a release cannot make one
+        $signature = Join-Path $work 'manifest.sig'
+        Get-File "$releases/download/$latest/manifest.sig" $signature
+        if (-not (Test-Ed25519 ([IO.File]::ReadAllBytes($manifest)) (From-Hex (Text $signature)) (From-Hex $publicKey))) {
+            throw (T 'Tanda tangan rilis tidak sah. Tidak ada yang dipasang.' 'The signature of the release is not valid. Nothing was installed.')
+        }
+        Say (T 'Tanda tangan rilis sah.' 'The signature of the release is valid.')
 
         # ---------- already installed: update ----------
         $programs = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }

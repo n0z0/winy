@@ -19,8 +19,8 @@ jobs:
           - { name: build-arm64, os: windows-11-arm, artifact: Winy-arm64 }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
             .
@@ -31,6 +31,14 @@ jobs:
         run: python -X utf8 scripts/check-zh-tw.py
       - name: Check ADR-0001 300-line file ceiling
         run: python -X utf8 scripts/check-adr-lines.py
+      - name: Test the signature check of install.ps1 in both PowerShells
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-install.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./scripts/test-install.ps1
+          $said = ./install.ps1 -Check *>&1 | Out-String # it reports an error, it does not end with one
+          $said
+          if ($env:PROCESSOR_ARCHITECTURE -eq 'AMD64' -and $said -notmatch 'signature of the release is valid[\s\S]*Nothing was changed') { throw "install.ps1 -Check: $said" }
       - name: Build all (plugins, payload, installer)
         run: powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1
       - name: Test localized WinTools shortcuts
@@ -44,7 +52,7 @@ jobs:
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-renamed.ps1
       - name: Clippy and tests
         run: powershell -ExecutionPolicy Bypass -File scripts\check.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name == 'push'
         with:
           name: ${{ matrix.artifact }}

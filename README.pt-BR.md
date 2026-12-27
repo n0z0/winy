@@ -19,6 +19,16 @@ Uma assinatura do Windows diz quem fez o programa, não o que ele faz. O Winy n�
 - **Uma assinatura aberta.** Cada versão é assinada com a chave do próprio Winy. A [chave pública](update-key.pub), o código e a compilação são públicos, a instalação e as atualizações recusam qualquer outra coisa, e qualquer pessoa pode [conferir um download](CODE_SIGNING.md#check-a-download-yourself).
 - **O Windows também é auditado.** O Winy mostra quais programas se conectam aonde e quanto enviam, inclusive o Windows e programas com assinatura válida: **Configurações → Segurança → O que os programas contatam**. A lista fica no seu PC.
 
+## Winy ou WinRust?
+
+O Winy foi feito a partir do [WinRust](https://github.com/HuhDept/WinRust), de Lemxy e colaboradores, sob as mesmas licenças abertas. A barra de tarefas, a busca, o gerenciador de arquivos e o Gerenciador de Tarefas vieram de lá. Os dois são gratuitos, não enviam telemetria própria, assinam as atualizações e podem ser removidos. O WinRust cuida da velocidade e da aparência. O Winy acrescenta controle sobre os seus dados:
+
+- **Você vê aonde os programas se conectam**, inclusive o Windows e os programas assinados, e não só quanto enviam.
+- **O Windows envia menos.** Os endereços da telemetria são bloqueados no próprio PC, e a cada hora o Winy desliga de novo o que o Windows ligou.
+- **Documentos de trabalho protegidos.** Outra pessoa pode usar o PC emprestado sem conseguir abri-los, e o Firefox não os envia a outros sites.
+
+O WinRust tem mais estilos, mais idiomas e mais gente trabalhando nele, e as novidades dele não chegam sozinhas ao Winy. Comparado com o WinRust 0.9.0 em dezembro de 2026.
+
 ## Leia antes
 
 - O Winy muda partes importantes do Windows. Crie antes um ponto de restauração ou teste em outro PC.

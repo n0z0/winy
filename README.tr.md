@@ -19,6 +19,16 @@ Windows imzası programı kimin yaptığını söyler, ne yaptığını değil. 
 - **Açık bir imza.** Her sürüm Winy’nin kendi anahtarıyla imzalanır. [Açık anahtar](update-key.pub), kaynak kod ve derleme herkese açıktır, kurulum ve güncellemeler başka her şeyi reddeder ve herkes [bir indirmeyi doğrulayabilir](CODE_SIGNING.md#check-a-download-yourself).
 - **Windows da denetlenir.** Winy, Windows ve geçerli imzalı programlar dâhil hangi programın nereye bağlandığını ve ne kadar gönderdiğini gösterir: **Ayarlar → Güvenlik → Programların bağlandığı yerler**. Liste bilgisayarınızda kalır.
 
+## Winy mi, WinRust mı?
+
+Winy, Lemxy ve katkıda bulunanların [WinRust](https://github.com/HuhDept/WinRust) projesi üzerine, aynı açık lisanslarla yapıldı. Görev çubuğu, arama, dosya yöneticisi ve Görev Yöneticisi oradan gelir. İkisi de ücretsizdir, kendi telemetrisini göndermez, güncellemelerini imzalar ve kaldırılabilir. WinRust hız ve görünüme odaklanır. Winy verileriniz üzerinde denetim ekler:
+
+- **Programların nereye bağlandığını görürsünüz**; yalnızca ne kadar gönderdiklerini değil, Windows ve imzalı programlar dahil.
+- **Windows daha az veri gönderir.** Telemetri adresleri bilgisayarda engellenir ve Winy, Windows’un yeniden açtıklarını her saat tekrar kapatır.
+- **İş belgeleri korunur.** Bilgisayarı ödünç alan kişi bunları açamaz, Firefox da başka sitelere yüklemez.
+
+WinRust’ın daha çok stili, dili ve geliştiricisi vardır; yeni özellikleri Winy’ye kendiliğinden gelmez. Aralık 2026’da WinRust 0.9.0 ile karşılaştırıldı.
+
 ## Önce okuyun
 
 - Winy, Windows’un önemli parçalarını değiştirir. Önce bir geri yükleme noktası oluşturun veya yedek bir bilgisayarda deneyin.

@@ -7,25 +7,15 @@ use i18n::{edge::{self, Hold, STATE}, reg};
 /// Without this value Edge refuses to go outside the EU. Its installer has been seen to read the second key, others name the first one.
 const DEV: [(&str, &str); 2] = [("allow", r"HKLM\SOFTWARE\Microsoft\EdgeUpdateDev"), ("allow32", r"HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdateDev")];
 const ALLOW: &str = "AllowUninstall";
-/// Keeps its updater from bringing it back.
-const RULE: (&str, &str) = (r"HKLM\SOFTWARE\Policies\Microsoft\EdgeUpdate", "Install{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}");
 const NONE: &str = "-";
 
-fn build() -> String {
-    i18n::windows_build().to_string()
-}
-
+/// From here on Winy keeps Edge away. Microsoft's own rule against installing it counts only on PCs of a company domain, so it is not used.
 fn lock() -> Result<(), String> {
     // the first time only: later the values are already Winy's
-    if !edge::away() {
-        let rule = reg::get_dword(RULE.0, RULE.1).map_or(NONE.into(), |v| v.to_string());
-        let ok = reg::set_text(STATE, "rule", &rule) && DEV.iter().all(|(name, key)| reg::set_text(STATE, name, &reg::get_text(key, ALLOW).unwrap_or_else(|| NONE.into())));
-        if !ok {
-            return Err(format!("{STATE} could not be written"));
-        }
+    if !edge::away() && !DEV.iter().all(|(name, key)| reg::set_text(STATE, name, &reg::get_text(key, ALLOW).unwrap_or_else(|| NONE.into()))) {
+        return Err(format!("{STATE} could not be written"));
     }
-    let ok = DEV.iter().all(|(_, key)| reg::set_text(key, ALLOW, "")) && reg::set_dword(RULE.0, RULE.1, 0) && reg::set_text(STATE, "build", &build());
-    if ok { Ok(()) } else { Err("the rules of Edge could not be set".into()) }
+    if DEV.iter().all(|(_, key)| reg::set_text(key, ALLOW, "")) { Ok(()) } else { Err("Edge could not be told that it may go".into()) }
 }
 
 fn unlock() {
@@ -37,13 +27,7 @@ fn unlock() {
             Some(v) => _ = reg::set_text(key, ALLOW, &v),
             None => _ = reg::delete_value(key, ALLOW) && reg::delete_empty_key(key),
         }
-    }
-    match reg::get_text(STATE, "rule").and_then(|v| v.parse().ok()) {
-        Some(v) => _ = reg::set_dword(RULE.0, RULE.1, v),
-        None => _ = reg::delete_value(RULE.0, RULE.1) && reg::delete_empty_key(RULE.0),
-    }
-    for v in ["allow", "allow32", "rule", "build"] {
-        reg::delete_value(STATE, v);
+        reg::delete_value(STATE, name);
     }
     reg::delete_empty_key(STATE);
 }
@@ -88,16 +72,12 @@ pub(crate) fn back() -> Result<String, String> {
     Ok("Edge can be installed again".into())
 }
 
-/// Every hour. An upgrade of Windows brings Edge along: it goes again. When the PC has the same Windows as before, a person installed it, and it stays.
+/// Every hour, as SYSTEM. Updates of Windows bring Edge along, and nothing tells that from a person who installs it: it goes until
+/// `edge back`. Only when no other browser is left does it stay.
 pub(crate) fn keep_away() {
-    if !edge::away() || !edge::here() {
+    if !edge::away() || !edge::here() || !edge::another() {
         return;
     }
-    if reg::get_text(STATE, "build").is_some_and(|b| b != build()) && edge::another() {
-        let r = lock().and_then(|_| remove());
-        log(&format!("edge: came with an upgrade of Windows, {}", r.err().unwrap_or_else(|| "removed again".into())));
-    } else {
-        unlock();
-        log("edge: installed again by hand, it stays");
-    }
+    let r = lock().and_then(|_| remove());
+    log(&format!("edge: it was back, {}", r.err().unwrap_or_else(|| "removed again".into())));
 }

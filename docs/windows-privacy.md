@@ -54,8 +54,9 @@ A PC cannot prove what it does not send, its router can. Not done yet; results w
 
 - First another browser has to be installed and open the links. Winy says so when that is not the case. Passwords and favorites in Edge are
   not moved: export them, or import them in the other browser, before.
-- Outside the EU Windows does not offer this. Winy sets the value with which Edge's own installer agrees, and a rule that keeps its updater
-  from installing it again. When an upgrade of Windows brings Edge along, Winy removes it again.
+- Outside the EU Windows does not offer this. Winy sets the value with which Edge's own installer agrees.
+- Updates of Windows can bring Edge back. Winy looks every hour and removes it again, also when a person installed it: use **Allow it again**
+  first. It stays when no other browser is left for all accounts.
 - **WebView2 stays.** It is the part of Edge that other programs show their pages with, such as Outlook and Teams. Those programs still
   contact Microsoft through it.
 - To have Edge again: **Allow it again** in the same place (`Winy.exe edge back`), then install it from Microsoft's site.

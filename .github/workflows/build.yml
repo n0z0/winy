@@ -83,7 +83,7 @@ jobs:
           - { name: office documents and uploads, run: scripts\test-upload.ps1 }
           - { name: the extension for Edge and Chrome, run: scripts\test-extension.ps1 }
           - { name: removing Edge, run: scripts\test-edge.ps1 }
-          - { name: removing Edge from Windows 11, run: scripts\test-edge.ps1 -Upgrade, os: windows-11-arm }
+          - { name: removing Edge from Windows 11, run: scripts\test-edge.ps1 -Returned, os: windows-11-arm }
           - { name: go back to an earlier version, run: scripts\test-reissue.ps1 }
     runs-on: ${{ matrix.os || 'windows-latest' }}
     timeout-minutes: 20

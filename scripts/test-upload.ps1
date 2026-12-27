@@ -66,10 +66,17 @@ function Open-Page($site) {
 }
 function Texts { try { $root = [Windows.Automation.AutomationElement]::FromHandle((Main).MainWindowHandle); @($root.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) } catch { @() } }
 function Leave-Dialogs { $null = [T]::SetForegroundWindow((Main).MainWindowHandle); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; $null = [T]::Take() }
+$times = [Collections.Generic.List[string]]::new()
 function Pick($file) {
-    $null = [T]::SetForegroundWindow((Main).MainWindowHandle); $null = [T]::Take(); [T]::Click(550, 450); Start-Sleep 3
-    $dialog = [T]::Front(); [Windows.Forms.SendKeys]::SendWait($file); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 5
-    $r = [T]::Take(); Write-Host "    picked $file in '$dialog': $r"; $r
+    $null = [T]::SetForegroundWindow((Main).MainWindowHandle); $null = [T]::Take(); [T]::Click(550, 450)
+    # the first dialog of a new machine can take long: typing before it is there would be lost
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    do { Start-Sleep -Milliseconds 200; $dialog = [T]::Front() } while (($dialog -eq '' -or $dialog -match 'probe page|Firefox') -and $t.Elapsed.TotalSeconds -lt 30)
+    $opened = $t.ElapsedMilliseconds; Start-Sleep 1
+    [Windows.Forms.SendKeys]::SendWait($file); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); $t.Restart()
+    $r = ''; do { Start-Sleep -Milliseconds 200; $r = "$r $([T]::Take())".Trim() } while ($r -notmatch 'GOT' -and $t.Elapsed.TotalSeconds -lt 8)
+    $times.Add("$(Split-Path -Leaf $file): '$dialog' after $opened ms, answer after $($t.ElapsedMilliseconds) ms: $r")
+    Write-Host "    $($times[$times.Count - 1])"; $r
 }
 function Drop($file) {
     [T]::Drag = $file; $null = [T]::Take(); [T]::Pull(550, 450); Start-Sleep 5
@@ -102,4 +109,5 @@ Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force
 Write-Host '== off'
 Check ((Winy "$home_\Winy.exe" 'lend', 'off') -eq 0) $said
 Check (-not (Test-Path $policy) -and -not (Test-Path 'HKLM:\SOFTWARE\Policies\Mozilla')) 'Firefox is as before'
+Write-Host "::notice title=times of the uploads::$($times -join '%0A')"
 Finish 'office documents and uploads'

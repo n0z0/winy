@@ -12,6 +12,13 @@ Winy 以小巧快速的程式取代工作列、檔案搜尋、檔案總管和工
 
 <p align="center"><img src="docs/screenshots/taskbar.webp" alt="Winy" width="100%"></p>
 
+## 有簽章不等於安全
+
+Windows 簽章說明程式由誰製作，並不說明它做了什麼。Winy 不會憑憑證要求您信任它，您可以自行查核：
+
+- **公開的簽章。** 每個版本都以 Winy 自己的金鑰簽署。[公開金鑰](update-key.pub)、原始碼與建置過程都是公開的，安裝與更新會拒絕其他任何檔案，任何人都可以[查核下載](CODE_SIGNING.md#check-a-download-yourself)。
+- **Windows 也要接受稽核。** Winy 顯示哪些程式連線到哪裡、傳送了多少，包括 Windows 與簽章有效的程式：**設定 → 安全性 → 程式連線到哪裡**。清單只保存在您的電腦上。
+
 ## 請先閱讀
 
 - Winy 會變更 Windows 的重要部分。請先建立還原點，或在備用電腦上試用。

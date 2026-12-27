@@ -12,6 +12,13 @@ Winy remplace la barre des tâches, la recherche de fichiers, l’Explorateur et
 
 <p align="center"><img src="docs/screenshots/taskbar.webp" alt="Winy" width="100%"></p>
 
+## Signé ne veut pas dire sûr
+
+Une signature Windows dit qui a fait un programme, pas ce qu’il fait. Winy ne demande pas votre confiance au nom d’un certificat. Vous pouvez vérifier :
+
+- **Une signature ouverte.** Chaque version est signée avec la propre clé de Winy. La [clé publique](update-key.pub), le code source et la compilation sont publics, l’installation et les mises à jour refusent tout le reste, et chacun peut [vérifier un téléchargement](CODE_SIGNING.md#check-a-download-yourself).
+- **Windows est audité aussi.** Winy montre quels programmes se connectent où et combien ils envoient, y compris Windows et les programmes correctement signés : **Paramètres → Sécurité → Ce que contactent les programmes**. La liste reste sur votre PC.
+
 ## À lire d’abord
 
 - Winy modifie des parties importantes de Windows. Créez d’abord un point de restauration ou essayez-le sur un autre PC.

@@ -12,6 +12,13 @@ Winy 用小巧快速的程序替换任务栏、文件搜索、文件资源管理
 
 <p align="center"><img src="docs/screenshots/taskbar.webp" alt="Winy" width="100%"></p>
 
+## 有签名不等于安全
+
+Windows 签名说明程序由谁制作，并不说明它做了什么。Winy 不会凭证书要求您信任它，您可以自己核实：
+
+- **公开的签名。** 每个版本都用 Winy 自己的密钥签名。[公钥](update-key.pub)、源代码和构建过程都是公开的，安装和更新会拒绝其他任何文件，任何人都可以[核实下载](CODE_SIGNING.md#check-a-download-yourself)。
+- **Windows 也要接受审计。** Winy 显示哪些程序连接到哪里、发送了多少，包括 Windows 和签名有效的程序：**设置 → 安全 → 程序连接了哪里**。列表只保存在您的电脑上。
+
 ## 请先阅读
 
 - Winy 会更改 Windows 的重要部分。请先创建还原点，或在备用电脑上试用。

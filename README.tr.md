@@ -12,6 +12,13 @@ Winy görev çubuğunu, dosya aramasını, Dosya Gezgini’ni ve Görev Yönetic
 
 <p align="center"><img src="docs/screenshots/taskbar.webp" alt="Winy" width="100%"></p>
 
+## İmzalı olmak güvenli demek değildir
+
+Windows imzası programı kimin yaptığını söyler, ne yaptığını değil. Winy bir sertifikaya dayanarak güven istemez. Kendiniz denetleyebilirsiniz:
+
+- **Açık bir imza.** Her sürüm Winy’nin kendi anahtarıyla imzalanır. [Açık anahtar](update-key.pub), kaynak kod ve derleme herkese açıktır, kurulum ve güncellemeler başka her şeyi reddeder ve herkes [bir indirmeyi doğrulayabilir](CODE_SIGNING.md#check-a-download-yourself).
+- **Windows da denetlenir.** Winy, Windows ve geçerli imzalı programlar dâhil hangi programın nereye bağlandığını ve ne kadar gönderdiğini gösterir: **Ayarlar → Güvenlik → Programların bağlandığı yerler**. Liste bilgisayarınızda kalır.
+
 ## Önce okuyun
 
 - Winy, Windows’un önemli parçalarını değiştirir. Önce bir geri yükleme noktası oluşturun veya yedek bir bilgisayarda deneyin.

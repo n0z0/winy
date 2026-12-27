@@ -12,6 +12,13 @@ Winy replaces the taskbar, file search, File Explorer and Task Manager with smal
 
 <p align="center"><img src="docs/screenshots/taskbar.webp" alt="Winy" width="100%"></p>
 
+## Signed does not mean safe
+
+A Windows signature says who made a program, not what it does. Winy does not ask for trust because of a certificate. You can check it:
+
+- **An open signature.** Every release is signed with Winy's own key. The [public key](update-key.pub), the source and the build are public, installs and updates refuse everything else, and anybody can [check a download](CODE_SIGNING.md#check-a-download-yourself).
+- **Windows is audited too.** Winy shows which programs connect where and how much they send, Windows and correctly signed programs included: **Settings → Security → What programs contact**. The list stays on your PC.
+
 ## Read this first
 
 - Winy changes important parts of Windows. Make a restore point first, or try it on a spare PC.

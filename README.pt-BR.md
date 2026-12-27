@@ -12,6 +12,13 @@ O Winy troca a barra de tarefas, a busca de arquivos, o Explorador e o Gerenciad
 
 <p align="center"><img src="docs/screenshots/taskbar.webp" alt="Winy" width="100%"></p>
 
+## Assinado não quer dizer seguro
+
+Uma assinatura do Windows diz quem fez o programa, não o que ele faz. O Winy não pede confiança por causa de um certificado. Você pode conferir:
+
+- **Uma assinatura aberta.** Cada versão é assinada com a chave do próprio Winy. A [chave pública](update-key.pub), o código e a compilação são públicos, a instalação e as atualizações recusam qualquer outra coisa, e qualquer pessoa pode [conferir um download](CODE_SIGNING.md#check-a-download-yourself).
+- **O Windows também é auditado.** O Winy mostra quais programas se conectam aonde e quanto enviam, inclusive o Windows e programas com assinatura válida: **Configurações → Segurança → O que os programas contatam**. A lista fica no seu PC.
+
 ## Leia antes
 
 - O Winy muda partes importantes do Windows. Crie antes um ponto de restauração ou teste em outro PC.

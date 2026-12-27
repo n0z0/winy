@@ -19,6 +19,8 @@ public static class E {
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool r);
   [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint f);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
   [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
@@ -30,7 +32,7 @@ public static class E {
   public static void Escape() { keybd_event(27, 1, 0, IntPtr.Zero); Thread.Sleep(60); keybd_event(27, 1, 2, IntPtr.Zero); }
   // how bright the strip of the tabs is, right of the first tab and left of the buttons: 0 to 255
   public static int Strip(IntPtr h) { R r; GetWindowRect(h, out r); int w = (r.r - r.l) / 4, x = r.l + (r.r - r.l) / 2;
-    using (var b = new Bitmap(w, 14)) { using (var g = Graphics.FromImage(b)) g.CopyFromScreen(x, r.t + 6, 0, 0, b.Size); long n = 0; for (int i = 0; i < w; i++) for (int j = 0; j < 14; j++) { var c = b.GetPixel(i, j); n += (c.R + c.G + c.B) / 3; } return (int)(n / (w * 14)); } }
+    using (var b = new Bitmap(w, 14)) { using (var g = Graphics.FromImage(b)) g.CopyFromScreen(x, Math.Max(r.t, 0) + 6, 0, 0, b.Size); long n = 0; for (int i = 0; i < w; i++) for (int j = 0; j < 14; j++) { var c = b.GetPixel(i, j); n += (c.R + c.G + c.B) / 3; } return (int)(n / (w * 14)); } }
 }
 '@
 $null = [E]::SetProcessDPIAware()
@@ -43,34 +45,42 @@ function Seen { "windows: $(Titles); in front: $([E]::Title([E]::GetForegroundWi
 function Close-All { foreach ($h in [E]::Windows('RustExplorer')) { $null = [E]::PostMessage($h, 0x10, 0, 0) }; $null = Until 10 { [E]::Windows('RustExplorer').Count -eq 0 }; Start-Sleep 1 }
 # what the window writes down when an update closes it
 function Tabs($h) { Remove-Item "$own\tabs-to-open" -ErrorAction SilentlyContinue; $null = [E]::SendMessage($h, 0x16, 1, 1); @(Get-Content "$own\tabs-to-open" -Encoding UTF8 -ErrorAction SilentlyContinue) }
-# the long menu over a folder: how much brighter the strip gets
-function Under-Menu {
+# How bright the strip of the tabs is: before, when Windows is asked for its old title bar, and under the long menu. In front of
+# everything, as a new Windows 11 may show a window of its own.
+function Under-Menu([bool]$whole) {
     Close-All; Set-Content "$own\full-menu" 1
     Start-Process $exe $a; $null = Until 25 { [E]::Windows('RustExplorer').Count -gt 0 }; Start-Sleep 3
-    $h = [E]::Windows('RustExplorer')[0]; $null = [E]::MoveWindow($h, 40, 40, 900, 560, $true); Start-Sleep 1
+    $h = [E]::Windows('RustExplorer')[0]; $null = [E]::MoveWindow($h, 40, 40, 900, 560, $true)
+    if ($whole) { $null = [E]::ShowWindow($h, 3) }
+    $null = [E]::SetWindowPos($h, -1, 0, 0, 0, 0, 3); Start-Sleep 1
     $before = [E]::Strip($h); $seen = Seen
     [E]::Provoke($h); $provoked = [E]::Strip($h)
-    [E]::RightClick(40 + 330, 40 + 125)
+    $at = if ($whole) { 0 } else { 40 }
+    [E]::RightClick($at + 330, $at + 125)
     $menu = Until 15 { [E]::Windows('#32768').Count -gt 0 }; Start-Sleep 1
     $during = [E]::Strip($h)
     [E]::Escape(); Start-Sleep 1; [E]::Escape(); Start-Sleep 1
     Remove-Item "$own\full-menu"; Close-All
-    @{ menu = $menu; before = $before; during = $during; provoked = $provoked; seen = $seen }
+    @{ menu = $menu; worst = [Math]::Max([Math]::Abs($provoked - $before), [Math]::Abs($during - $before)); text = "$(if ($whole) { 'whole screen' } else { 'window' }): $before before, $provoked when provoked, $during under the menu; menu $menu; $seen" }
 }
 
 Write-Host '== the last release'
 $last = Latest-Release; $old = Join-Path $tmp 'before.exe'
 Invoke-WebRequest "https://github.com/n0z0/winy/releases/download/$last/Winy.exe" -OutFile $old -UseBasicParsing
 if ((Winy $old 'install', 'rust-explorer-app', '--yes') -ne 0) { throw $said }
-$m = Under-Menu
-Write-Host "::notice title=title bar in ${last}::menu $($m.menu), strip $($m.before) before, $($m.provoked) when provoked, $($m.during) under the menu; $($m.seen)"
+$m = foreach ($w in $false, $true) { (Under-Menu $w).text }
+Write-Host "::notice title=title bar in ${last}::$($m -join '%0A')"
 
 Write-Host '== the title bar'
-if ((Winy $new 'install', 'rust-explorer-app', '--yes') -ne 0) { throw $said }
-$m = Under-Menu
-Check $m.menu "the long menu opens; $($m.seen)"
-Check ([Math]::Abs($m.provoked - $m.before) -lt 25) "nothing is drawn over the tabs: $($m.before) before, $($m.provoked) when provoked"
-Check ([Math]::Abs($m.during - $m.before) -lt 25) "the tabs stay to be seen under it: $($m.before) before, $($m.during) under the menu"
+if ((Winy $new 'update', 'rust-explorer-app') -ne 0) { throw $said } # install leaves alone what is there
+$built = "$root\payload\winy-explorer.exe"
+if ((Get-FileHash $exe).Hash -ne (Get-FileHash $built).Hash) { throw "$exe is not the one of this build" }
+foreach ($w in $false, $true) {
+    $m = Under-Menu $w
+    Check $m.menu "the long menu opens; $($m.text)"
+    Check ($m.worst -lt 25) "the tabs stay to be seen; $($m.text)"
+    Write-Host "::notice title=title bar now::$($m.text)"
+}
 
 Write-Host '== one window'
 Start-Process $exe $a; Check (Until 25 { (Titles) -eq $a }) "the first folder: $(Seen)"

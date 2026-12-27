@@ -90,7 +90,6 @@ fn set_up(hwnd: HWND, folder: String) {
     thread::spawn(move || {
         *ENDED.lock().unwrap() = Some(lend::on(&[&folder]));
         BUSY.store(false, Relaxed);
-        i18n::notices::tell(); // the bar shows its mark
         unsafe { PostMessageW(h as HWND, WM_LEND_DONE, 0, 0) };
     });
 }

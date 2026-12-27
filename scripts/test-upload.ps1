@@ -65,7 +65,7 @@ function Open-Page($site) {
     Start-Sleep 3; Write-Host "    page: $([T]::Take())"
 }
 function Texts { try { $root = [Windows.Automation.AutomationElement]::FromHandle((Main).MainWindowHandle); @($root.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) } catch { @() } }
-function Leave-Dialogs { [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; $null = [T]::Take() }
+function Leave-Dialogs { $null = [T]::SetForegroundWindow((Main).MainWindowHandle); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; $null = [T]::Take() }
 function Pick($file) {
     $null = [T]::SetForegroundWindow((Main).MainWindowHandle); $null = [T]::Take(); [T]::Click(550, 450); Start-Sleep 3
     $dialog = [T]::Front(); [Windows.Forms.SendKeys]::SendWait($file); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 5

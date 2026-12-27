@@ -39,7 +39,7 @@ $pw = 'T3st-' + [guid]::NewGuid().ToString('N').Substring(0, 14) # only so that 
 Set-LocalUser Pinjam -Password (ConvertTo-SecureString $pw -AsPlainText -Force)
 $cred = New-Object pscredential "$env:COMPUTERNAME\Pinjam", (ConvertTo-SecureString $pw -AsPlainText -Force)
 @'
-$out = foreach ($f in Get-Content C:\lend-test\files.txt) { try { [void][IO.File]::ReadAllText($f); "READ $f" } catch { "no $f" } }
+$out = @(foreach ($f in Get-Content C:\lend-test\files.txt) { try { [void][IO.File]::ReadAllText($f); "READ $f" } catch { "no $f" } })
 try { $n = @([IO.Directory]::GetFileSystemEntries((Get-Content C:\lend-test\folder.txt))).Count; $out += "READ list $n" } catch { $out += 'no list' }
 $own = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'own.txt'
 try { Set-Content $own 'x' -ErrorAction Stop; $out += "READ $own" } catch { $out += "no $own" }

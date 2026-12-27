@@ -54,6 +54,7 @@ pub(crate) fn on(typed: &[&str]) -> Result<String, String> {
     let r = set_up(typed);
     // Settings starts this with administrator rights and cannot read what it says
     let _ = keep("failure", r.as_ref().err().map_or("", |e| e));
+    i18n::notices::tell(); // the bar shows its mark and begins to answer the browsers
     r
 }
 
@@ -160,5 +161,6 @@ pub(crate) fn off() -> Result<String, String> {
     keep("failure", "")?;
     let _ = crate::task::delete(TASK);
     browsers();
+    i18n::notices::tell(); // the mark goes
     Ok(format!("{NAME}: the folders are as before, the account is off and keeps its files"))
 }

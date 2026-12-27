@@ -191,7 +191,10 @@ pub(crate) fn cli(args: &[String]) -> i32 {
         ["autoupdate", "approved", ver] => autoupdate(Some(ver)),
         ["autoupdate", "restart", "all"] => updater_ui::restart_all_stale().map(|n| format!("restarted {n}")),
         ["autoupdate", "restart", id] => updater_ui::restart_component(id).map(|()| format!("restarted {id}")),
+        ["autoupdate", "refresh"] => refresh_programs(false),
+        ["autoupdate", "refresh", "due"] => refresh_programs(true),
         ["autoupdate", "watch"] => autoupdate_watch(),
+        ["audit", "--json"] => Ok(audit()),
         ["autoupdate", "notify", "on"] => set_notify_only(true),
         ["autoupdate", "notify", "off"] => set_notify_only(false),
         #[cfg(debug_assertions)]

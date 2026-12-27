@@ -2,6 +2,9 @@
 #[path = "../src/update/manifest.rs"]
 mod manifest;
 #[allow(dead_code)]
+#[path = "../src/update/held.rs"]
+mod held;
+#[allow(dead_code)]
 #[path = "../src/update/swap.rs"]
 mod swap;
 #[allow(dead_code)]

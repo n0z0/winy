@@ -17,7 +17,7 @@ use windows_sys::Win32::{
         CreateWindowExW, DefWindowProcW, DestroyWindow,
         MSG, GetMessageW, PostQuitMessage, TranslateMessage, DispatchMessageW, WM_KEYDOWN,
         IsWindow, KillTimer, LoadCursorW, LoadIconW, PostMessageW, RegisterClassW, SetTimer, ShowWindow, SetWindowTextW,
-        SetForegroundWindow, SetWindowPos, SystemParametersInfoW, WNDCLASSW, SW_SHOW, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND,
+        SetForegroundWindow, SetWindowPos, SystemParametersInfoW, WNDCLASSW, SW_SHOW, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND, WM_QUERYENDSESSION,
         WM_PAINT, WM_TIMER, WM_LBUTTONDOWN, WM_MOUSEMOVE, WS_CAPTION, WS_EX_APPWINDOW,
         WS_OVERLAPPED, WS_SYSMENU, IDC_ARROW, SPI_GETWORKAREA, HWND_TOPMOST, HWND_NOTOPMOST,
         SWP_NOMOVE, SWP_NOSIZE, SWP_NOACTIVATE,
@@ -267,6 +267,7 @@ unsafe extern "system" fn proc(hw: HWND, msg: u32, wp: usize, lp: isize) -> LRES
             InvalidateRect(hw, ptr::null(), 0);
             0
         }
+        WM_QUERYENDSESSION => !jobs::busy() as LRESULT,
         WM_CLOSE => {
             let done = SNAP.with_borrow(|s| s.as_ref().is_some_and(|s| s.done));
             if !done { jobs::cancel(); }

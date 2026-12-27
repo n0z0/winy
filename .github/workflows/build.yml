@@ -76,6 +76,7 @@ jobs:
           - { name: new names from v0.8.30, run: scripts\test-renamed.ps1 -From v0.8.30 }
           - { name: new names from v0.8.31, run: scripts\test-renamed.ps1 -From v0.8.31 }
           - { name: new names from the last release, run: scripts\test-renamed.ps1 -From latest }
+          - { name: updates required by a company, run: scripts\test-policy.ps1 }
           - { name: go back to an earlier version, run: scripts\test-reissue.ps1 }
     runs-on: windows-latest
     timeout-minutes: 20

@@ -5,12 +5,38 @@
 //!   winy-manifest 1
 //!   version v0.5.4
 //!   <sha256 hex> <file name>      one line per released exe
+//!   <64 zeros> winy-critical-v0.8.40-24h.exe
+//!
+//! The last one is no file. It says that programs from before v0.8.40 have a hole that must not stay open: those that still
+//! run are closed 24 hours after the update. Later releases repeat it. It has the shape of a file nobody has installed because
+//! copies up to v0.8.31 refuse a manifest with any other kind of line, and would then get no update at all.
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use sha2::{Digest, Sha256};
 
 pub(crate) struct Manifest {
     pub version: String,
     pub files: Vec<(String, String)>, // (sha256 hex lower-case, file name)
+    pub critical: Option<Critical>,
+}
+
+/// Programs older than `before` are closed `hours` after the update.
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub(crate) struct Critical {
+    pub before: String,
+    pub hours: u64,
+}
+
+/// `winy-critical-v0.8.40-24h.exe`. More than a week is no deadline: then it is not taken for one.
+fn critical(name: &str) -> Option<Critical> {
+    let (before, hours) = name.strip_prefix("winy-critical-")?.strip_suffix("h.exe")?.rsplit_once('-')?;
+    ver(before)?;
+    let hours = hours.parse().ok().filter(|h| (1..=168).contains(h))?;
+    Some(Critical { before: before.to_string(), hours })
+}
+
+/// The version that was installed is one of those that `c` is about.
+pub(crate) fn concerns(c: &Critical, installed: Option<&[u64]>) -> bool {
+    installed.zip(ver(&c.before).as_deref()).is_some_and(|(i, b)| i < b)
 }
 
 pub(crate) fn hex(b: &[u8]) -> String {
@@ -82,15 +108,19 @@ fn parse(text: &str) -> Result<Manifest, String> {
         return Err("not a Winy manifest".into());
     }
     let version = lines.next().and_then(|l| l.strip_prefix("version ")).filter(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c))).ok_or("manifest has no version")?;
-    let mut files = vec![];
+    let (mut files, mut urgent) = (vec![], None);
     for l in lines {
         let (sha, name) = l.split_once(' ').ok_or_else(|| format!("bad manifest line: {l}"))?;
         if sha.len() != 64 || unhex(sha).is_none() || !safe_name(name) {
             return Err(format!("bad manifest line: {l}"));
         }
+        if name.starts_with("winy-critical-") {
+            urgent = critical(name).or(urgent);
+            continue;
+        }
         files.push((sha.to_ascii_lowercase(), name.to_string()));
     }
-    Ok(Manifest { version: version.to_string(), files })
+    Ok(Manifest { version: version.to_string(), files, critical: urgent })
 }
 
 #[cfg(test)]
@@ -106,6 +136,22 @@ mod tests {
     const GOOD: &str = "winy-manifest 1\nversion v0.5.4\n\
         e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 topbar.exe\n\
         e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 winy-taskmgr.exe\n";
+
+    #[test]
+    fn a_critical_release_says_what_it_replaces_in_a_line_old_copies_accept() {
+        let name = "winy-critical-v0.8.40-24h.exe";
+        assert!(safe_name(name) && unhex(&"0".repeat(64)).is_some(), "what copies up to v0.8.31 ask of a line");
+        let m = parse(&format!("{GOOD}{} {name}\n", "0".repeat(64))).unwrap();
+        assert_eq!(m.files.len(), 2, "it is no file to download");
+        let c = m.critical.unwrap();
+        assert_eq!(c, Critical { before: "v0.8.40".into(), hours: 24 });
+        assert!(concerns(&c, ver("v0.8.39").as_deref()));
+        assert!(!concerns(&c, ver("v0.8.40").as_deref()) && !concerns(&c, ver("v0.9.0").as_deref()) && !concerns(&c, None));
+        assert!(parse(GOOD).unwrap().critical.is_none());
+        for bad in ["winy-critical-v0.8.40-0h.exe", "winy-critical-v0.8.40-999h.exe", "winy-critical-x-24h.exe", "winy-critical-24h.exe"] {
+            assert_eq!(critical(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn signed_manifest_is_read() {

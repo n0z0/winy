@@ -9,6 +9,9 @@
 #                                         checkout, the private half goes to stdout
 #   ci-release.sh source [version]        the commit to build: HEAD, or that of an earlier release which is to go out again
 #                                         ("latest" = the last one)
+#   ci-release.sh critical <version>      the mark for the manifest (src/update/manifest.rs) when this release closes a hole that must
+#                                         not stay open: CRITICAL=true, or "[critical]" in a commit since the last release. Without
+#                                         one, that of the last release goes on, so a PC that skipped that one still hears of it
 #   ci-release.sh files <dir>             what goes into the release, one path per line: without the list of libraries if there is none
 #   ci-release.sh sign <version> <dir>    writes manifest.txt and manifest.sig next to <dir>/Winy.exe
 # The key file is the one tools/winy-sign uses: the 32 byte ed25519 seed in hex.
@@ -97,11 +100,30 @@ sign)
     load_key
     sha=$(sha256sum < "$dir/Winy.exe" | cut -d ' ' -f 1)
     printf 'winy-manifest 1\nversion %s\n%s Winy.exe\n' "$version" "$sha" > "$dir/manifest.txt"
+    if [ -n "${CRITICAL_MARK:-}" ]; then
+        [[ $CRITICAL_MARK =~ ^winy-critical-v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+h\.exe$ ]] || fail "not a critical mark: $CRITICAL_MARK"
+        printf '%064d %s\n' 0 "$CRITICAL_MARK" >> "$dir/manifest.txt"
+    fi
     openssl pkeyutl -sign -rawin -inkey "$tmp/key.pem" -in "$dir/manifest.txt" -out "$tmp/sig"
     openssl pkey -in "$tmp/key.pem" -pubout -out "$tmp/pub.pem"
     openssl pkeyutl -verify -rawin -pubin -inkey "$tmp/pub.pem" -in "$dir/manifest.txt" -sigfile "$tmp/sig" >&2 || fail "the new signature is not valid"
     printf '%s\n' "$(tohex < "$tmp/sig")" > "$dir/manifest.sig"
     chmod 644 "$dir/manifest.txt" "$dir/manifest.sig"
+    ;;
+critical)
+    version=${2:?version}
+    [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "version must look like v0.2.0"
+    last=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
+    if [ "${CRITICAL:-}" = true ] || { [ -n "$last" ] && git log --format=%B "$last..HEAD" | grep -qF '[critical]'; }; then
+        echo "winy-critical-$version-24h.exe"
+    elif [ -n "$last" ]; then
+        # a release does not wait for this: without an answer the mark is missing once, and a warning says so
+        if old=$(curl -sSfL --retry 2 --max-time 20 "https://github.com/${GITHUB_REPOSITORY:-n0z0/winy}/releases/download/$last/manifest.txt"); then
+            grep -oE '^0{64} winy-critical-v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+h\.exe$' <<< "$old" | cut -d ' ' -f 2 || true
+        else
+            echo "::warning title=critical mark::the manifest of $last could not be read, an earlier critical mark is not repeated" >&2
+        fi
+    fi
     ;;
 files)
     dir=${2:?folder}
@@ -113,5 +135,5 @@ files)
         echo "::warning title=no list of libraries::This release goes out without sbom.cdx.json: making it failed. The program itself is complete and signed" >&2
     fi
     ;;
-*) fail "usage: ci-release.sh keygen | throwaway | check-key | next-version | source [version] | sign <version> <dir> | files <dir>" ;;
+*) fail "usage: ci-release.sh keygen | throwaway | check-key | next-version | source [version] | critical <version> | sign <version> <dir> | files <dir>" ;;
 esac

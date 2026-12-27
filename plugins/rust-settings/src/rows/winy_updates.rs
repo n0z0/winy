@@ -137,16 +137,23 @@ pub(crate) fn winy_update_rows() -> Vec<Row> {
     if let Some(label) = &st.prog_label {
         rows.push(Row::Progress(label.clone(), st.prog_pct));
     }
-    rows.push(Row::Switch(
-        t!("Автообновление (при запуске и раз в час при сети)", "Auto-update (at boot and hourly when online)", ja: "自動更新 (起動時とオンライン時に1時間ごと)", pt: "Atualização automática (ao iniciar e a cada hora online)", zh: "自动更新（启动时及联网后每小时）", es: "Actualización automática (al iniciar y cada hora con conexión)", de: "Auto-Update (beim Start und stündlich bei Verbindung)", fr: "Mise à jour auto (au démarrage et toutes les heures en ligne)", tr: "Otomatik güncelleme (açılışta ve çevrimiçiyken saatlik)", tw: "自動更新（開機時及連線後每小時）", ko: "자동 업데이트 (부팅 시 및 온라인 상태일 때 매시간)", uk: "Автооновлення (під час запуску та щогодини за наявності мережі)").into(),
-        winy_autoupdate_on,
-        Op::WinyAutoUpdate,
-    ));
-    rows.push(Row::Switch(
-        t!("Только уведомлять (спрашивать перед установкой)", "Notify only (ask before installing)", ja: "通知のみ (インストール前に確認)", pt: "Apenas notificar (perguntar antes de instalar)", zh: "仅通知（安装前询问）", es: "Solo notificar (preguntar antes de instalar)", de: "Nur benachrichtigen (vor Installation fragen)", fr: "Notifier seulement (demander avant d’installer)", tr: "Yalnızca bildir (yüklemeden önce sor)", tw: "僅通知（安裝前詢問）", ko: "알림만 표시 (설치 전 확인)", uk: "Лише сповіщати (питати перед встановленням)").into(),
-        winy_notify_only_on,
-        Op::WinyNotifyOnly,
-    ));
+    if winy_common::install::updates_required() {
+        rows.push(Row::Info(
+            t!("Автообновление (при запуске и раз в час при сети)", "Auto-update (at boot and hourly when online)", ja: "自動更新 (起動時とオンライン時に1時間ごと)", pt: "Atualização automática (ao iniciar e a cada hora online)", zh: "自动更新（启动时及联网后每小时）", es: "Actualización automática (al iniciar y cada hora con conexión)", de: "Auto-Update (beim Start und stündlich bei Verbindung)", fr: "Mise à jour auto (au démarrage et toutes les heures en ligne)", tr: "Otomatik güncelleme (açılışta ve çevrimiçiyken saatlik)", tw: "自動更新（開機時及連線後每小時）", ko: "자동 업데이트 (부팅 시 및 온라인 상태일 때 매시간)", uk: "Автооновлення (під час запуску та щогодини за наявності мережі)").into(),
+            winy_common::install::updates_required_text().into(),
+        ));
+    } else {
+        rows.push(Row::Switch(
+            t!("Автообновление (при запуске и раз в час при сети)", "Auto-update (at boot and hourly when online)", ja: "自動更新 (起動時とオンライン時に1時間ごと)", pt: "Atualização automática (ao iniciar e a cada hora online)", zh: "自动更新（启动时及联网后每小时）", es: "Actualización automática (al iniciar y cada hora con conexión)", de: "Auto-Update (beim Start und stündlich bei Verbindung)", fr: "Mise à jour auto (au démarrage et toutes les heures en ligne)", tr: "Otomatik güncelleme (açılışta ve çevrimiçiyken saatlik)", tw: "自動更新（開機時及連線後每小時）", ko: "자동 업데이트 (부팅 시 및 온라인 상태일 때 매시간)", uk: "Автооновлення (під час запуску та щогодини за наявності мережі)").into(),
+            winy_autoupdate_on,
+            Op::WinyAutoUpdate,
+        ));
+        rows.push(Row::Switch(
+            t!("Только уведомлять (спрашивать перед установкой)", "Notify only (ask before installing)", ja: "通知のみ (インストール前に確認)", pt: "Apenas notificar (perguntar antes de instalar)", zh: "仅通知（安装前询问）", es: "Solo notificar (preguntar antes de instalar)", de: "Nur benachrichtigen (vor Installation fragen)", fr: "Notifier seulement (demander avant d’installer)", tr: "Yalnızca bildir (yüklemeden önce sor)", tw: "僅通知（安裝前詢問）", ko: "알림만 표시 (설치 전 확인)", uk: "Лише сповіщати (питати перед встановленням)").into(),
+            winy_notify_only_on,
+            Op::WinyNotifyOnly,
+        ));
+    }
     if winy_exe().is_file() {
         rows.push(Row::Item(t!("Добавить или удалить компоненты…", "Add or remove components…", ja: "コンポーネントの追加と削除…", pt: "Adicionar ou remover componentes…", zh: "添加或移除组件…", es: "Añadir o quitar componentes…", de: "Komponenten hinzufügen oder entfernen…", fr: "Ajouter ou supprimer des composants…", tr: "Bileşen ekle veya kaldır…", tw: "新增或移除元件…", ko: "구성 요소 추가 또는 제거…", uk: "Додати або видалити компоненти…").into(), String::new(), Cmd::WinyOpen));
     }

@@ -16,6 +16,10 @@ on:
         description: "Publish this earlier version again (for example v0.8.31). Empty: main as it is"
         required: false
         default: ""
+      critical:
+        description: "Closes a hole that must not stay open: programs that still run the old version are closed after 24 hours"
+        type: boolean
+        default: false
   # rehearsal.yml goes through every step here on the branches winy...: with a key made up on the spot (a called workflow gets no
   # secrets unless they are handed over, and it hands over none), and without a tag or a release at the end
   workflow_call:
@@ -41,6 +45,7 @@ jobs:
     outputs:
       version: ${{ steps.next.outputs.version }}
       commit: ${{ steps.source.outputs.commit }}
+      critical: ${{ steps.critical.outputs.mark }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -69,6 +74,16 @@ jobs:
           echo "Release $version" >> "$GITHUB_STEP_SUMMARY"
 
   # Runs the code of every dependency: gets neither the key nor a token that can write.
+      - name: Is it critical
+        id: critical
+        env:
+          CRITICAL: ${{ inputs.critical }}
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          mark=$(scripts/ci-release.sh critical "$VERSION")
+          echo "mark=$mark" >> "$GITHUB_OUTPUT"
+          [ -z "$mark" ] || echo "Critical mark: $mark" >> "$GITHUB_STEP_SUMMARY"
+
   build:
     needs: version
     runs-on: windows-latest
@@ -133,6 +148,7 @@ jobs:
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
           REHEARSAL: ${{ inputs.rehearsal }}
+          CRITICAL_MARK: ${{ needs.version.outputs.critical }}
         run: |
           [ "$REHEARSAL" != true ] || UPDATE_SIGNING_KEY=$(scripts/ci-release.sh throwaway)
           scripts/ci-release.sh sign "$VERSION" out

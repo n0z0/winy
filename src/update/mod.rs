@@ -22,7 +22,14 @@ const UPDATER_LNK: &str = "Winy Updater";
 const WINY_LNK: &str = "Winy";
 
 mod apply;
+mod audit;
+mod events;
+mod held;
 mod locks;
+mod plan;
+mod refresh;
+mod report;
+mod session;
 mod settings;
 mod leftover;
 mod release_targets;
@@ -30,6 +37,7 @@ mod tell;
 mod watch;
 
 use apply::*;
+use events::*;
 use locks::*;
 use settings::*;
 use release_targets::*;
@@ -37,6 +45,8 @@ use tell::*;
 use watch::*;
 
 pub(crate) use apply::{autoupdate, autoupdate_apply};
+pub(crate) use audit::audit;
+pub(crate) use refresh::refresh_programs;
 pub(crate) use settings::{
     manual_check, probe_latest, set_autoupdate, set_notify_only, sync_updater_presence,
     tracked_version, updater_sync,

@@ -86,6 +86,20 @@ pub fn running_exe_snapshot() -> Vec<(u32, String, Option<u64>)> {
         .collect()
 }
 
+/// Every running program of an installed component: (pid, its place today, start time in 100 ns since 1601, whether it is an old version).
+pub fn running_programs() -> Vec<(u32, PathBuf, Option<u64>, bool)> {
+    let procs = running_exe_snapshot();
+    let mut out = vec![];
+    for path in installed_components().iter().flat_map(|(id, _)| component_exe_paths(id)) {
+        let target = path.to_string_lossy().to_lowercase();
+        let mtime = file_mtime_100ns(&path);
+        for (pid, p, created) in procs.iter().filter(|(_, p, _)| matches_exe_or_old(p, &target)) {
+            out.push((*pid, path.clone(), *created, is_running_stale(p, &target, *created, mtime)));
+        }
+    }
+    out
+}
+
 /// Returns the ids of installed components currently running an older (`.old*` or pre-update) binary.
 pub fn stale_components(comps: &[(&'static str, &'static str)]) -> std::collections::HashSet<&'static str> {
     let procs = running_exe_snapshot();

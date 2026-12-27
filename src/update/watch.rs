@@ -47,6 +47,16 @@ pub(super) fn save_state(latest: Option<&str>, note: &str) {
 /// One background check (`Winy.exe autoupdate watch`, started every hour by the Winy-update task): no window, no tray icon.
 /// Up to 0.8.8 this was a loop that never ended; the name stays because installed tasks call it.
 pub(crate) fn autoupdate_watch() -> Result<String, String> {
+    held::note_version(&home());
+    if !autoupdate_enabled() {
+        // switched off, perhaps in the registry and not by us: said once
+        if !held::Watch::read(&home()).off_told {
+            event(Event::UpdatesOff, "Automatic updates are switched off");
+            told_off(true);
+        }
+        return Ok(String::new());
+    }
+    told_off(false);
     let r = watch_once();
     i18n::tweaks::drop_old_chrome_policies();
     super::leftover::finish_removing_apps(); // after the update, which may have brought a better purge.exe; needs no internet
@@ -54,24 +64,40 @@ pub(crate) fn autoupdate_watch() -> Result<String, String> {
 }
 
 fn watch_once() -> Result<String, String> {
-    if !autoupdate_enabled() {
-        return Ok(t!("автообновление отключено", "autoupdate: disabled", ja: "自動更新: 無効", pt: "autoupdate: desativado", zh: "自动更新：已禁用", es: "autoupdate: desactivado", de: "autoupdate: deaktiviert", fr: "autoupdate : désactivé", tr: "autoupdate: devre dışı", tw: "自動更新：已停用", ko: "자동 업데이트: 사용 안 함", uk: "автооновлення: вимкнено").into());
-    }
     if !internet_online() {
         return Ok("autoupdate watch: offline".into()); // the task only knows that some network is up
     }
     if i18n::install::notify_only_enabled() {
-        if let Some(v) = probe_latest().inspect_err(|e| log(&format!("autoupdate watch: {e}")))? {
+        let found = probe_latest().inspect_err(|e| log(&format!("autoupdate watch: {e}")));
+        checked(&found);
+        if let Some(v) = found? {
             remind(&v, Some(schedule::AGAIN));
         }
         return Ok(String::new());
     }
     // Default matches upstream behavior: silent background apply when Auto-update is on.
+    let before = tracked_version();
     let r = autoupdate(None);
+    checked(&r);
+    held::note_version(&home());
+    if r.is_ok() && tracked_version() != before {
+        event(Event::Updated, &format!("Winy was updated from {before} to {}", tracked_version()));
+    }
+    super::refresh::after_update();
     if r.is_ok() {
         remind(&tracked_version(), None); // once per version: which one is installed now, and what still has to be restarted
     }
     r
+}
+
+/// How the check ended goes to held.rs, and to the event log when it keeps failing.
+fn checked<T>(r: &Result<T, String>) {
+    let mut w = held::Watch::read(&home());
+    let tell = w.ended(r.is_ok(), now_secs());
+    w.write(&home());
+    if let (true, Err(e)) = (tell, r) {
+        event(Event::Failing, &format!("The check for updates failed {} times in a row. Installed: {}. Last error: {e}", w.failures, tracked_version()));
+    }
 }
 
 fn notified_file() -> PathBuf {
@@ -113,7 +139,7 @@ fn notify_exe() -> PathBuf {
 }
 
 /// Session 0: the hourly task, which has no desktop of its own.
-fn in_service_session() -> bool {
+pub(super) fn in_service_session() -> bool {
     use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
     let mut session = u32::MAX;
     unsafe { ProcessIdToSessionId(std::process::id(), &mut session) != 0 && session == 0 }

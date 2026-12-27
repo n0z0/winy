@@ -3,38 +3,8 @@
 # It installs, replaces Explorer and removes again: only for a machine that is thrown away afterwards, so it stops elsewhere.
 param([string]$From = 'v0.8.30')
 $ErrorActionPreference = 'Stop'
-if (-not $env:GITHUB_ACTIONS) { throw 'only for the test machines of GitHub Actions: this changes the system' }
-$root = Split-Path $PSScriptRoot
-$pf = $env:ProgramFiles
-$tmp = Join-Path $env:RUNNER_TEMP 'renamed'
-New-Item -ItemType Directory -Force $tmp | Out-Null
-$new = "$root\target\release\plugin-launcher.exe"
-$count = 0
-# the log is only for those who sign in to GitHub, an annotation is for everyone
 trap { Write-Host "::error title=renamed::$_ (line $($_.InvocationInfo.ScriptLineNumber))%0A$(Install-Log 25)"; exit 1 }
-function Install-Log($n) { @(Get-Content "$env:ProgramData\plugin-launcher\install.log" -Encoding UTF8 -Tail $n -ErrorAction SilentlyContinue | ForEach-Object { "$_" -replace '%', '%25' }) -join '%0A' }
-$bad = [Collections.Generic.List[string]]::new()
-function Check($ok, $what) { $script:count++; if ($ok) { Write-Host "  ok    $what" } else { Write-Host "  WRONG $what"; $bad.Add($what) } }
-
-# not -Wait: that would also wait for the programs an install starts and leaves running
-function Winy($exe, [string[]]$a) {
-    $log = Join-Path $tmp ("out-{0}.txt" -f [guid]::NewGuid().ToString('N'))
-    $p = Start-Process $exe -ArgumentList $a -PassThru -WindowStyle Hidden -RedirectStandardOutput $log
-    $null = $p.Handle # keeps the exit code readable
-    if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "$a did not end in 4 minutes" }
-    Write-Host "> $(Split-Path -Leaf $exe) $a -> $($p.ExitCode)"
-    Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "    $_" }
-    $p.ExitCode
-}
-function As-System($arguments) {
-    $act = New-ScheduledTaskAction -Execute "$pf\Winy\Winy.exe" -Argument $arguments
-    Register-ScheduledTask -TaskName 'test-as-system' -Action $act -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
-    Start-ScheduledTask 'test-as-system'
-    $end = (Get-Date).AddMinutes(4)
-    do { Start-Sleep 1; $state = (Get-ScheduledTask 'test-as-system').State } while ($state -eq 'Running' -and (Get-Date) -lt $end)
-    Write-Host "> as SYSTEM: Winy.exe $arguments -> $((Get-ScheduledTaskInfo 'test-as-system').LastTaskResult)"
-    Unregister-ScheduledTask 'test-as-system' -Confirm:$false
-}
+. "$PSScriptRoot\test-lib.ps1"
 function Tasks { Get-ScheduledTask -TaskPath '\' | Where-Object { $_.TaskName -match '^(rs-|rtaskmgr)' } }
 function Rights($name) { $s = New-Object -ComObject Schedule.Service; $s.Connect(); $s.GetFolder('\').GetTask($name).GetSecurityDescriptor(4) }
 function Default-Value($key) { (Get-Item -LiteralPath $key -ErrorAction SilentlyContinue).GetValue('') }
@@ -68,12 +38,7 @@ Set-ItemProperty $night 'SomebodyElse' "`"$pf\rust-other\rust-settings.exe`""
 $rights = @{}; Tasks | ForEach-Object { $rights[$_.TaskName] = Rights $_.TaskName }
 
 Write-Host '== the update'
-$home_ = "$pf\Winy"
-Move-Item "$home_\Winy.exe" "$home_\Winy.exe.old" -Force
-Copy-Item $new "$home_\Winy.exe"
-$own = 'v' + ([regex]::Match((Get-Content "$root\Cargo.toml" -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value)
-Set-Content "$home_\version.txt" $own -NoNewline
-Remove-Item "$home_\plugins.txt" -ErrorAction SilentlyContinue
+Swap-Winy $new $own
 $running = @(From-Old).Count
 As-System 'autoupdate apply'
 foreach ($n in $pairs.Keys) {
@@ -137,5 +102,4 @@ Check (Test-Path "$pf\winy-settings\winy-settings.exe") 'update brings the new n
 $null = Winy $new 'rollback', '--yes'
 Check (-not (Test-Path "$pf\rust-settings") -and -not (Test-Path "$pf\winy-settings")) 'both are gone afterwards'
 
-if ($bad.Count) { Write-Host "::error title=renamed::$(($bad | Select-Object -First 40) -join '%0A')%0A$(Install-Log 25)"; exit 1 }
-Write-Host "::notice title=renamed::OK, $count checks"
+Finish 'renamed'

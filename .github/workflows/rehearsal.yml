@@ -1,0 +1,31 @@
+# Goes through the whole release on the branch winy whenever something of it changes: the version, the build, the signature, the
+# list of libraries and the attestations. Nothing is published and the real signing key is never there (see release.yml).
+name: rehearsal
+on:
+  push:
+    branches: [winy]
+    paths: [".github/workflows/release.yml", ".github/workflows/rehearsal.yml", "scripts/ci-release.sh", "scripts/sbom.py", "scripts/build-*.ps1"]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  new:
+    name: a new release
+    permissions: # what release.yml asks for; the one step that writes to the repository does not run in a rehearsal
+      contents: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/release.yml
+    with:
+      rehearsal: true
+  again:
+    name: the last good version again
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/release.yml
+    with:
+      rehearsal: true
+      good: latest

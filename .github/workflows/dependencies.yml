@@ -1,5 +1,5 @@
 # Looks for known security holes in the libraries Winy is built with (rustsec.org), at every push and once a week: a hole can be
-# found in a library that has not changed here. Apart from the release on purpose: a new entry in that list must not hold up
+# found in a library that has not changed here. A warning, and apart from the release: a new entry in that list must not hold up
 # a release, which may be the very fix.
 name: dependencies
 on:
@@ -28,8 +28,20 @@ jobs:
           curl -sSfL --retry 3 -o audit.tgz "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv0.23.0/$NAME.tgz"
           echo "$SHA256  audit.tgz" | sha256sum -c -
           tar xzf audit.tgz
-      - name: The programs and the installer
-        run: ./$NAME/cargo-audit audit --file Cargo.lock
-      - name: The file search
-        if: success() || failure()
-        run: ./$NAME/cargo-audit audit --file plugins/rust-search/Cargo.lock
+      # vendor/rust-glass has no lock file of its own. What of it goes into Winy is in Cargo.lock; this looks at its newest libraries
+      - name: Make the lock file of the glass renderer
+        run: cargo generate-lockfile --manifest-path vendor/rust-glass/Cargo.toml
+      - name: Look
+        env:
+          EVENT: ${{ github.event_name }}
+        shell: bash # with pipefail: the answer of cargo-audit, not of tee
+        run: |
+          found=0
+          for lock in Cargo.lock plugins/rust-search/Cargo.lock vendor/rust-glass/Cargo.lock; do
+            echo "== $lock"
+            if ./$NAME/cargo-audit audit --file "$lock" | tee audit.txt; then continue; fi
+            found=1
+            echo "::warning title=known hole in $lock::$(grep -E '^(ID|Crate):' audit.txt | tr -s ' ' | paste -sd ' ' | cut -c1-900)"
+          done
+          # a push only gets the warning. The weekly look fails, because GitHub sends a mail about that
+          [ "$EVENT" != schedule ] || exit $found

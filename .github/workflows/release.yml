@@ -16,15 +16,25 @@ on:
         description: "Publish this earlier version again (for example v0.8.31). Empty: main as it is"
         required: false
         default: ""
+  # rehearsal.yml goes through every step here on the branch winy: with a key made up on the spot (a called workflow gets no
+  # secrets unless they are handed over, and it hands over none), and without a tag or a release at the end
+  workflow_call:
+    inputs:
+      rehearsal:
+        type: boolean
+        required: true
+      good:
+        type: string
+        default: ""
 
 permissions: {}
 
 concurrency:
-  group: release # one at a time: two would pick the same version
+  group: release${{ inputs.rehearsal && format('-rehearsal-{0}', inputs.good) || '' }} # one at a time: two would pick the same version
 
 jobs:
   version:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || inputs.rehearsal
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -39,7 +49,10 @@ jobs:
       - name: Check the signing key # before the long build
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-        run: scripts/ci-release.sh check-key
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          [ "$REHEARSAL" != true ] || UPDATE_SIGNING_KEY=$(scripts/ci-release.sh throwaway)
+          scripts/ci-release.sh check-key
       - name: Choose the source
         id: source
         env:
@@ -94,7 +107,7 @@ jobs:
         run: powershell -ExecutionPolicy Bypass -File scripts\check.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: release-exe
+          name: release-exe${{ inputs.good && '-again' || '' }}
           path: out/Winy.exe
           if-no-files-found: error
           retention-days: 7
@@ -114,12 +127,24 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release-exe
+          name: release-exe${{ inputs.good && '-again' || '' }}
           path: out
       - name: Sign the manifest
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-        run: scripts/ci-release.sh sign "$VERSION" out
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          [ "$REHEARSAL" != true ] || UPDATE_SIGNING_KEY=$(scripts/ci-release.sh throwaway)
+          scripts/ci-release.sh sign "$VERSION" out
+      # an attestation is public and stays: a rehearsal vouches for a note, never for a program that is no release
+      - name: Choose what to attest
+        id: subject
+        env:
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          file=out/Winy.exe
+          if [ "$REHEARSAL" = true ]; then file=rehearsal.txt; echo "A rehearsal of the release workflow, no release. $GITHUB_RUN_ID" > "$file"; fi
+          echo "file=$file" >> "$GITHUB_OUTPUT"
       - name: Get the list of libraries of that source
         env:
           COMMIT: ${{ needs.version.outputs.commit }}
@@ -130,17 +155,35 @@ jobs:
           python3 scripts/sbom.py "$VERSION" source > out/sbom.cdx.json
       # these two are proof for whoever looks: an update that waits for them would be the worse deal
       - name: Attest where the file comes from
-        continue-on-error: true
+        continue-on-error: ${{ !inputs.rehearsal }}
         uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
-          subject-path: out/Winy.exe
+          subject-path: ${{ steps.subject.outputs.file }}
       - name: Attest what is in it
-        continue-on-error: true
+        continue-on-error: ${{ !inputs.rehearsal }}
         uses: actions/attest-sbom@4651f806c01d8637787e274ac3bdf724ef169f34 # v3.0.0
         with:
-          subject-path: out/Winy.exe
+          subject-path: ${{ steps.subject.outputs.file }}
           sbom-path: out/sbom.cdx.json
+      - name: Check both attestations
+        continue-on-error: ${{ !inputs.rehearsal }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ steps.subject.outputs.file }}
+        run: |
+          gh attestation verify "$FILE" --repo "$GITHUB_REPOSITORY"
+          gh attestation verify "$FILE" --repo "$GITHUB_REPOSITORY" --predicate-type https://cyclonedx.org/bom
+      - name: Show what a release would hold
+        if: inputs.rehearsal
+        env:
+          COMMIT: ${{ needs.version.outputs.commit }}
+          GOOD: ${{ inputs.good }}
+        run: |
+          (cd out && sha256sum -- *) && cat out/manifest.txt
+          for f in Winy.exe manifest.txt manifest.sig sbom.cdx.json; do [ -s "out/$f" ] || { echo "::error title=rehearsal::$f is missing"; exit 1; }; done
+          echo "::notice title=rehearsal ${GOOD:-of a new release}::OK: $VERSION from ${COMMIT:0:8} would have been published, with $(jq '.components | length' out/sbom.cdx.json) libraries listed"
       - name: Tag and publish
+        if: ${{ !inputs.rehearsal }}
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ needs.version.outputs.commit }}

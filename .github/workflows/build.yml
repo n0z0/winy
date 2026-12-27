@@ -50,6 +50,10 @@ jobs:
         if: matrix.name == 'build' && github.ref == 'refs/heads/winy'
         timeout-minutes: 15
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-renamed.ps1
+      - name: Go back to an earlier version (throwaway machine)
+        if: matrix.name == 'build' && github.ref == 'refs/heads/winy'
+        timeout-minutes: 10
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-reissue.ps1
       - name: Clippy and tests
         run: powershell -ExecutionPolicy Bypass -File scripts\check.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

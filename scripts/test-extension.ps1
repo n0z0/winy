@@ -14,6 +14,11 @@ Check (Test-Path $office) 'the program that answers is installed'
 if ((Winy "$home_\Winy.exe" 'lend', 'on', "`"$o`"") -ne 0) { throw $said }
 if ((Winy "$home_\Winy.exe" 'lend', 'sites', 'kantor.test') -ne 0) { throw $said }
 
+$key = 'HKLM:\SOFTWARE\Google\Chrome\NativeMessagingHosts\id.co.if.n0z0.winy'
+$file = (Get-ItemProperty $key -ErrorAction SilentlyContinue).'(default)'
+$told = if ($file -and (Test-Path $file)) { Get-Content $file -Raw | ConvertFrom-Json }
+Check ($told.path -eq $office -and $told.allowed_origins.Count -ge 1) "Chrome is told who answers the extension of its store: $($told.allowed_origins)"
+
 Write-Host '== the browsers, both at once'
 $jobs = @(
     @('Chrome', "$env:ProgramFiles\Google\Chrome\Application\chrome.exe", 8123),
@@ -35,4 +40,5 @@ foreach ($j in $jobs) {
 
 Write-Host '== off'
 Check ((Winy "$home_\Winy.exe" 'lend', 'off') -eq 0) "lending is over: $said"
+Check (-not (Test-Path $key) -and -not (Test-Path $file)) 'and Chrome is as before'
 Finish 'the extension for Edge and Chrome'

@@ -27,5 +27,9 @@ Questions: [issues on GitHub](https://github.com/n0z0/winy/issues).
 | Privacy policy | `https://github.com/n0z0/winy/blob/main/docs/extension.md` |
 
 Package: the content of `extension/` as a zip with `manifest.json` at its top. Pictures: `docs/screenshots/extension-*.png` (1280 x 800).
-After the first upload each store shows the id it gave to the extension: it goes into `BROWSERS` in `common/src/office_check/chromium.rs`. From
-then on Winy installs the extension while there are office folders, and takes it away with the last one.
+After the first upload each store shows the id it gave to the extension: it goes into `BROWSERS` in `common/src/office_check/chromium.rs`, and Winy
+answers it, so that those who review it can see it work. When the store has published it, `public` there is set to true. From then on Winy
+installs the extension while there are office folders, and takes it away with the last one.
+
+To try it on Windows 10 or 11: install Winy, choose a folder in **Settings > Security > Lend this PC**, install the extension, and choose a file of
+that folder on any page with an upload. The page does not get it, and a note says why. Any other file is uploaded as usual.

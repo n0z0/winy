@@ -12,6 +12,9 @@ const WIDE: i32 = 46;
 const DRAG: i32 = 48; // always free beside the buttons, to hold the window by
 const EDGE: i32 = 5;
 const RED: u32 = 0x1C_2BC4;
+/// Not in the headers: themed windows are asked with these to draw their old title bar.
+const DRAW_CAPTION: u32 = 0xAE;
+const DRAW_FRAME: u32 = 0xAF;
 
 thread_local! {
     /// (the button under the pointer, the one held down) as HT* codes, 0: none.
@@ -153,7 +156,7 @@ impl Strip {
     /// # Safety
     /// `wp` and `lp` are those Windows sent `self.h` with `msg`.
     pub unsafe fn message(&self, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
-        if !matches!(msg, WM_NCCALCSIZE | WM_NCHITTEST | WM_GETMINMAXINFO | WM_NCACTIVATE | WM_NCMOUSEMOVE | WM_NCMOUSELEAVE | WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK | WM_NCLBUTTONUP) || !framed(self.h) {
+        if !matches!(msg, WM_NCCALCSIZE | WM_NCHITTEST | WM_GETMINMAXINFO | WM_NCACTIVATE | WM_NCMOUSEMOVE | WM_NCMOUSELEAVE | WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK | WM_NCLBUTTONUP | WM_SETTEXT | WM_SETICON | DRAW_CAPTION | DRAW_FRAME) || !framed(self.h) {
             return None;
         }
         let button = matches!(wp as u32, HTMINBUTTON | HTMAXBUTTON | HTCLOSE);
@@ -173,8 +176,16 @@ impl Strip {
                 }
                 WM_NCACTIVATE => {
                     ACTIVE.set(wp != 0);
+                    // -1: Windows does not draw its own title bar, which would lie over the tabs until they are painted again
+                    let r = DefWindowProcW(self.h, msg, wp, -1);
                     self.redraw();
-                    None
+                    Some(r)
+                }
+                DRAW_CAPTION | DRAW_FRAME => Some(0),
+                WM_SETTEXT | WM_SETICON => {
+                    let r = DefWindowProcW(self.h, msg, wp, lp); // may draw it too
+                    InvalidateRect(self.on, &RECT { left: 0, top: 0, right: self.width(), bottom: self.height }, 0);
+                    Some(r)
                 }
                 WM_NCMOUSEMOVE => {
                     self.set((if button { wp as u32 } else { 0 }, BTN.get().1));

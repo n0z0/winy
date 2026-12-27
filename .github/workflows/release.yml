@@ -30,7 +30,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: release${{ inputs.rehearsal && format('-rehearsal-{0}', inputs.good) || '' }} # one at a time: two would pick the same version
+  group: release${{ inputs.rehearsal && format('-rehearsal-{0}-{1}', github.ref_name, inputs.good) || '' }} # one at a time: two would pick the same version
 
 jobs:
   version:

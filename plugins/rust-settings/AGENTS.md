@@ -28,7 +28,7 @@ documented Win32 or WinRT calls only: no `reg.exe`, no shell, no strings run as 
 | `security/` (`mod`, `control`, `dns`, `browser_rules`, `uploads`, `sensors`, `autoruns`, `notices`, `contacts`, `shield`, `ops`, `wmi`, `defender`, `status`, `cards`, `icons`, `paint`, `rows`), `wu.rs` | Security Center, encrypted DNS for the PC, browser policies and who set them, the upload guard, who used the camera and microphone, what starts by itself and who signed it, the history of the bar's notices (`rust-settings.exe winy-notices`, `common::notices`), what programs contact and send (`common::contacts`), the known leaks (SMB to the internet, LLMNR/WPAD, Recall, Defender's attack rules; old values under `HKLM\SOFTWARE\Winy\shield`, undone by `--sec shield all 0` on uninstall), WMI/Defender CLI, security page cards/painting/rows; Windows Update Agent |
 | `wall.rs` | a solid color as the wallpaper; keeping a picture as the wallpaper |
 | `live/` (`mod`, `engine`) | local video wallpapers and Wallpaper Engine Workshop integration (played by `plugins/rs-wallpaper`) |
-| `ext/` (`mod`, `proxy_vpn`, `cleanup`, `night`, `apps`, `background`), `menu.rs` | proxy, VPN, disk cleanup, night light, installed apps, removal of Widgets, Copilot, Teams and OneDrive; right-click menu extensions |
+| `ext/` (`mod`, `proxy_vpn`, `cleanup`, `night`, `apps`, `background`), `menu.rs` | proxy, VPN, disk cleanup, night light, installed apps, removal of Widgets, Copilot, Teams, OneDrive and Edge; right-click menu extensions |
 
 A frame draws its shapes first and all its texts in one pass at the end (`Ink`): every Direct2D pass copies the whole window, so
 do not call `text()` per row. Values of the rows on screen are cached between frames; `stale()` drops them after every message

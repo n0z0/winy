@@ -19,6 +19,7 @@ What each plugin changes in Windows and how that is undone. Used by the window a
 | `moved.rs` | moves an install with the old program names to the `winy-...` program names, removes the old programs once nothing uses them |
 | `tools/` | wiztree, photoview, rust-settings, debloat, purge, wintools (`mod.rs` shared helpers, `wintools.rs`, `apps.rs`) |
 | `lend/` | lending the PC: the account (`account.rs`), the folders that may be named (`folders.rs`, tested), their permissions (`acl.rs`), the change of the account as SYSTEM (`handover.rs`). For users: `docs/lending.md`; the bar and Settings read `common/src/lend.rs`. `browsers()` turns on the check of uploads (`common/src/office_check/`), which the bar answers |
+| `edge.rs` | removes Microsoft Edge and keeps it away, or lifts that (`edge off`, `edge back`); what must be there first stands in `common/src/edge.rs`. WebView2 stays: other programs need it |
 | `trial.rs` | topbar trial: runs for a while, then the taskbar is put back |
 
 ## Rules

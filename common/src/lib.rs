@@ -23,6 +23,7 @@ pub mod desktop;
 #[cfg(feature = "dwrite")]
 pub mod dwrite;
 pub mod eco;
+pub mod edge;
 pub mod fg;
 pub mod files;
 pub mod hive;

@@ -1,6 +1,7 @@
 //! Install logic, shared by the window and the command line so both do exactly the same thing:
 //! process/registry helpers, the embedded payload, and one file per plugin with its install/uninstall pair.
 use crate::*;
+pub(crate) mod edge;
 mod explorer;
 mod journal;
 pub(crate) mod lend;

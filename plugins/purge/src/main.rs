@@ -231,7 +231,9 @@ fn apply(od: bool, edge: bool, progress: bool, resume: bool) -> Result<(), Strin
         match edge_setup() {
             // Windows only lets Edge go outside the EU when this value exists
             Some(p) => {
-                let _ = run("reg", &["add", r"HKLM\SOFTWARE\Microsoft\EdgeUpdateDev", "/v", "AllowUninstall", "/t", "REG_SZ", "/d", "", "/f"]);
+                for key in [r"HKLM\SOFTWARE\Microsoft\EdgeUpdateDev", r"HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdateDev"] {
+                    let _ = run("reg", &["add", key, "/v", "AllowUninstall", "/t", "REG_SZ", "/d", "", "/f"]);
+                }
                 did(t!("Edge (по возможности, Windows может отказать)", "Edge (best effort, Windows may refuse)", ja: "Edge (可能な範囲で。Windows が拒否することがあります)", pt: "Edge (melhor esforço, o Windows pode recusar)", zh: "Edge（尽力而为，Windows 可能会拒绝）", es: "Edge (con lo que se pueda, Windows puede negarse)", de: "Edge (nach Möglichkeit, Windows kann es verweigern)", fr: "Edge (dans la mesure du possible, Windows peut refuser)", tr: "Edge (mümkünse kaldırılır, Windows reddedebilir)", tw: "Edge（盡力嘗試，Windows 可能會拒絕）", uk: "Edge (за можливості, Windows може відмовити)").into(), run(&p.display().to_string(), &["--uninstall", "--system-level", "--verbose-logging", "--force-uninstall"]).0)
             }
             None => println!("{}", t!("пропуск  Edge: не найден", "skip     Edge: not present", ja: "スキップ Edge: 見つかりません", pt: "pular    Edge: não encontrado", zh: "跳过     Edge：未安装", es: "omite    Edge: no existe", de: "überspr. Edge: nicht vorhanden", fr: "ignoré     Edge : absent", tr: "atla     Edge: mevcut değil", tw: "略過     Edge：未安裝", uk: "пропуск  Edge: не знайдено")),

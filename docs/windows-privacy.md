@@ -47,3 +47,15 @@ A PC cannot prove what it does not send, its router can. Not done yet; results w
 3. Install Winy, restart, and capture another 24 hours to `after.pcap`.
 4. Compare the names: `tshark -r after.pcap -Y "dns.qry.name or tls.handshake.extensions_server_name" -T fields -e dns.qry.name -e tls.handshake.extensions_server_name | sort | uniq -c | sort -rn`.
 5. Do it once on Home and once on Pro. Publish the lists of names, not the captures: they contain everything else that was done on the PC.
+
+## Without Microsoft Edge
+
+**Settings > Apps** offers to remove Edge, next to Copilot, Teams and OneDrive. As administrator: `Winy.exe edge off`.
+
+- First another browser has to be installed and open the links. Winy says so when that is not the case. Passwords and favorites in Edge are
+  not moved: export them, or import them in the other browser, before.
+- Outside the EU Windows does not offer this. Winy sets the value with which Edge's own installer agrees, and a rule that keeps its updater
+  from installing it again. When an upgrade of Windows brings Edge along, Winy removes it again.
+- **WebView2 stays.** It is the part of Edge that other programs show their pages with, such as Outlook and Teams. Those programs still
+  contact Microsoft through it.
+- To have Edge again: **Allow it again** in the same place (`Winy.exe edge back`), then install it from Microsoft's site.

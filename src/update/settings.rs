@@ -68,6 +68,7 @@ pub(crate) fn updater_sync() {
         wd_offered(); // it stood in the window, picked or not
     } else {
         soft("lend", lend::off().map(|_| ())); // nobody would look at the folders any more
+        let _ = crate::install::edge::back();
         let _ = crate::task::stop(TASK); // fails when the watcher is not running; what matters is that home() goes below
         let _ = crate::task::delete(TASK);
         let _ = fs::remove_file(start_lnk(UPDATER_LNK));

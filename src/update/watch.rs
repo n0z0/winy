@@ -50,6 +50,7 @@ pub(crate) fn autoupdate_watch() -> Result<String, String> {
     held::note_version(&home());
     super::privacy::keep();
     lend::keep_closed();
+    crate::install::edge::keep_away();
     if !autoupdate_enabled() {
         // switched off, perhaps in the registry and not by us: said once
         if !held::Watch::read(&home()).off_told {

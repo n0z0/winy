@@ -1,14 +1,15 @@
-//! Apps of Microsoft that run all the time without being asked: Widgets, Copilot, Teams and OneDrive. Each is removed for this
-//! account after a second click, and can be installed again from Microsoft. Nothing goes while OneDrive holds the only copy of a file.
+//! Apps of Microsoft that run all the time without being asked: Widgets, Copilot, Teams, OneDrive and Edge. Each is removed for this
+//! account (Edge for all) after a second click, and can be installed again from Microsoft. Nothing goes while OneDrive holds the only copy of a file.
 use super::{App, apps};
 use crate::*;
 use std::os::windows::{fs::MetadataExt, process::CommandExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use winy_common::{launch, reg};
+use winy_common::{edge, launch, reg};
 
 const PACKAGES: &str = r"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
 const ONEDRIVE: &str = "OneDrive";
+const EDGE: &str = "Microsoft Edge";
 /// The name on the page and the packages behind it.
 const APPS: [(&str, &[&str]); 3] = [
     ("Widgets", &["MicrosoftWindows.Client.WebExperience"]),
@@ -30,8 +31,15 @@ pub fn rows(list: &[App]) -> Vec<Row> {
     let packages = reg::subkeys(PACKAGES);
     let mut out: Vec<Row> = APPS.iter().filter(|(_, names)| packages.iter().any(|p| is_one_of(p, names))).map(|(name, _)| row(name, String::new())).collect();
     out.extend(onedrive(list).map(|a| row(ONEDRIVE, a.uninstall.clone())));
+    if edge::here() {
+        out.push(row(EDGE, String::new()));
+        out.push(Row::Info(t!("Сначала перенесите из Edge пароли и избранное", "Move your passwords and favorites out of Edge first", ja: "先に Edge のパスワードとお気に入りを移してください", pt: "Antes, tire do Edge suas senhas e favoritos", zh: "请先从 Edge 转移密码和收藏夹", es: "Antes saque de Edge sus contraseñas y favoritos", de: "Holen Sie zuerst Ihre Passwörter und Favoriten aus Edge", fr: "Sortez d’abord vos mots de passe et favoris d’Edge", tr: "Önce parolalarınızı ve sık kullanılanlarınızı Edge’den taşıyın", tw: "請先從 Edge 移出密碼和我的最愛", ko: "먼저 Edge에서 암호와 즐겨찾기를 옮기세요", uk: "Спочатку перенесіть з Edge паролі та вибране", id: "Pindahkan dulu sandi dan bookmark dari Edge").into(), String::new()));
+    }
     if !out.is_empty() {
         out.insert(0, Row::Header(t!("Работают в фоне без вашей просьбы", "Running in the background without being asked", ja: "頼んでいないのにバックグラウンドで動くアプリ", pt: "Rodam em segundo plano sem você pedir", zh: "未经请求就在后台运行", es: "Funcionan en segundo plano sin que lo pidas", de: "Laufen ungefragt im Hintergrund", fr: "Tournent en arrière-plan sans qu’on le demande", tr: "İstenmeden arka planda çalışanlar", tw: "未經要求就在背景執行", ko: "요청하지 않아도 백그라운드에서 실행되는 앱", uk: "Працюють у фоні без вашого прохання").into()));
+    }
+    if edge::away() && !edge::here() {
+        out.push(Row::Item(t!("Edge удалён и сам не вернётся", "Edge is removed and does not come back by itself", ja: "Edge は削除済みで、自動では戻りません", pt: "O Edge foi removido e não volta sozinho", zh: "Edge 已移除，不会自行恢复", es: "Edge se quitó y no vuelve solo", de: "Edge ist entfernt und kommt nicht von selbst zurück", fr: "Edge est supprimé et ne revient pas tout seul", tr: "Edge kaldırıldı ve kendiliğinden geri gelmez", tw: "Edge 已移除，不會自行恢復", ko: "Edge를 제거했으며 저절로 돌아오지 않습니다", uk: "Edge видалено, і сам він не повернеться", id: "Edge sudah dihapus dan tidak kembali sendiri").into(), t!("Разрешить снова", "Allow it again", ja: "再び許可する", pt: "Permitir de novo", zh: "重新允许", es: "Permitir de nuevo", de: "Wieder erlauben", fr: "Autoriser à nouveau", tr: "Yeniden izin ver", tw: "重新允許", ko: "다시 허용", uk: "Дозволити знову", id: "Izinkan lagi").into(), Cmd::RemoveBackground(EDGE, "back".into())));
     }
     out
 }
@@ -46,7 +54,11 @@ pub fn remove(name: &'static str, command: String) {
     }
     note(tf!("Удаляется: {}…", "Removing {}…", ja: "{} を削除しています…", pt: "Removendo {}…", zh: "正在移除 {}…", es: "Quitando {}…", de: "{} wird entfernt …", fr: "Suppression de {}…", tr: "{} kaldırılıyor…", tw: "正在移除 {}…", ko: "{} 제거 중…", uk: "Видаляється: {}…", name));
     std::thread::spawn(move || {
-        let said = if name == ONEDRIVE { remove_onedrive(&command) } else { remove_package(name) };
+        let said = match name {
+            ONEDRIVE => remove_onedrive(&command),
+            EDGE => set_edge(command == "back"),
+            _ => remove_package(name),
+        };
         BUSY.store(false, SeqCst);
         apps::read_programs(ping);
         note(said);
@@ -57,13 +69,35 @@ fn failed(name: &str) -> String {
     tf!("Не удалось удалить: {}", "{} could not be removed", ja: "{} を削除できませんでした", pt: "Não foi possível remover {}", zh: "无法移除 {}", es: "No se pudo quitar {}", de: "{} konnte nicht entfernt werden", fr: "Impossible de supprimer {}", tr: "{} kaldırılamadı", tw: "無法移除 {}", ko: "{}을(를) 제거하지 못했습니다", uk: "Не вдалося видалити: {}", name)
 }
 
+fn removed(name: &str) -> String {
+    tf!("Удалено: {}", "{} is removed", ja: "{} を削除しました", pt: "{} foi removido", zh: "已移除 {}", es: "Se quitó {}", de: "{} ist entfernt", fr: "{} est supprimé", tr: "{} kaldırıldı", tw: "已移除 {}", ko: "{}을(를) 제거했습니다", uk: "Видалено: {}", name)
+}
+
+/// For the whole PC, so Winy.exe does it with administrator rights.
+fn set_edge(back: bool) -> String {
+    let hold = if back { None } else { edge::hold() };
+    match hold {
+        Some(edge::Hold::Alone) => return t!("Edge — единственный браузер. Сначала установите другой, например Firefox.", "Edge is the only browser. Install another one first, such as Firefox.", ja: "ブラウザーは Edge だけです。先に Firefox などを入れてください。", pt: "O Edge é o único navegador. Instale outro antes, como o Firefox.", zh: "Edge 是唯一的浏览器。请先安装其他浏览器，例如 Firefox。", es: "Edge es el único navegador. Instale antes otro, como Firefox.", de: "Edge ist der einzige Browser. Installieren Sie zuerst einen anderen, etwa Firefox.", fr: "Edge est le seul navigateur. Installez-en d’abord un autre, comme Firefox.", tr: "Edge tek tarayıcı. Önce Firefox gibi başka bir tarayıcı yükleyin.", tw: "Edge 是唯一的瀏覽器。請先安裝其他瀏覽器，例如 Firefox。", ko: "Edge가 유일한 브라우저입니다. 먼저 Firefox 같은 다른 브라우저를 설치하세요.", uk: "Edge — єдиний браузер. Спочатку встановіть інший, наприклад Firefox.", id: "Edge satu-satunya browser di sini. Pasang dulu yang lain, misalnya Firefox.").into(),
+        Some(edge::Hold::Default) => return t!("Ссылки открываются в Edge. Сначала выберите другой браузер в приложениях по умолчанию.", "Links open in Edge. Choose another browser in the default apps first.", ja: "リンクは Edge で開きます。先に既定のアプリで別のブラウザーを選んでください。", pt: "Os links abrem no Edge. Antes, escolha outro navegador nos aplicativos padrão.", zh: "链接在 Edge 中打开。请先在默认应用中选择其他浏览器。", es: "Los enlaces se abren en Edge. Elija antes otro navegador en las aplicaciones predeterminadas.", de: "Links öffnen sich in Edge. Wählen Sie zuerst bei den Standard-Apps einen anderen Browser.", fr: "Les liens s’ouvrent dans Edge. Choisissez d’abord un autre navigateur dans les applications par défaut.", tr: "Bağlantılar Edge’de açılıyor. Önce varsayılan uygulamalarda başka bir tarayıcı seçin.", tw: "連結會在 Edge 中開啟。請先在預設應用程式中選擇其他瀏覽器。", ko: "링크가 Edge에서 열립니다. 먼저 기본 앱에서 다른 브라우저를 선택하세요.", uk: "Посилання відкриваються в Edge. Спочатку виберіть інший браузер у програмах за замовчуванням.", id: "Tautan masih dibuka dengan Edge. Pilih dulu browser lain di aplikasi bawaan.").into(),
+        None => {}
+    }
+    let ran = crate::rows::run_elevated_hidden(&winy_common::install::self_exe(), if back { "edge back" } else { "edge off" });
+    if !matches!(ran, Ok(0)) {
+        failed(EDGE)
+    } else if back {
+        t!("Edge можно установить снова", "Edge can be installed again", ja: "Edge を再びインストールできます", pt: "O Edge pode ser instalado de novo", zh: "可以重新安装 Edge", es: "Edge se puede instalar de nuevo", de: "Edge kann wieder installiert werden", fr: "Edge peut être réinstallé", tr: "Edge yeniden yüklenebilir", tw: "可以重新安裝 Edge", ko: "Edge를 다시 설치할 수 있습니다", uk: "Edge можна встановити знову", id: "Edge bisa dipasang lagi").into()
+    } else {
+        removed(EDGE)
+    }
+}
+
 fn remove_package(name: &str) -> String {
     const NO_WINDOW: u32 = 0x0800_0000;
     let names = APPS.iter().find(|a| a.0 == name).map_or(&[][..], |a| a.1);
     let script = format!("$ErrorActionPreference='Stop'; '{}' -split ',' | ForEach-Object {{ Get-AppxPackage -Name $_ }} | Remove-AppxPackage", names.join(","));
     let ran = std::process::Command::new(launch::system_program("powershell.exe")).args(["-NoProfile", "-NonInteractive", "-Command", &script]).creation_flags(NO_WINDOW).output();
     if ran.is_ok_and(|o| o.status.success()) {
-        tf!("Удалено: {}", "{} is removed", ja: "{} を削除しました", pt: "{} foi removido", zh: "已移除 {}", es: "Se quitó {}", de: "{} ist entfernt", fr: "{} est supprimé", tr: "{} kaldırıldı", tw: "已移除 {}", ko: "{}을(를) 제거했습니다", uk: "Видалено: {}", name)
+        removed(name)
     } else {
         failed(name)
     }

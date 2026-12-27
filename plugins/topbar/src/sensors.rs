@@ -3,12 +3,11 @@
 //! (`common::sensors`): no polling, and neither device is opened here.
 use super::*;
 use std::sync::Mutex;
-use winy_common::sensors::{self, Kind, Use};
+use winy_common::{notices::{self, Notice}, sensors::{self, Kind, Use}};
 
 /// The dot always stays on the bar: behind the chevron it would warn nobody.
 pub(crate) const KEY: &str = "winy-sensors";
 const UID: u32 = 0x5e05;
-const TIP_MS: u32 = 12_000;
 
 static LIVE: Mutex<Vec<Use>> = Mutex::new(Vec::new());
 static FIRST: Mutex<Vec<Use>> = Mutex::new(Vec::new());
@@ -17,6 +16,12 @@ static FIRST: Mutex<Vec<Use>> = Mutex::new(Vec::new());
 pub(crate) fn start(bar: HWND) {
     let bar = bar as usize;
     shared::spawn(move || unsafe { watch(bar as HWND) });
+}
+
+/// For the list: with who signed the program, which takes a moment, so not on the bar's own thread.
+fn noticed(u: &Use) -> Notice {
+    let by = if u.path.is_empty() { String::new() } else { winy_common::signature::check(&u.path).code() };
+    Notice { by, ..Notice::new(if u.kind == Kind::Camera { notices::Kind::Camera } else { notices::Kind::Mic }, &u.name, &u.path) }
 }
 
 unsafe fn watch(bar: HWND) {
@@ -36,7 +41,9 @@ unsafe fn watch(bar: HWND) {
         // armed before reading, so that nothing is missed in between
         let armed = on.iter().all(|&(k, e)| RegNotifyChangeKeyValue(k, 1, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, e, 1) == 0);
         let now: Vec<Use> = [Kind::Camera, Kind::Mic].into_iter().flat_map(sensors::uses).collect();
-        FIRST.lock().unwrap().extend(sensors::first_uses(&now));
+        let first = sensors::first_uses(&now);
+        notices::add(&first.iter().map(noticed).collect::<Vec<_>>()); // kept, whether it can be shown now or not
+        FIRST.lock().unwrap().extend(first);
         *LIVE.lock().unwrap() = now.into_iter().filter(|u| u.live).collect();
         PostMessageW(bar, SENSORS, 0, 0);
         if events.is_empty() || !armed {
@@ -58,8 +65,9 @@ fn lines(v: &[Use]) -> String {
     v.iter().map(|u| format!("{}: {}", device(u.kind), u.name)).collect::<Vec<_>>().join("\n")
 }
 
-/// A disc as a 32x32 icon: the icon's own pixels (bottom up, BGRA) and an empty mask.
-unsafe fn dot([r, g, b]: [u8; 3]) -> HICON {
+/// A 32x32 icon: its own pixels (bottom up, BGRA) and an empty mask. `at` tells the colour and how much of it is there, from the
+/// middle of the icon.
+pub(crate) unsafe fn icon_of(at: impl Fn(f32, f32) -> ([u8; 3], f32)) -> HICON {
     const N: i32 = 32;
     let mut d: Vec<u8> = vec![];
     for v in [40, N, N * 2, 1 | 32 << 16, 0, 0, 0, 0, 0, 0] {
@@ -67,12 +75,16 @@ unsafe fn dot([r, g, b]: [u8; 3]) -> HICON {
     }
     for y in 0..N {
         for x in 0..N {
-            let far = ((x as f32 - 15.5).powi(2) + (y as f32 - 15.5).powi(2)).sqrt();
-            d.extend([b, g, r, ((10.5 - far).clamp(0.0, 1.0) * 255.0) as u8]);
+            let ([r, g, b], full) = at(x as f32 - 15.5, 15.5 - y as f32);
+            d.extend([b, g, r, (full * 255.0) as u8]);
         }
     }
     d.resize(d.len() + (N * N / 8) as usize, 0);
     CreateIconFromResourceEx(d.as_ptr(), d.len() as u32, 1, 0x0003_0000, N, N, 0)
+}
+
+unsafe fn dot(colour: [u8; 3]) -> HICON {
+    icon_of(|x, y| (colour, (10.5 - (x * x + y * y).sqrt()).clamp(0.0, 1.0)))
 }
 
 /// SENSORS: the record changed.
@@ -89,7 +101,7 @@ pub(crate) unsafe fn changed(bar: HWND) {
             t.push(TIcon { hwnd: bar, uid: UID, guid: [0; 16], pid, icon, cb: SENSOR_CLICK, ver: 0, hidden: false, standard_tip: false, tip: lines(&live), key: KEY.into(), overflow_key: KEY.into() });
         }
     });
-    repaint_if_changed(bar, false);
+    noticed::sync(bar);
     notice(bar);
 }
 
@@ -104,17 +116,16 @@ unsafe fn notice(bar: HWND) {
         return;
     }
     let head = t!("Первое использование", "Used for the first time", ja: "初めて使用されました", pt: "Usado pela primeira vez", zh: "首次使用", es: "Usado por primera vez", de: "Zum ersten Mal benutzt", fr: "Première utilisation", tr: "İlk kez kullanıldı", tw: "首次使用", ko: "처음 사용됨", uk: "Перше використання");
-    let hint = t!("Не знаете эту программу? Настройки Winy, «Безопасность», «Камера и микрофон»", "Do you not know this program? See Winy Settings, Security, Camera & microphone", ja: "心当たりがない場合は、Winy 設定の「セキュリティ」→「カメラとマイク」を確認してください", pt: "Não conhece este programa? Veja Configurações do Winy, Segurança, Câmera e microfone", zh: "不认识这个程序？请查看 Winy 设置中的“安全”→“摄像头和麦克风”", es: "¿No conoces este programa? Mira Configuración de Winy, Seguridad, Cámara y micrófono", de: "Unbekanntes Programm? Siehe Winy-Einstellungen, Sicherheit, Kamera und Mikrofon", fr: "Programme inconnu ? Voir Paramètres Winy, Sécurité, Caméra et microphone", tr: "Bu programı tanımıyor musunuz? Winy Ayarları, Güvenlik, Kamera ve mikrofon", tw: "不認識這個程式？請查看 Winy 設定中的「安全性」→「攝影機與麥克風」", ko: "모르는 프로그램인가요? Winy 설정의 보안, 카메라 및 마이크를 확인하세요", uk: "Не знаєте цю програму? Налаштування Winy, «Безпека», «Камера й мікрофон»");
-    if tell(bar, format!("{head}\n{}\n\n{hint}", lines(&first))) {
+    if noticed::tell(bar, format!("{head}\n{}", lines(&first))) {
         FIRST.lock().unwrap().retain(|u| !first.contains(u));
     }
 }
 
-pub(crate) unsafe fn tell(bar: HWND, text: String) -> bool {
+unsafe fn tell(bar: HWND, text: String) -> bool {
     KillTimer(bar, 2);
     let shown = show_tip(text, tip_cx(&bar_layout(bar), CLOCK), false);
     if shown {
-        SetTimer(bar, 6, TIP_MS, None); // timer 6 hides the tip
+        SetTimer(bar, 6, 12_000, None); // timer 6 hides the tip
     }
     shown
 }

@@ -203,7 +203,7 @@ pub(super) fn run() {
         create_host();
         // The bar may run elevated while apps and explorer do not; UIPI would drop their messages to us (appbar callbacks).
         ChangeWindowMessageFilterEx(hwnd, SH_MSG.get(), MSGFLT_ALLOW, null_mut());
-        ChangeWindowMessageFilterEx(hwnd, CALLBACK, MSGFLT_ALLOW, null_mut());
+        for m in [CALLBACK, winy_common::notices::msg()] { ChangeWindowMessageFilterEx(hwnd, m, MSGFLT_ALLOW, null_mut()); } // Settings runs without admin rights
         ChangeWindowMessageFilterEx(hwnd, TB_MSG.get(), MSGFLT_ALLOW, null_mut()); // explorer restarted (it runs unelevated)
         drop_target::install(hwnd); // OLE drops: a file on an app's button opens with it; WM_DROPFILES stays as well
         ChangeWindowMessageFilterEx(hwnd, WM_COPYDATA, MSGFLT_ALLOW, null_mut());
@@ -246,7 +246,7 @@ pub(super) fn run() {
         i18n::shortcuts::allow_broadcast(hwnd as _); // the bar may run elevated, rust-shortcuts does not
         shared::let_users_write();
         hist::init(hwnd);
-        island::update(); dim::sync(hwnd); sensors::start(hwnd); autoruns::start(hwnd); // Dynamic Island (when on), idle dimming, the camera dot
+        island::update(); dim::sync(hwnd); sensors::start(hwnd); autoruns::start(hwnd); noticed::sync(hwnd); // Dynamic Island (when on), idle dimming, the camera dot
         bar_anim(hwnd); // the bar slides in (it starts hidden above the screen)
         mac::welcome(); // a first install of Oxid: its welcome page, once
         SetTimer(hwnd, 3, 250, None); // fullscreen watch

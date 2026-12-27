@@ -12,6 +12,10 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
         hist::invalidate();
         return 0;
     }
+    if msg != 0 && msg == winy_common::notices::msg() && BAR.load(Relaxed) == hwnd as isize {
+        noticed::sync(hwnd); // read or emptied in Settings
+        return 0;
+    }
     if msg != 0 && msg == winy_common::quiet::msg() {
         quiet::reload(); // the notification centre turned "Do not disturb"
         return 0;
@@ -155,6 +159,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
         AUTORUNS => autoruns::notice(hwnd),
         EJECTED => eject::notice(hwnd),
         SENSOR_CLICK => sensors::clicked(hwnd, lp as u32),
+        NOTICED => noticed::clicked(hwnd, lp as u32),
         TOAST => {
             let fresh: Vec<notif::Note> = notif::FRESH.lock().unwrap().drain(..).collect();
             if let Some(n) = fresh.last() {

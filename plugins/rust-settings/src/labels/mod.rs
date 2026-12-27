@@ -39,6 +39,10 @@ pub(super) fn page_for(arg: &str) -> usize {
     if a.contains("defaultapps") {
         return DEFAULT_APPS_PAGE;
     }
+    // the notices of the bar, see security/notices.rs
+    if a == winy_common::settings::NOTICES {
+        return SECURITY_PAGE;
+    }
     // "winy-update://..." and "ms-settings:winy-updates" also contain Windows Update's word "update"
     if a.contains("winy") {
         return WINY_UPDATE_PAGE;

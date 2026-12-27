@@ -104,6 +104,8 @@ unsafe fn paint_header(mem: HDC, a: &App, t: &Theme, cw: i32, app_search: bool, 
             (overview::title().to_string(), overview::subtitle())
         } else if a.page == SECURITY_PAGE && security::is_home() {
             (pg.title.clone(), security::subtitle().to_string())
+        } else if let Some(note) = security::page_note().filter(|_| a.page == SECURITY_PAGE) {
+            (security::page_title(), note)
         } else {
             let heads: Vec<&str> = pg.rows.iter().filter_map(|r| if let Row::Header(s) = r { Some(s.as_str()) } else { None }).filter(|s| *s != pg.title).collect();
             (if a.page == SECURITY_PAGE { security::page_title() } else { pg.title.clone() }, heads.join(" • "))

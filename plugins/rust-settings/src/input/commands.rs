@@ -196,6 +196,9 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                     Cmd::SyncTime => security::clock_op(security::ClockOp::Sync),
                     Cmd::WinLanguages => winy_common::settings::open_native("ms-settings:regionlanguage"),
                     Cmd::AutorunAll => security::autorun_all(),
+                    Cmd::Notice(at, _) => security::notice(at),
+                    Cmd::NoticeFile(path) => security::notice_file(&path),
+                    Cmd::NoticesClear => security::notices_clear(),
                     Cmd::WinyOpen => {
                         if !winy_common::launch::executable_args(&winy_exe(), &[]) {
                             say(t!("Winy не открылся", "Winy did not open", ja: "Winy を開けませんでした", pt: "O Winy não abriu", zh: "无法打开 Winy", es: "Winy no se abrió", de: "Winy wurde nicht geöffnet", fr: "Winy ne s’est pas ouvert", tr: "Winy açılmadı", tw: "無法開啟 Winy", ko: "Winy를 열지 못했습니다", uk: "Winy не відкрився").into());

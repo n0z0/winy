@@ -179,6 +179,10 @@ fn main() {
         bt::refresh(ping);
         if let Some(page) = start {
             goto(hwnd, page); // reads the page fresh and starts what it needs (a Wi-Fi scan, the Bluetooth lists)
+            if arg1 == Some(winy_common::settings::NOTICES) {
+                security::open_notices();
+                refresh_page(hwnd);
+            }
         }
         SetTimer(hwnd, 2, 4000, None);
         let mut m: MSG = std::mem::zeroed();

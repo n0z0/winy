@@ -7,7 +7,7 @@ use windows_sys::Win32::{
     Storage::FileSystem::{FILE_NOTIFY_CHANGE_FILE_NAME, FindFirstChangeNotificationW, FindNextChangeNotification},
     System::{Registry::*, Threading::{CreateEventW, INFINITE, WaitForMultipleObjects, WaitForSingleObject}},
 };
-use winy_common::autoruns::{self, Entry};
+use winy_common::{autoruns::{self, Entry}, notices::{self, Kind, Notice}, signature};
 
 /// The sign-in is busy enough; what was added while the PC was off can wait this long.
 const AFTER_START: Duration = Duration::from_secs(60);
@@ -17,7 +17,7 @@ const SETTLE: Duration = Duration::from_secs(4);
 const REST: Duration = Duration::from_secs(30);
 const SHOWN: usize = 3;
 
-static NEW: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
+static NEW: Mutex<Vec<Notice>> = Mutex::new(Vec::new());
 
 enum Place {
     /// (key, with its subkeys, what to watch)
@@ -100,10 +100,37 @@ unsafe fn look(bar: HWND, plain: bool, tasks: bool) {
     }
     let new = autoruns::first_seen(&now);
     if !new.is_empty() {
+        let new: Vec<Notice> = new.iter().map(noticed).collect();
+        notices::add(&new); // kept, whether it can be shown now or not
         NEW.lock().unwrap().extend(new);
     }
     if !NEW.lock().unwrap().is_empty() {
         PostMessageW(bar, AUTORUNS, 0, 0);
+    }
+}
+
+/// For the list, with who made it: Winy's own programs carry no signature.
+fn noticed(e: &Entry) -> Notice {
+    let windir = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let ours = || winy_common::install::installed_components().iter().flat_map(|c| winy_common::install::component_exe_paths(c.0)).any(|p| p.to_string_lossy().eq_ignore_ascii_case(&e.file));
+    let by = if e.file.is_empty() || e.file.contains('%') {
+        signature::Trust::Unknown.code()
+    } else if autoruns::runs_something_else(&e.command, &windir) {
+        "tool".into()
+    } else if ours() {
+        "winy".into()
+    } else {
+        signature::check(&e.file).code()
+    };
+    Notice { command: e.command.clone(), how: format!("{:?}", e.source), by, ..Notice::new(Kind::Autorun, &e.name, &e.file) }
+}
+
+/// Who made it, on the notice's second line. Nothing for what needs more words: the page has them.
+fn made_by(n: &Notice) -> String {
+    match n.by.as_str() {
+        "winy" => "Winy".into(),
+        "tool" | "unknown" => String::new(),
+        code => signature::Trust::from_code(code).text(),
     }
 }
 
@@ -116,6 +143,7 @@ fn line(name: &str, file: &str) -> String {
 
 /// AUTORUNS: told now, or with the next change when nothing may pop up.
 pub(crate) unsafe fn notice(bar: HWND) {
+    noticed::sync(bar);
     if !autoruns::warn_on() {
         NEW.lock().unwrap().clear();
         return;
@@ -125,12 +153,11 @@ pub(crate) unsafe fn notice(bar: HWND) {
         return;
     }
     let head = t!("Теперь запускается само", "Now starts by itself", ja: "自動で起動するようになりました", pt: "Agora inicia sozinho", zh: "现在会自行启动", es: "Ahora se inicia solo", de: "Startet jetzt von selbst", fr: "Démarre maintenant tout seul", tr: "Artık kendiliğinden başlıyor", tw: "現在會自行啟動", ko: "이제 스스로 시작됨", uk: "Тепер запускається саме");
-    let hint = t!("Вы этого не ставили? Настройки Winy, «Безопасность», «Что запускается само»", "Did you not install this? See Winy Settings, Security, What starts by itself", ja: "心当たりがない場合は、Winy 設定の「セキュリティ」→「自動で起動するもの」を確認してください", pt: "Não instalou isto? Veja Configurações do Winy, Segurança, O que inicia sozinho", zh: "不是您安装的？请查看 Winy 设置中的“安全”→“自行启动的项目”", es: "¿No lo instalaste? Mira Configuración de Winy, Seguridad, Lo que se inicia solo", de: "Nicht von Ihnen installiert? Siehe Winy-Einstellungen, Sicherheit, Was von selbst startet", fr: "Vous ne l’avez pas installé ? Voir Paramètres Winy, Sécurité, Ce qui démarre tout seul", tr: "Bunu siz kurmadınız mı? Winy Ayarları, Güvenlik, Kendiliğinden başlayanlar", tw: "不是您安裝的？請查看 Winy 設定中的「安全性」→「自行啟動的項目」", ko: "직접 설치하지 않았나요? Winy 설정의 보안, 스스로 시작되는 항목을 확인하세요", uk: "Ви цього не встановлювали? Налаштування Winy, «Безпека», «Що запускається саме»");
-    let mut lines: Vec<String> = new.iter().take(SHOWN).map(|e| line(&e.name, &e.file)).collect();
+    let mut lines: Vec<String> = new.iter().take(SHOWN).map(|n| [line(&n.name, &n.file), made_by(n)].join("\n").trim_end().to_string()).collect();
     if new.len() > SHOWN {
         lines.push(format!("+ {}", new.len() - SHOWN));
     }
-    if sensors::tell(bar, format!("{head}\n{}\n\n{hint}", lines.join("\n"))) {
+    if noticed::tell(bar, format!("{head}\n{}", lines.join("\n"))) {
         NEW.lock().unwrap().retain(|e| !new.contains(e));
     }
 }

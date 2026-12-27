@@ -21,6 +21,8 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--brand);outline-off
 header{display:flex;align-items:center;gap:12px;padding:20px 0;flex-wrap:wrap}
 header img{width:36px;height:36px;display:block}
 header b{font-size:20px}
+header .up{color:var(--dim);font-size:15px}
+header .up:hover{color:var(--ink)}
 nav{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
 nav a{color:var(--dim);text-decoration:none}
 nav a:hover{color:var(--ink);text-decoration:underline}
@@ -60,7 +62,7 @@ footer{margin-top:72px;border-top:1px solid var(--line);padding:26px 0 44px;colo
 <body>
 <div class="wrap">
 <header>
-  <img src="assets/winy.svg" alt=""><b>Winy</b>
+  <img src="assets/winy.svg" alt=""><b>Winy</b><a class="up" href="https://n0z0.if.co.id/">Bagian dari n0z0</a>
   <nav><a href="#isi">Isi</a><a href="#pasang">Pasang</a><a href="#privasi">Privasi</a><a href="#update">Update</a><a href="https://github.com/n0z0/winy">GitHub</a></nav>
 </header>
 <main>
@@ -150,6 +152,7 @@ footer{margin-top:72px;border-top:1px solid var(--line);padding:26px 0 44px;colo
   </section>
 </main>
 <footer>
+  <p><a href="https://n0z0.if.co.id/">Bagian dari n0z0</a></p>
   <p>Winy dibuat berdasarkan karya <a href="https://github.com/n0z0/winy/blob/main/CONTRIBUTORS.md">Lemxy dan para kontributor</a>. Lisensi <a href="https://github.com/n0z0/winy/blob/main/LICENSE-MIT">MIT</a> atau <a href="https://github.com/n0z0/winy/blob/main/LICENSE-APACHE">Apache-2.0</a>. <a href="https://github.com/n0z0/winy/blob/main/CODE_SIGNING.md">Kebijakan tanda tangan kode (Code signing policy)</a>.</p>
 </footer>
 </div>

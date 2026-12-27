@@ -7,7 +7,8 @@ pub(crate) fn install_args(args: &[String]) -> Option<Result<Vec<&str>, ()>> {
     let has = |flag: &str| args.iter().any(|arg| arg == flag);
     let dry_run = has("--dry-run");
     let json = has("--json");
-    if !dry_run && !json {
+    // `audit --json` only reads (update/audit.rs)
+    if !dry_run && !json || args == ["audit", "--json"] {
         return None;
     }
 
@@ -61,6 +62,7 @@ mod tests {
     fn preview_flags_never_fall_through_to_normal_commands() {
         let args = |words: &[&str]| words.iter().map(|word| word.to_string()).collect::<Vec<_>>();
         assert!(install_args(&args(&["install", "all", "--yes"])).is_none());
+        assert!(install_args(&args(&["audit", "--json"])).is_none());
         assert_eq!(
             install_args(&args(&["install", "rust-explorer", "--dry-run", "topbar", "--json"])),
             Some(Ok(vec!["rust-explorer", "topbar"])),
@@ -71,6 +73,7 @@ mod tests {
             &["install", "all", "--dry-run", "--json", "--yes"],
             &["install", "all", "--dry-run", "--json", "--lang", "ja"],
             &["install", "--dry-run", "--json"],
+            &["audit", "--json", "--dry-run"],
             &["rollback", "--dry-run", "--json", "--yes"],
         ] {
             assert_eq!(install_args(&args(words)), Some(Err(())));

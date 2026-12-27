@@ -1,7 +1,10 @@
 //! Running component staleness detection and restart helpers.
-use super::{agrees, arguments_of, component_label, has_work, installed_components, opens_again};
+use super::{
+    agrees, arguments_of, component_label, has_work, installed_components, opens_again,
+    running::{file_mtime_100ns, running_exe_snapshot},
+};
 use crate::tf;
-use std::{fs, path::{Path, PathBuf}};
+use std::{fs, path::PathBuf};
 
 /// Runtime status of an installed Winy component relative to the latest check and running processes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,39 +54,6 @@ pub fn is_running_stale(proc_path_lower: &str, target_lower: &str, created_100ns
         }
     }
     false
-}
-
-fn file_mtime_100ns(path: &Path) -> Option<u64> {
-    use std::os::windows::fs::MetadataExt;
-    fs::metadata(path).ok().map(|m| m.last_write_time())
-}
-
-fn process_created_100ns(pid: u32) -> Option<u64> {
-    use windows_sys::Win32::{
-        Foundation::{CloseHandle, FILETIME},
-        System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
-    };
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if h.is_null() {
-            return None;
-        }
-        let (mut created, mut exit, mut kern, mut user): (FILETIME, FILETIME, FILETIME, FILETIME) = std::mem::zeroed();
-        let ok = GetProcessTimes(h, &mut created, &mut exit, &mut kern, &mut user) != 0;
-        CloseHandle(h);
-        ok.then_some(((created.dwHighDateTime as u64) << 32) | (created.dwLowDateTime as u64))
-    }
-}
-
-/// Snapshot of running processes `(pid, lowercase_exe_path, created_100ns)`.
-pub fn running_exe_snapshot() -> Vec<(u32, String, Option<u64>)> {
-    crate::proc::list()
-        .into_iter()
-        .filter_map(|(pid, _)| {
-            let p = crate::proc::exe_path(pid)?.to_lowercase();
-            Some((pid, p, process_created_100ns(pid)))
-        })
-        .collect()
 }
 
 /// Returns the ids of installed components currently running an older (`.old*` or pre-update) binary.

@@ -73,6 +73,7 @@ pub(crate) fn updater_sync() {
         let _ = fs::remove_file(i18n::install::updater_exe());
         notify_ui::unregister_toast();
         let _ = run("reg", &["delete", ARP, "/f"]);
+        forget_source();
         // removed from "Installed apps" this very copy runs from there: its own exe has to stay
         let own = env::current_exe().and_then(|p| p.canonicalize()).ok().zip(home().canonicalize().ok()).is_some_and(|(me, h)| me.starts_with(h));
         let r = swap::remove_dir(&home(), if own { 1 } else { 50 });
@@ -82,34 +83,60 @@ pub(crate) fn updater_sync() {
     }
 }
 
+/// With updates required by the organization the switches only go one way.
+fn allowed(ok: bool, what: &str) -> Result<(), String> {
+    if ok || !i18n::install::updates_required() {
+        return Ok(());
+    }
+    event(Event::Refused, &format!("\"{what}\" was refused: updates are required by {}", i18n::install::POLICY_KEY));
+    Err(i18n::install::updates_required_text().into())
+}
+
 /// Switches between silent auto-install (default) and notify-only (popup with Not now / Update now).
 pub(crate) fn set_notify_only(on: bool) -> Result<String, String> {
+    allowed(!on, "autoupdate notify on")?;
     run("reg", &["add", ARP, "/v", "AutoUpdateNotifyOnly", "/t", "REG_DWORD", "/d", if on { "1" } else { "0" }, "/f"])?;
     let msg = if on {
         t!("уведомления перед установкой включены", "notify before installing enabled", ja: "インストール前の通知を有効にしました", pt: "notificação antes de instalar ativada", zh: "已启用安装前通知", es: "aviso antes de instalar activado", de: "Benachrichtigung vor der Installation aktiviert", fr: "notification avant installation activée", tr: "yüklemeden önce bildirim etkin", tw: "已啟用安裝前通知", ko: "설치 전 알림 사용", uk: "сповіщення перед встановленням увімкнено").to_string()
     } else {
         t!("тихая автоустановка включена", "silent auto-install enabled", ja: "サイレント自動インストールを有効にしました", pt: "instalação automática silenciosa ativada", zh: "已启用静默自动安装", es: "instalación automática silenciosa activada", de: "stille automatische Installation aktiviert", fr: "installation automatique silencieuse activée", tr: "sessiz otomatik yükleme etkin", tw: "已啟用靜默自動安裝", ko: "자동 무음 설치 사용", uk: "тихе автовстановлення увімкнено").to_string()
     };
+    if on {
+        event(Event::AsksFirst, "Updates now ask before they install");
+    }
     log(&format!("autoupdate: {msg}"));
     Ok(msg)
 }
 
-/// Turns automatic updates on or off: persists `AutoUpdate` in HKLM and enables or disables the scheduled task.
+/// Turns automatic updates on or off: persists `AutoUpdate` in HKLM. The hourly task stays: it then only looks whether
+/// the organization has come to require updates (a task that is switched off would never find out).
 pub(crate) fn set_autoupdate(on: bool) -> Result<String, String> {
+    allowed(on, "autoupdate off")?;
     run("reg", &["add", ARP, "/v", "AutoUpdate", "/t", "REG_DWORD", "/d", if on { "1" } else { "0" }, "/f"])?;
     if on {
         enable()?;
+        if held::Watch::read(&home()).off_told {
+            event(Event::UpdatesOn, "Automatic updates are on");
+        }
+        told_off(false);
         let msg = t!("автообновление включено", "automatic updates enabled", ja: "自動更新を有効にしました", pt: "atualizações automáticas ativadas", zh: "已启用自动更新", es: "actualizaciones automáticas activadas", tw: "已啟用自動更新", uk: "автооновлення ввімкнено").to_string();
         log(&format!("autoupdate: {msg}"));
         Ok(msg)
     } else {
-        if let Err(e) = crate::task::set_enabled(TASK, false) {
-            log(&format!("autoupdate: disable task: {e}"));
-            return Err(tf!("Проверка отключена, но задача не отключена: {e}", "Checks disabled, but could not disable the task: {e}", tw: "已關閉自動更新，但無法停用排程工作：{e}", uk: "Перевірку вимкнено, але завдання не вимкнено: {e}", es: "Comprobaciones desactivadas, pero no se pudo desactivar la tarea: {e}"));
-        }
+        event(Event::UpdatesOff, "Automatic updates were switched off");
+        told_off(true);
         let msg = t!("автообновление отключено", "automatic updates disabled", ja: "自動更新を無効にしました", pt: "atualizações automáticas desativadas", zh: "已禁用自动更新", es: "actualizaciones automáticas desactivadas", tw: "已停用自動更新", uk: "автооновлення вимкнено").to_string();
         log(&format!("autoupdate: {msg}"));
         Ok(msg)
+    }
+}
+
+/// The event log knows (or no longer has to know) that updates are off.
+pub(super) fn told_off(off: bool) {
+    let mut w = held::Watch::read(&home());
+    if w.off_told != off {
+        w.off_told = off;
+        w.write(&home());
     }
 }
 
@@ -196,8 +223,5 @@ pub(super) fn enable() -> Result<(), String> {
     }
     start_menu_entry();
     sync_updater_presence(&me);
-    if !autoupdate_enabled() {
-        return crate::task::set_enabled(TASK, false);
-    }
     register_watch_task()
 }

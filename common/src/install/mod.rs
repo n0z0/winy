@@ -6,18 +6,22 @@ use std::{
 };
 
 mod ask;
+mod policy;
 mod progress;
+mod running;
 mod stale;
 mod updates;
 
 pub use ask::{agrees, arguments, arguments_of, has_work, opens_again};
+pub use policy::{POLICY_KEY, updates_required, updates_required_text};
 pub use progress::{
     Phase, UpdateProgress, has_status, now_secs, open_update_page, read_update_progress, status_line, write_update_progress,
 };
+pub use running::{running_exe_snapshot, running_programs};
 pub use stale::{
     CompState, component_exe_paths, component_statuses, is_running_stale, matches_exe_or_old,
     read_last_install_log_autoupdate, restart_all_stale_components, restart_stale_component,
-    running_exe_snapshot, stale_components,
+    stale_components,
 };
 pub use updates::{
     RELEASE_BASE, RELEASES_FIT_CPU, check_latest_unelevated, friendly_update_error,
@@ -89,13 +93,13 @@ pub fn installed_version() -> Option<String> {
 
 /// Whether automatic updates are enabled (`HKLM\...\Uninstall\Winy\AutoUpdate != 0`). Defaults to `true` when missing.
 pub fn autoupdate_enabled() -> bool {
-    crate::reg::get_dword(ARP_KEY, "AutoUpdate") != Some(0)
+    updates_required() || crate::reg::get_dword(ARP_KEY, "AutoUpdate") != Some(0)
 }
 
 /// Whether the background watcher should only notify (ask before installing) instead of silently installing updates.
 /// Defaults to `false` so existing `Auto-update` behavior stays unchanged unless the user explicitly enables notify-only.
 pub fn notify_only_enabled() -> bool {
-    crate::reg::get_dword(ARP_KEY, "AutoUpdateNotifyOnly") == Some(1)
+    !updates_required() && crate::reg::get_dword(ARP_KEY, "AutoUpdateNotifyOnly") == Some(1)
 }
 
 /// `%ProgramData%\Winy\update-state.txt` (world-readable status written by `Winy.exe autoupdate`).

@@ -155,17 +155,10 @@ pub fn delete(name: &str) -> Result<(), String> {
     unsafe { root()?.DeleteTask(&BSTR::from(name), 0) }.map_err(|e| format!("task {name}: {e}"))
 }
 
-fn already_disabled(on: bool, code: u32) -> bool {
-    !on && matches!(code, 0x80070002 | 0x80070003) // HRESULT_FROM_WIN32: file/path not found
-}
-
-/// Enables or disables a task without changing its definition.
-pub fn set_enabled(name: &str, on: bool) -> Result<(), String> {
-    match unsafe { root()?.GetTask(&BSTR::from(name)) } {
-        Ok(t) => unsafe { t.SetEnabled(if on { VARIANT_TRUE } else { VARIANT_FALSE }) },
-        Err(e) if already_disabled(on, e.code().0 as u32) => Ok(()),
-        Err(e) => Err(e),
-    }.map_err(|e| format!("task {name}: {e}"))
+/// Whether the task is switched on; None = there is none.
+pub fn enabled(name: &str) -> Option<bool> {
+    let task = unsafe { root().ok()?.GetTask(&BSTR::from(name)) }.ok()?;
+    unsafe { task.Enabled() }.ok().map(|on| on == VARIANT_TRUE)
 }
 
 #[cfg(test)]
@@ -229,14 +222,4 @@ mod tests {
         let d = Task { name: "d", exe: Path::new(r"C:\d.exe"), args: "", user: Some("S-1-5-21-1"), highest: true, when: When::OnDemand }.xml();
         assert!(d.contains("<Triggers></Triggers>") && d.contains("<MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>"));
     }
-}
-
-#[test]
-fn missing_task_only_satisfies_disable() {
-    for code in [0x80070002, 0x80070003] {
-        assert!(already_disabled(false, code));
-        assert!(!already_disabled(true, code));
-    }
-    assert!(!already_disabled(false, 0x80070005));
-    assert!(!already_disabled(false, 0x800706ba));
 }

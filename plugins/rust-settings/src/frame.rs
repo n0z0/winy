@@ -4,7 +4,7 @@ use crate::*;
 use std::{
     sync::{Condvar, Mutex, OnceLock, atomic::{AtomicBool, Ordering}},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use windows_sys::Win32::Graphics::Dwm::{DWM_TIMING_INFO, DwmFlush, DwmGetCompositionTimingInfo};
 
@@ -88,7 +88,10 @@ fn pace() {
         let fallback_ms = state.fallback_ms;
         // Keep both waits outside the lock so painting and shutdown never wait for vblank.
         drop(state);
-        if unsafe { DwmFlush() } != 0 {
+        // no composition to wait for (display off, remote session): it returns at once, and ticks without a pause would
+        // keep clicks and WM_PAINT waiting
+        let t = Instant::now();
+        if unsafe { DwmFlush() } != 0 || t.elapsed() < Duration::from_millis(1) {
             thread::sleep(Duration::from_millis(fallback_ms as u64));
         }
         // Serialize the final check and asynchronous post with deactivation and shutdown.

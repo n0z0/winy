@@ -18,6 +18,9 @@ pub(crate) unsafe fn hit(hwnd: HWND, lp: isize) -> Option<usize> {
         let rest = DIALOG.with_borrow(|d| d.as_ref().is_some_and(|d| d.rest)) && inside(rest_box(w));
         return if inside(ok) { Some(ID_OK) } else if inside(cancel) { Some(ID_CANCEL) } else { rest.then_some(ID_REST) };
     }
+    if office::open() {
+        return office::hit(inside);
+    }
     if let Some(h) = details::hit(inside) {
         return h;
     }
@@ -87,6 +90,9 @@ pub(crate) unsafe fn click(hwnd: HWND, id: usize) {
         HOVER.set(None);
         InvalidateRect(hwnd, null(), 0);
         return;
+    }
+    if office::open() {
+        return office::click(hwnd, id);
     }
     if id == ID_OK || id == ID_CANCEL {
         return close_dialog(hwnd, id == ID_OK);
@@ -274,6 +280,7 @@ pub(crate) unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: 
         },
         WM_LANG_DONE => lang_changed(hwnd, wp != 0),
         WM_DONE => finished(hwnd),
+        WM_LEND_DONE => office::done(hwnd),
         WM_TIMER if wp == 1 => {
             InvalidateRect(hwnd, null(), 0); // the progress page's animation
         }

@@ -65,6 +65,7 @@ pub(crate) fn switch_windows_search(hwnd: HWND) {
 pub(crate) unsafe fn finished(hwnd: HWND) {
     KillTimer(hwnd, 1);
     PAGE.set(3);
+    office::offer();
     InvalidateRect(hwnd, null(), 0);
 }
 

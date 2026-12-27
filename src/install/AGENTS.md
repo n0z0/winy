@@ -18,6 +18,7 @@ What each plugin changes in Windows and how that is undone. Used by the window a
 | `explorer/` | rust-explorer as folder handler and (with rs-shell) shell (`mod.rs`, `service_trim.rs`, `folder_bindings.rs`, `folder_backup.rs`, `service_control.rs`, `service_state.rs`, `dword_snapshot.rs`, `guests.rs`) |
 | `moved.rs` | moves an install with the old program names to the `winy-...` program names, removes the old programs once nothing uses them |
 | `tools/` | wiztree, photoview, rust-settings, debloat, purge, wintools (`mod.rs` shared helpers, `wintools.rs`, `apps.rs`) |
+| `lend/` | lending the PC: the account (`account.rs`), the folders that may be named (`folders.rs`, tested), their permissions (`acl.rs`), the change of the account as SYSTEM (`handover.rs`). For users: `docs/lending.md`; the bar and Settings read `common/src/lend.rs` |
 | `trial.rs` | topbar trial: runs for a while, then the taskbar is put back |
 
 ## Rules

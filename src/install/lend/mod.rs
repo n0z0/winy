@@ -13,6 +13,15 @@ use i18n::lend::{NAME, STATE};
 /// Runs as SYSTEM and changes the account; the bar starts it by way of `lend enter`.
 const TASK: &str = "Winy-lend";
 
+/// Whether the question of the installer has been answered, or the folders were named in Settings.
+pub(crate) fn asked() -> bool {
+    our_sid().is_some() || i18n::reg::get_text(STATE, "asked").is_some()
+}
+
+pub(crate) fn answered() {
+    soft("lend", keep("asked", "1"));
+}
+
 fn our_sid() -> Option<String> {
     i18n::reg::get_text(STATE, "sid").filter(|s| s.starts_with("S-1-5-21-"))
 }

@@ -56,6 +56,7 @@ const ACCENT: u32 = rgb(118, 185, 0);
 const GOOD: u32 = winy_common::style::GOOD;
 const BAD: u32 = winy_common::style::BAD;
 const WM_DONE: u32 = WM_APP + 1;
+const WM_LEND_DONE: u32 = WM_APP + 2; // see ui/office.rs
 const WM_MOUSELEAVE: u32 = 0x02A3; // not exported by windows-sys under the enabled features
 
 const fn rgb(r: u8, g: u8, b: u8) -> u32 {

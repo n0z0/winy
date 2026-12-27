@@ -1,0 +1,30 @@
+# Lending the PC
+
+Somebody else uses the PC and cannot open the office documents. Internet, printing, downloads and that person's own files work as usual.
+
+1. After an installation Winy asks one question: where are your office documents? It can also be answered in **Settings > Security > Lend this PC**.
+2. To lend the PC, click the mark with a person on the Winy taskbar and choose **Pinjam** on the sign-in screen.
+3. To come back, choose your own account. Windows asks for your PIN or finger.
+
+## What Winy does
+
+- It makes an ordinary local account named `Pinjam`, without administrator rights and without a password. Where the rules of the PC demand a
+  password, Winy makes one and shows it in Settings.
+- It closes the office folders to that account with NTFS permissions, every file and folder in them. Your own permissions stay as they are.
+- Before the PC is handed over it looks at every file again. If one cannot be closed, the account is not changed and the taskbar says why.
+  While lending is set up it looks again every hour.
+- **Stop lending** in Settings takes the entries out again and switches the account off. Its files stay. Removing Winy does the same.
+
+Nothing is sent anywhere: not the names of the folders, nor of the files, nor their content.
+
+## Limits
+
+- Only drives with NTFS can keep a folder from an account. exFAT and FAT32 (most USB sticks) cannot, and Winy says so.
+- A copy that lies outside the named folders is not closed. Files in your own profile (`C:\Users\<you>`) cannot be read by an ordinary account anyway.
+- Somebody who is an administrator of the PC can read everything. `Pinjam` is not one.
+- No program can sign somebody in: after a restart Windows shows its sign-in screen and may want one more click there.
+- A company can forbid changing accounts (`HideFastUserSwitching`). The taskbar then says so.
+
+## Command line (as administrator)
+
+`Winy.exe lend on <folder>…`, `lend check` (look at every file again), `lend enter` (what the click on the taskbar does), `lend off`.

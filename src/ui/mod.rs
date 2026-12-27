@@ -6,6 +6,7 @@ mod details;
 mod draw;
 mod input;
 mod lang;
+mod office;
 mod layout;
 mod paint;
 pub(crate) mod progress;

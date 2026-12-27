@@ -121,6 +121,26 @@ pub fn is_device_name(name: &str) -> bool {
         || n.strip_prefix("COM").or_else(|| n.strip_prefix("LPT")).is_some_and(|d| matches!(d, "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"))
 }
 
+/// Windows' folder dialog. None when cancelled or what was picked is not a folder on disk.
+pub fn pick_folder(owner: windows_sys::Win32::Foundation::HWND) -> Option<String> {
+    use windows_sys::Win32::UI::Shell::{BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW, SHBrowseForFolderW, SHGetPathFromIDListW};
+    let mut info: BROWSEINFOW = unsafe { std::mem::zeroed() };
+    info.hwndOwner = owner;
+    info.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    let mut path = [0u16; 260];
+    unsafe {
+        // the dialog needs it; a thread that has it already keeps what it has
+        windows_sys::Win32::System::Com::CoInitializeEx(std::ptr::null(), windows_sys::Win32::System::Com::COINIT_APARTMENTTHREADED as u32);
+        let item = SHBrowseForFolderW(&info);
+        if item.is_null() {
+            return None;
+        }
+        let ok = SHGetPathFromIDListW(item, path.as_mut_ptr()) != 0;
+        windows_sys::Win32::System::Com::CoTaskMemFree(item as _);
+        ok.then(|| String::from_utf16_lossy(&path[..path.iter().position(|&c| c == 0).unwrap_or(0)]))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

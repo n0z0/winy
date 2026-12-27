@@ -244,6 +244,7 @@ pub(crate) fn cli(args: &[String]) -> i32 {
         ["lend", "on", folders @ ..] => lend::on(folders),
         ["lend", "check"] => lend::close_all().map(|n| format!("{} folders closed, {n} entries were missing", lend::chosen().len())),
         ["lend", "enter"] => lend::enter(),
+        ["lend", "sites", list @ ..] => lend::sites(list),
         ["lend", "switch"] => lend::switch(),
         ["lend", "off"] => lend::off(),
         ["rollback"] if yes => rollback(),

@@ -228,7 +228,7 @@ pub(super) use paint::{paint_home, subtitle};
 pub(super) use rows::{on_label, rows};
 pub(super) use autoruns::{autorun_all, autorun_manage, autorun_warn};
 pub(super) use contacts::{contact, contacts_clear, contacts_keep};
-pub(super) use lend::{lend_add, lend_off, lend_pick, lend_remove};
+pub(super) use lend::{lend_add, lend_off, lend_pick, lend_remove, office_add, office_remove};
 pub(super) use notices::{notice, notice_file, notices_clear};
 pub(super) use sensors::sensor_warn;
 pub(super) use shield::{shield, shield_all};

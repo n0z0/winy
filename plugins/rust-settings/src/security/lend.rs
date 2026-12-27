@@ -45,6 +45,7 @@ pub(super) fn rows() -> Vec<Row> {
     if mine.is_empty() {
         return out;
     }
+    out.extend(sites());
     out.push(Row::Header(t!("Как одолжить", "How to lend it", ja: "貸し方", pt: "Como emprestar", zh: "如何借出", es: "Cómo prestarlo", de: "So verleihen Sie ihn", fr: "Comment le prêter", tr: "Nasıl ödünç verilir", tw: "如何借出", ko: "빌려주는 방법", uk: "Як позичити", id: "Cara meminjamkan").into()));
     out.push(Row::Info(if crate::rows::topbar_installed() {
         t!("Нажмите значок с человеком на панели Winy, затем выберите «{n}»", "Click the mark with a person on the Winy taskbar, then choose \"{n}\"", ja: "Winy のタスク バーの人のアイコンを押し、「{n}」を選びます", pt: "Clique no ícone de pessoa na barra do Winy e escolha \"{n}\"", zh: "点击 Winy 任务栏上的人形图标，然后选择“{n}”", es: "Haz clic en el icono de persona de la barra de Winy y elige «{n}»", de: "Klicken Sie auf das Personensymbol der Winy-Leiste und wählen Sie „{n}“", fr: "Cliquez sur l’icône de personne de la barre Winy, puis choisissez « {n} »", tr: "Winy çubuğundaki kişi simgesine tıklayın, sonra \"{n}\" seçin", tw: "按一下 Winy 工作列上的人形圖示，然後選擇「{n}」", ko: "Winy 작업 표시줄의 사람 아이콘을 누른 다음 \"{n}\"을 선택하세요", uk: "Натисніть значок з людиною на панелі Winy, потім виберіть «{n}»", id: "Klik ikon orang di taskbar Winy, lalu pilih \"{n}\"").replace("{n}", lend::NAME)
@@ -59,6 +60,42 @@ pub(super) fn rows() -> Vec<Row> {
     out.push(Row::Header(String::new()));
     out.push(Row::Item(t!("Больше не одалживать", "Stop lending", ja: "貸し出しをやめる", pt: "Parar de emprestar", zh: "停止借出", es: "Dejar de prestar", de: "Nicht mehr verleihen", fr: "Ne plus prêter", tr: "Ödünç vermeyi bırak", tw: "停止借出", ko: "빌려주기 중지", uk: "Більше не позичати", id: "Berhenti meminjamkan").into(), String::new(), Cmd::LendOff));
     out
+}
+
+/// Uploads of office documents: which sites may have them.
+fn sites() -> Vec<Row> {
+    let mut out = vec![Row::Header(t!("Сайты, куда можно загружать рабочие документы", "Sites that may get office documents", ja: "業務文書をアップロードできるサイト", pt: "Sites que podem receber documentos do trabalho", zh: "可接收办公文档的网站", es: "Sitios que pueden recibir documentos de trabajo", de: "Seiten, die Arbeitsdokumente bekommen dürfen", fr: "Sites autorisés à recevoir des documents de travail", tr: "İş belgesi alabilecek siteler", tw: "可接收辦公文件的網站", ko: "업무 문서를 받을 수 있는 사이트", uk: "Сайти, куди можна завантажувати робочі документи", id: "Situs yang boleh menerima dokumen kantor").into())];
+    for s in lend::sites() {
+        out.push(Row::Item(s.clone(), t!("Убрать", "Remove", ja: "削除", pt: "Remover", zh: "移除", es: "Quitar", de: "Entfernen", fr: "Retirer", tr: "Kaldır", tw: "移除", ko: "제거", uk: "Прибрати", id: "Keluarkan").into(), Cmd::OfficeSite(s)));
+    }
+    out.push(Row::Cycle(t!("Добавить сайт…", "Add a site…", ja: "サイトを追加…", pt: "Adicionar um site…", zh: "添加网站…", es: "Añadir un sitio…", de: "Seite hinzufügen…", fr: "Ajouter un site…", tr: "Site ekle…", tw: "新增網站…", ko: "사이트 추가…", uk: "Додати сайт…", id: "Tambah situs…").into(), String::new, Op::OfficeAdd));
+    // said as it is: only what has been seen to work
+    let firefox = winy_common::office_check::firefox::ours() == Some(true);
+    out.push(Row::Info(if firefox {
+        t!("В Firefox рабочие документы не попадут на другие сайты. В других браузерах этого пока нет", "In Firefox office documents do not go to any other site. Other browsers do not have this yet", ja: "Firefox では他のサイトに業務文書をアップロードできません。ほかのブラウザーは未対応です", pt: "No Firefox, documentos do trabalho não vão para outros sites. Outros navegadores ainda não têm isso", zh: "在 Firefox 中，办公文档不会上传到其他网站。其他浏览器暂不支持", es: "En Firefox los documentos de trabajo no llegan a otros sitios. Otros navegadores aún no lo tienen", de: "In Firefox gelangen Arbeitsdokumente auf keine andere Seite. Andere Browser können das noch nicht", fr: "Dans Firefox, les documents de travail ne vont sur aucun autre site. Les autres navigateurs ne le font pas encore", tr: "Firefox'ta iş belgeleri başka sitelere gitmez. Diğer tarayıcılarda bu henüz yok", tw: "在 Firefox 中，辦公文件不會上傳到其他網站。其他瀏覽器尚不支援", ko: "Firefox에서는 업무 문서가 다른 사이트로 올라가지 않습니다. 다른 브라우저는 아직 지원하지 않습니다", uk: "У Firefox робочі документи не потраплять на інші сайти. В інших браузерах цього поки немає", id: "Di Firefox, dokumen kantor tidak bisa diunggah ke situs lain. Browser lain belum bisa")
+    } else {
+        t!("Проверка загрузок не работает: нужна панель Winy", "Uploads are not checked: this needs the Winy taskbar", ja: "アップロードは確認されません。Winy のタスク バーが必要です", pt: "Os envios não são verificados: é preciso a barra do Winy", zh: "未检查上传：需要 Winy 任务栏", es: "Las subidas no se comprueban: hace falta la barra de Winy", de: "Uploads werden nicht geprüft: dafür ist die Winy-Leiste nötig", fr: "Les envois ne sont pas vérifiés : il faut la barre Winy", tr: "Yüklemeler denetlenmiyor: Winy çubuğu gerekir", tw: "未檢查上傳：需要 Winy 工作列", ko: "업로드를 확인하지 않습니다. Winy 작업 표시줄이 필요합니다", uk: "Завантаження не перевіряються: потрібна панель Winy", id: "Unggahan belum diperiksa: perlu taskbar Winy")
+    }.into(), String::new()));
+    out
+}
+
+fn set_sites(list: Vec<String>) {
+    start(format!("lend sites {}", list.join(" ")));
+}
+
+/// False: not a site name.
+pub(crate) fn office_add(typed: &str) -> bool {
+    let Some(site) = winy_common::upload_guard::domain(typed) else { return false };
+    let mut all = lend::sites();
+    if !all.contains(&site) {
+        all.push(site);
+        set_sites(all);
+    }
+    true
+}
+
+pub(crate) fn office_remove(site: &str) {
+    set_sites(lend::sites().into_iter().filter(|s| s != site).collect());
 }
 
 fn set(folders: Vec<String>) {

@@ -7,6 +7,8 @@ use std::os::windows::process::CommandExt;
 pub(crate) const KEY: &str = "winy-lend";
 const UID: u32 = 0x5e07;
 const SHOWN_MS: u32 = 12_000;
+/// A browser was told not to give an office document to a page (office_check.rs).
+pub(crate) const REFUSED: u32 = 1;
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 /// What went wrong, for `done`.
@@ -32,6 +34,7 @@ unsafe fn icon() -> HICON {
 
 /// Puts the mark up or takes it away, after a change in Settings too.
 pub(crate) unsafe fn sync(bar: HWND) {
+    office_check::follow(bar);
     let set_up = !winy_common::lend::folders().is_empty();
     TAPPS.with_borrow_mut(|t| {
         if let Some(i) = t.iter().position(|x| x.key == KEY) {
@@ -52,13 +55,18 @@ unsafe fn say(bar: HWND, text: String) {
     }
 }
 
-/// LEND: a click on the mark (`lp` is the mouse message), or 0 when the work is over.
+/// LEND: a click on the mark (`lp` is the mouse message), 0 when the work is over, or REFUSED.
 pub(crate) unsafe fn on_message(bar: HWND, ev: u32) {
     match ev {
         0 => {
             let Some(why) = WHY.lock().unwrap().take() else { return hide_tip(bar) };
             let head = t!("Компьютер не передан: рабочие документы могли остаться открытыми", "The PC was not handed over: office documents might have stayed open", ja: "PC は引き渡されませんでした。業務文書が開ける可能性があります", pt: "O PC não foi entregue: documentos do trabalho poderiam ficar abertos", zh: "电脑未借出：办公文档可能仍可打开", es: "El PC no se entregó: los documentos de trabajo podrían quedar abiertos", de: "Der PC wurde nicht übergeben: Arbeitsdokumente könnten offen geblieben sein", fr: "Le PC n’a pas été prêté : des documents de travail pourraient rester ouverts", tr: "Bilgisayar verilmedi: iş belgeleri açık kalabilirdi", tw: "電腦未借出：辦公文件可能仍可開啟", ko: "PC를 넘기지 않았습니다. 업무 문서가 열려 있을 수 있습니다", uk: "Комп’ютер не передано: робочі документи могли лишитися відкритими", id: "Laptop belum dipinjamkan: dokumen kantor mungkin masih bisa dibuka");
             say(bar, format!("{head}\n{why}"));
+        }
+        REFUSED => {
+            if let Some(text) = office_check::said() {
+                say(bar, text);
+            }
         }
         WM_LBUTTONUP if !BUSY.swap(true, Relaxed) => {
             say(bar, t!("Проверяю рабочие документы…", "Checking the office documents…", ja: "業務文書を確認しています…", pt: "Verificando os documentos do trabalho…", zh: "正在检查办公文档…", es: "Comprobando los documentos de trabajo…", de: "Arbeitsdokumente werden geprüft…", fr: "Vérification des documents de travail…", tr: "İş belgeleri denetleniyor…", tw: "正在檢查辦公文件…", ko: "업무 문서를 확인하는 중…", uk: "Перевіряю робочі документи…", id: "Memeriksa dokumen kantor…").into());

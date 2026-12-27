@@ -103,6 +103,7 @@ mod clock;
 mod appmenu;
 mod launch;
 mod lend;
+mod office_check;
 mod snap;
 mod snap_group;
 mod snapview; // the drag-to-edge snap's rule and its preview while dragging

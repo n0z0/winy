@@ -125,12 +125,12 @@ pub(super) unsafe fn submit_prompt(hwnd: HWND) {
                     APP.with_borrow_mut(|a| (a.prompt, a.msg) = (Some(Prompt::Proxy(pac)), Some(t!("Неверный адрес", "Not a valid address", ja: "無効なアドレスです", pt: "Endereço inválido", zh: "地址无效", es: "No es una dirección válida", de: "Keine gültige Adresse", fr: "Adresse non valide", tr: "Geçerli bir adres değil", tw: "位址無效", uk: "Неправильна адреса").into())));
                 }
             }
-            Some(Prompt::UploadSite) if s.trim().is_empty() => close_prompt(hwnd),
-            Some(Prompt::UploadSite) if security::upload_add(&s) => {
+            Some(Prompt::UploadSite | Prompt::OfficeSite) if s.trim().is_empty() => close_prompt(hwnd),
+            Some(p @ (Prompt::UploadSite | Prompt::OfficeSite)) if if matches!(p, Prompt::UploadSite) { security::upload_add(&s) } else { security::office_add(&s) } => {
                 close_prompt(hwnd);
                 refresh_page(hwnd);
             }
-            Some(Prompt::UploadSite) => APP.with_borrow_mut(|a| (a.prompt, a.msg) = (Some(Prompt::UploadSite), Some(t!("Введите адрес сайта, например scribd.com", "Type a site such as scribd.com", ja: "scribd.com のようなサイト名を入力してください", pt: "Digite um site, como scribd.com", zh: "请输入网站，例如 scribd.com", es: "Escribe un sitio, por ejemplo scribd.com", de: "Geben Sie eine Seite ein, z. B. scribd.com", fr: "Saisissez un site, par exemple scribd.com", tr: "scribd.com gibi bir site yazın", tw: "請輸入網站，例如 scribd.com", ko: "scribd.com 같은 사이트를 입력하세요", uk: "Введіть адресу сайту, наприклад scribd.com").into()))),
+            Some(p @ (Prompt::UploadSite | Prompt::OfficeSite)) => APP.with_borrow_mut(|a| (a.prompt, a.msg) = (Some(p), Some(t!("Введите адрес сайта, например scribd.com", "Type a site such as scribd.com", ja: "scribd.com のようなサイト名を入力してください", pt: "Digite um site, como scribd.com", zh: "请输入网站，例如 scribd.com", es: "Escribe un sitio, por ejemplo scribd.com", de: "Geben Sie eine Seite ein, z. B. scribd.com", fr: "Saisissez un site, par exemple scribd.com", tr: "scribd.com gibi bir site yazın", tw: "請輸入網站，例如 scribd.com", ko: "scribd.com 같은 사이트를 입력하세요", uk: "Введіть адресу сайту, наприклад scribd.com").into()))),
             Some(Prompt::Time) if s.trim().is_empty() => close_prompt(hwnd),
             Some(Prompt::Time) if clock::parse_time(&s).is_some() => {
                 close_prompt(hwnd);

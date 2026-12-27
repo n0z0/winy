@@ -17,6 +17,21 @@ Somebody else uses the PC and cannot open the office documents. Internet, printi
 
 Nothing is sent anywhere: not the names of the folders, nor of the files, nor their content.
 
+## Uploads of office documents
+
+In your own account the documents can be read, so they could still be uploaded to a site where everybody can see them. While there are office
+folders, Winy also looks at uploads:
+
+- A file from an office folder, or a copy of one anywhere on the PC, does not reach a page on the internet. Every other file does.
+- The sites of your office can be named in **Settings > Security > Lend this PC**. They may have the documents.
+- It works in **Firefox**, for the file dialog and for dragging, on every edition of Windows. Firefox asks Winy before a page gets a file
+  (its policy `ContentAnalysis`) and says "managed by your organization" because of it. Start Firefox again after the first time.
+- **Edge and Chrome** take that policy only from a company that manages the PC, so on other PCs Winy cannot check them yet. The warning of the upload
+  guard for sites such as Scribd works there as before.
+- A copy is found by comparing files of the same size on the PC. No list of files or hashes is kept, and nothing is sent.
+- If Winy does not run, Firefox warns before an upload and lets you choose. It does not block.
+- Not looked at: files that are pasted from the clipboard, text, and files that were changed or packed into an archive.
+
 ## Limits
 
 - Only drives with NTFS can keep a folder from an account. exFAT and FAT32 (most USB sticks) cannot, and Winy says so.

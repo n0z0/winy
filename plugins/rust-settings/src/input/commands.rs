@@ -59,6 +59,11 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                     security::lend_remove(&folder);
                 }
             }
+            Cmd::OfficeSite(site) => {
+                if once_more(label) {
+                    security::office_remove(&site);
+                }
+            }
             Cmd::LendOff => {
                 if once_more(label) {
                     security::lend_off();
@@ -233,7 +238,7 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                         ping();
                     }
                     Cmd::PickUpdate(id) => wu::pick(&id),
-                    Cmd::LendRemove(_) | Cmd::LendOff | Cmd::Uninstall(..) | Cmd::RemoveBackground(..) | Cmd::BtDevice(_) | Cmd::Restore(_) | Cmd::RemoveExclusion(_) | Cmd::BrowserRule(_) | Cmd::UploadSite(_) | Cmd::RemoveKeyboard(_) | Cmd::RemoveVideo(_) => {}
+                    Cmd::LendRemove(_) | Cmd::OfficeSite(_) | Cmd::LendOff | Cmd::Uninstall(..) | Cmd::RemoveBackground(..) | Cmd::BtDevice(_) | Cmd::Restore(_) | Cmd::RemoveExclusion(_) | Cmd::BrowserRule(_) | Cmd::UploadSite(_) | Cmd::RemoveKeyboard(_) | Cmd::RemoveVideo(_) => {}
                 }
             }
         }

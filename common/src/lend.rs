@@ -10,6 +10,11 @@ pub fn folders() -> Vec<String> {
     reg::get_text(STATE, "folders").unwrap_or_default().split('|').filter(|s| !s.is_empty()).map(String::from).collect()
 }
 
+/// The sites of the office: only they may get a file from these folders.
+pub fn sites() -> Vec<String> {
+    reg::get_text(STATE, "sites").unwrap_or_default().split('|').filter_map(crate::upload_guard::domain).collect()
+}
+
 /// The password of the account, where the rules of the PC demand one.
 pub fn password() -> Option<String> {
     reg::get_text(STATE, "password").filter(|s| !s.is_empty())

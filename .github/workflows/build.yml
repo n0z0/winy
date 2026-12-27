@@ -80,6 +80,7 @@ jobs:
           - { name: updates required by a company, run: scripts\test-policy.ps1 }
           - { name: Windows is looked after too, run: scripts\test-watch.ps1 }
           - { name: lending the PC, run: scripts\test-lend.ps1 }
+          - { name: office documents and uploads, run: scripts\test-upload.ps1 }
           - { name: go back to an earlier version, run: scripts\test-reissue.ps1 }
     runs-on: windows-latest
     timeout-minutes: 20

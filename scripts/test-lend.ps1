@@ -14,7 +14,13 @@ icacls "$o\granted.txt" /grant '*S-1-1-0:R' | Out-Null
 icacls "$o\alone.txt" /inheritance:d | Out-Null
 cmd /c mklink /J "$o\link" $x | Out-Null
 Move-Item "$x\moved.txt" $o
-function Permissions { Get-ChildItem -LiteralPath $o -Recurse | Where-Object { $_.FullName -notmatch '\\link' } | ForEach-Object { "$($_.Name) $((Get-Acl -LiteralPath $_.FullName -ErrorAction SilentlyContinue).Sddl)" } }
+# without the mark that Windows itself has passed the entries on (AI): it gives nobody a right
+function Permissions {
+    foreach ($f in Get-ChildItem -LiteralPath $o -Recurse | Where-Object { $_.FullName -notmatch '\\link' }) {
+        $sddl = [string](Get-Acl -LiteralPath $f.FullName -ErrorAction SilentlyContinue).Sddl
+        $f.Name + ' ' + $sddl.Replace('D:AI(', 'D:(').Replace('D:PAI(', 'D:P(')
+    }
+}
 $before = Permissions
 
 Write-Host '== what cannot be an office folder'
@@ -75,12 +81,25 @@ $policy = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
 Set-ItemProperty $policy HideFastUserSwitching 1 -Type DWord
 Check ((Winy $new 'lend', 'enter') -ne 0 -and (Get-ItemProperty $key).SelectedUserSID -ne "$($user.SID)") "a rule against it is said, nothing changes: $said"
 Remove-ItemProperty $policy HideFastUserSwitching
-$screen = { (query session 2>$null | Select-String 'console') -replace '\s+', ' ' }
-Write-Host "    before: $(& $screen)"
+# The machines of GitHub sign themselves in again at once, which also writes the last account again: so it is watched all the time.
+$watch = Start-Job -ArgumentList $key, "$($user.SID)" {
+    param($key, $sid)
+    $seen = [Collections.Generic.List[string]]::new(); $end = (Get-Date).AddSeconds(25)
+    while ((Get-Date) -lt $end) {
+        $line = "$(((query session 2>$null | Select-String 'console') -replace '\s+', ' ').Trim('> '))"
+        $now = "$(if ((Get-ItemProperty $key).SelectedUserSID -eq $sid) { 'offers Pinjam' } else { 'offers another' }), $line"
+        if (-not $seen.Count -or $seen[$seen.Count - 1] -ne $now) { $seen.Add($now) }
+        Start-Sleep -Milliseconds 100
+    }
+    $seen
+}
+Start-Sleep 5
 Check ((Winy $new 'lend', 'enter') -eq 0) "handed over: $said"
-Start-Sleep 6
-Check ((Get-ItemProperty $key).SelectedUserSID -eq "$($user.SID)") "the sign-in screen offers the account; now: $(& $screen); $((Install-Log 2) -replace '%0A', ' / ')"
-Check ((As-Borrower ("$o\plain.txt")) -contains "no $o\plain.txt") 'and the office files are closed'
+$seen = @(Receive-Job $watch -Wait)
+Check ([bool]($seen -match '^offers Pinjam')) "the sign-in screen is told to offer the account: $($seen -join ' -> ')"
+Check ([bool]($seen -notmatch 'runneradmin \d+ Active')) "the session of the owner leaves the screen: $($seen -join ' -> '); $((Install-Log 2) -replace '%0A', ' / ')"
+$a = try { As-Borrower "$o\plain.txt" } catch { "$_" }
+Check ($a -contains "no $o\plain.txt") "and the office files are closed: $($a -join ', ')"
 
 Write-Host '== off'
 Check ((Winy $new 'lend', 'off') -eq 0) "lending is over: $said"
@@ -89,7 +108,7 @@ $later | ForEach-Object { Remove-Item $_ }
 $diff = Compare-Object $before (Permissions)
 $sid = [string]$user.SID
 Check (-not (Permissions | Where-Object { $_ -match $sid })) 'no entry for the account is left'
-Check (-not ($diff | Where-Object { $_.InputObject -notmatch '^moved\.txt' })) "the permissions are as before: $(($diff | Select-Object -First 4 | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }) -join ' // ')"
+Check (-not ($diff | Where-Object { $_.InputObject -notmatch '^moved\.txt' })) "the permissions are as before: $(($diff | Where-Object { $_.InputObject -notmatch '^moved\.txt' } | Sort-Object InputObject | Select-Object -First 4 | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }) -join ' // ')"
 Check ((Winy $new 'lend', 'on', "`"$o`"") -eq 0 -and (Get-LocalUser Pinjam).Enabled) 'and it can be lent again'
 $null = Winy $new 'lend', 'off'
 Check (-not (Get-ScheduledTask 'Winy-lend' -ErrorAction SilentlyContinue)) 'the task is gone'

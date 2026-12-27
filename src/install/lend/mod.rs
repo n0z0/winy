@@ -79,6 +79,7 @@ fn set_up(typed: &[&str]) -> Result<String, String> {
     let exe = if i18n::install::self_exe().is_file() { i18n::install::self_exe() } else { env::current_exe().map_err(|e| e.to_string())? };
     crate::task::Task { name: TASK, exe: &exe, args: "lend switch", user: None, highest: true, when: crate::task::When::OnDemand }.register()?;
     soft("the way back", account::way_back(&text));
+    browsers();
     let sign_in = password.map_or(String::new(), |p| format!(". The rules of this PC demand a password, it is {p}"));
     Ok(format!("{NAME}: {} folders closed, {n} entries{sign_in}", list.len()))
 }
@@ -96,6 +97,19 @@ pub(crate) fn close_all() -> Result<usize, String> {
         }
     }
     Ok(n)
+}
+
+/// The browsers that can ask Winy before an upload do so while there are office folders, and a bar that answers them.
+pub(crate) fn browsers() {
+    let on = !chosen().is_empty() && PLUGINS.iter().any(|p| p.name == "topbar" && (p.installed)());
+    soft("Firefox", i18n::office_check::firefox::set(on));
+}
+
+/// `lend sites <site>…`: where office documents may go. Without one: nowhere.
+pub(crate) fn sites(typed: &[&str]) -> Result<String, String> {
+    let list = typed.iter().map(|t| i18n::upload_guard::domain(t).ok_or_else(|| format!("{t}: not a site"))).collect::<Result<Vec<_>, _>>()?;
+    keep("sites", &list.join("|"))?;
+    Ok(format!("{} sites", list.len()))
 }
 
 /// `lend enter`: what a click on the bar does. The PC is not handed over when a file could still be read.
@@ -120,6 +134,7 @@ pub(crate) fn switch() -> Result<String, String> {
 
 /// Every hour: what was moved in while the PC is lent.
 pub(crate) fn keep_closed() {
+    browsers();
     if !chosen().is_empty() {
         if let Err(e) = close_all() {
             log(&format!("lend: {e}"));
@@ -144,5 +159,6 @@ pub(crate) fn off() -> Result<String, String> {
     keep("folders", "")?;
     keep("failure", "")?;
     let _ = crate::task::delete(TASK);
+    browsers();
     Ok(format!("{NAME}: the folders are as before, the account is off and keeps its files"))
 }

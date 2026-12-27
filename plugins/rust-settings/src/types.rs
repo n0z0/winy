@@ -135,7 +135,7 @@ pub(crate) enum Op {
     UploadWarn,  // the upload guard, see security/uploads.rs
     UploadBlock,
     SensorWarn, AutorunWarn, ContactsKeep, Zone, AutoTime, SetTime, AddKeyboard, // see security/sensors.rs, autoruns.rs and clock/
-    UploadAdd, Shield(usize), ShieldAll, // asks for a site; see security/shield.rs
+    UploadAdd, OfficeAdd, Shield(usize), ShieldAll, // asks for a site; see security/shield.rs
 }
 
 /// The languages the drop-down offers, in the order it shows them.
@@ -154,7 +154,7 @@ pub(crate) enum Cmd {
     WinyRestart(&'static str),
     WinyRestartAll,
     SyncTime, WinLanguages, NotifyApp(String), RemoveKeyboard(String), // see clock/ and notify.rs
-    Notice(u64, bool), NoticeFile(String), NoticesClear, Contact(String, bool), ContactsOpen, ContactsClear, LendAdd(String), LendRemove(String), LendPick, LendOff, AutorunManage, AutorunAll, // Task Manager's Startup page; shows or hides Windows' own
+    Notice(u64, bool), NoticeFile(String), NoticesClear, Contact(String, bool), ContactsOpen, ContactsClear, LendAdd(String), LendRemove(String), LendPick, LendOff, OfficeSite(String), AutorunManage, AutorunAll, // Task Manager's Startup page; shows or hides Windows' own
     WinyOpen, // the window that adds and removes components
     /// The uninstall command and the program's icon (file, index).
     Uninstall(String, Option<(String, i32)>),
@@ -243,7 +243,7 @@ pub(crate) enum Prompt {
     HotName, HotPass,
     /// The Night Light schedule: "HH:MM-HH:MM", empty turns it off.
     NightSchedule,
-    UploadSite, Time,
+    UploadSite, OfficeSite, Time,
 }
 
 /// The colours of the shared Winy style (the topbar settings window picks it), derived once per paint, see `theme`.

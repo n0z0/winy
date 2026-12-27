@@ -137,6 +137,7 @@ pub(super) unsafe fn display_or_mute(_hwnd: HWND, op: Op) {
         Op::Shield(i) => security::shield(i),
         Op::ShieldAll => security::shield_all(),
         Op::UploadAdd => unsafe { open_prompt(_hwnd, Prompt::UploadSite) },
+        Op::OfficeAdd => unsafe { open_prompt(_hwnd, Prompt::OfficeSite) },
         Op::HotName => unsafe { open_prompt(_hwnd, Prompt::HotName) },
         Op::HotPass => unsafe { open_prompt(_hwnd, Prompt::HotPass) },
         Op::Proxy => unsafe { open_prompt(_hwnd, Prompt::Proxy(false)) },

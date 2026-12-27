@@ -15,6 +15,16 @@
 - Every program in a release is built from this repository. Libraries come from [crates.io](https://crates.io) at the versions fixed in `Cargo.lock`, and from `vendor/`.
 - Every program names itself in its file details: product name "Winy" and what it is.
 
+## Check a download yourself
+
+GitHub vouches for every release after v0.8.31 that it was built here, from which commit, and with which libraries. With the [GitHub command line](https://cli.github.com):
+
+```powershell
+gh attestation verify Winy.exe --repo n0z0/winy
+```
+
+The libraries are listed in `sbom.cdx.json` (CycloneDX) next to each release. Known security holes in them are [looked for](.github/workflows/dependencies.yml) at every change and once a week. The install script and every update refuse a release without the project's own signature.
+
 ## Where Winy comes from
 
 Winy started from the open source work of Lemxy and its contributors, under the MIT and Apache-2.0 licenses. It is now developed separately, under its own name and by its own maintainer. Everyone whose work is in it is listed in [CONTRIBUTORS.md](CONTRIBUTORS.md).

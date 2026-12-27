@@ -3,35 +3,64 @@
 # Needs the repository secret UPDATE_SIGNING_KEY: the private half of update-key.pub (scripts/ci-release.sh keygen).
 # A bigger step than the last number: raise `version` in Cargo.toml and in Cargo.lock (package plugin-launcher).
 # No release for a push: write [skip ci] in the commit message.
+# A bad release got out: Actions > release > Run workflow, and name the last good version. Its code goes out again under a higher
+# number, because installed copies refuse an older one. `main` still holds the bad change, so mend it there before the next push.
 name: release
 on:
   push:
     branches: [main]
     paths-ignore: ["**.md", "docs/**", "index.html", "install.ps1", "assets/winy.svg"]
   workflow_dispatch:
+    inputs:
+      good:
+        description: "Publish this earlier version again (for example v0.8.31). Empty: main as it is"
+        required: false
+        default: ""
+  # rehearsal.yml goes through every step here on the branches winy...: with a key made up on the spot (a called workflow gets no
+  # secrets unless they are handed over, and it hands over none), and without a tag or a release at the end
+  workflow_call:
+    inputs:
+      rehearsal:
+        type: boolean
+        required: true
+      good:
+        type: string
+        default: ""
 
 permissions: {}
 
 concurrency:
-  group: release # one at a time: two would pick the same version
+  group: release${{ inputs.rehearsal && format('-rehearsal-{0}', inputs.good) || '' }} # one at a time: two would pick the same version
 
 jobs:
   version:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || inputs.rehearsal
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       version: ${{ steps.next.outputs.version }}
+      commit: ${{ steps.source.outputs.commit }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # the tags
           persist-credentials: false
       - name: Check the signing key # before the long build
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-        run: scripts/ci-release.sh check-key
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          [ "$REHEARSAL" != true ] || UPDATE_SIGNING_KEY=$(scripts/ci-release.sh throwaway)
+          scripts/ci-release.sh check-key
+      - name: Choose the source
+        id: source
+        env:
+          GOOD: ${{ inputs.good }}
+        run: |
+          commit=$(scripts/ci-release.sh source "$GOOD")
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          [ -z "$GOOD" ] || echo "The code of $GOOD again" >> "$GITHUB_STEP_SUMMARY"
       - name: Choose the version
         id: next
         run: |
@@ -46,8 +75,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ needs.version.outputs.commit }}
           persist-credentials: false
       - name: Set the version
         shell: pwsh
@@ -75,9 +105,9 @@ jobs:
           Copy-Item target\release\plugin-launcher.exe out\Winy.exe
       - name: Clippy and tests
         run: powershell -ExecutionPolicy Bypass -File scripts\check.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: release-exe
+          name: release-exe${{ inputs.good && '-again' || '' }}
           path: out/Winy.exe
           if-no-files-found: error
           retention-days: 7
@@ -87,23 +117,89 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # the tag and the release
+      id-token: write # the two for the attestation: GitHub vouches that this file came out of this workflow
+      attestations: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release-exe
+          name: release-exe${{ inputs.good && '-again' || '' }}
           path: out
       - name: Sign the manifest
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-        run: scripts/ci-release.sh sign "$VERSION" out
-      - name: Tag and publish
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          [ "$REHEARSAL" != true ] || UPDATE_SIGNING_KEY=$(scripts/ci-release.sh throwaway)
+          scripts/ci-release.sh sign "$VERSION" out
+      # an attestation is public and stays: a rehearsal vouches for a note, never for a program that is no release
+      - name: Choose what to attest
+        id: subject
+        env:
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          file=out/Winy.exe
+          if [ "$REHEARSAL" = true ]; then file=rehearsal.txt; echo "A rehearsal of the release workflow, no release. $GITHUB_RUN_ID" > "$file"; fi
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+      # proof for whoever looks, like the attestations below: a patch does not wait for any of it. A rehearsal does fail
+      - name: Get the list of libraries of that source
+        id: sbom
+        continue-on-error: ${{ !inputs.rehearsal }}
+        timeout-minutes: 5
+        env:
+          COMMIT: ${{ needs.version.outputs.commit }}
+        run: |
+          git fetch --depth 1 origin "$COMMIT"
+          mkdir source
+          git archive "$COMMIT" Cargo.lock plugins/rust-search/Cargo.lock | tar x -C source
+          python3 scripts/sbom.py "$VERSION" source > sbom.new
+          mv sbom.new out/sbom.cdx.json
+      - name: Attest where the file comes from
+        continue-on-error: ${{ !inputs.rehearsal }}
+        timeout-minutes: 5
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-path: ${{ steps.subject.outputs.file }}
+      - name: Attest what is in it
+        if: steps.sbom.outcome == 'success'
+        continue-on-error: ${{ !inputs.rehearsal }}
+        timeout-minutes: 5
+        uses: actions/attest-sbom@4651f806c01d8637787e274ac3bdf724ef169f34 # v3.0.0
+        with:
+          subject-path: ${{ steps.subject.outputs.file }}
+          sbom-path: out/sbom.cdx.json
+      - name: Check both attestations
+        continue-on-error: ${{ !inputs.rehearsal }}
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
+          FILE: ${{ steps.subject.outputs.file }}
         run: |
-          gh release create "$VERSION" out/Winy.exe out/manifest.txt out/manifest.sig \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Winy $VERSION" --generate-notes --latest
+          gh attestation verify "$FILE" --repo "$GITHUB_REPOSITORY"
+          gh attestation verify "$FILE" --repo "$GITHUB_REPOSITORY" --predicate-type https://cyclonedx.org/bom
+      - name: Show what a release would hold
+        if: inputs.rehearsal
+        env:
+          COMMIT: ${{ needs.version.outputs.commit }}
+          GOOD: ${{ inputs.good }}
+        run: |
+          (cd out && sha256sum -- *) && cat out/manifest.txt
+          mapfile -t files < <(scripts/ci-release.sh files out)
+          [ "${#files[@]}" = 4 ] || { echo "::error title=rehearsal::only these would be published: ${files[*]}"; exit 1; }
+          echo "::notice title=rehearsal ${GOOD:-of a new release}::OK: $VERSION from ${COMMIT:0:8} would have been published, with $(jq '.components | length' out/sbom.cdx.json) libraries listed"
+      - name: Tag and publish
+        if: ${{ !inputs.rehearsal }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.version.outputs.commit }}
+          GOOD: ${{ inputs.good }}
+        run: |
+          if [ -n "$GOOD" ]; then notes=(--notes "The same program as $GOOD, published again."); else notes=(--generate-notes); fi
+          mapfile -t files < <(scripts/ci-release.sh files out)
+          [ "${#files[@]}" -ge 3 ] # without the first three it is no release
+          gh release create "$VERSION" "${files[@]}" \
+            --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "Winy $VERSION" "${notes[@]}" --latest

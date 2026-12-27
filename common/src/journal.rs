@@ -5,6 +5,11 @@
 //!   reg|<key>|<name>|<TYPE>|<data>  undo writes it back (reg add /t TYPE /d data)
 //!   svc|<name>|<mode>               undo: sc config <name> start= <mode>
 
+
+/// Raise this when a line is written that the version before cannot read. An earlier version with a lower number is then not
+/// published again over a newer one (scripts/ci-release.sh): on updated PCs it could not undo what it cannot read.
+pub const FORM: u32 = 1;
+
 #[derive(Debug, PartialEq, Clone)]
 pub enum Entry {
     Reg { key: String, name: String, old: Option<(String, String)> },
@@ -80,6 +85,19 @@ mod tests {
 
     fn reg(old: Option<(&str, &str)>) -> Entry {
         Entry::Reg { key: r"HKLM\SOFTWARE\X".into(), name: "Debugger".into(), old: old.map(|(t, d)| (t.into(), d.into())) }
+    }
+
+    /// These are all the lines that form 1 knows. A new kind of entry or type does not compile or fails here: raise FORM with it.
+    #[test]
+    fn form_1_has_these_lines() {
+        let kind = |e: &Entry| match e {
+            Entry::Reg { .. } => "reg",
+            Entry::Svc { .. } => "svc",
+        };
+        assert_eq!(FORM, 1);
+        assert_eq!(TYPES, ["REG_SZ", "REG_EXPAND_SZ", "REG_DWORD"]);
+        let text = "reg|HKLM\\SOFTWARE\\X|A|-\nreg|HKLM\\SOFTWARE\\X|B|REG_SZ|a|b\nsvc|WSearch|delayed-auto\n";
+        assert_eq!(parse_all(text).unwrap().iter().map(kind).collect::<Vec<_>>(), ["reg", "reg", "svc"]);
     }
 
     #[test]

@@ -1,0 +1,47 @@
+# Looks for known security holes in the libraries Winy is built with (rustsec.org), at every push and once a week: a hole can be
+# found in a library that has not changed here. A warning, and apart from the release: a new entry in that list must not hold up
+# a release, which may be the very fix.
+name: dependencies
+on:
+  push:
+    branches: [main, 'winy*']
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    env:
+      NAME: cargo-audit-x86_64-unknown-linux-musl-v0.23.0
+      SHA256: 4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Get cargo-audit
+        run: |
+          curl -sSfL --retry 3 -o audit.tgz "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv0.23.0/$NAME.tgz"
+          echo "$SHA256  audit.tgz" | sha256sum -c -
+          tar xzf audit.tgz
+      # vendor/rust-glass has no lock file of its own. What of it goes into Winy is in Cargo.lock; this looks at its newest libraries
+      - name: Make the lock file of the glass renderer
+        run: cargo generate-lockfile --manifest-path vendor/rust-glass/Cargo.toml
+      - name: Look
+        env:
+          EVENT: ${{ github.event_name }}
+        shell: bash # with pipefail: the answer of cargo-audit, not of tee
+        run: |
+          found=0
+          for lock in Cargo.lock plugins/rust-search/Cargo.lock vendor/rust-glass/Cargo.lock; do
+            echo "== $lock"
+            if ./$NAME/cargo-audit audit --file "$lock" | tee audit.txt; then continue; fi
+            found=1
+            echo "::warning title=known hole in $lock::$(grep -E '^(ID|Crate):' audit.txt | tr -s ' ' | paste -sd ' ' | cut -c1-900)"
+          done
+          # a push only gets the warning. The weekly look fails, because GitHub sends a mail about that
+          [ "$EVENT" != schedule ] || exit $found

@@ -1,0 +1,10 @@
+# The actions are pinned to a commit, so somebody who takes over a tag gets nothing in here. This offers the newer commits.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

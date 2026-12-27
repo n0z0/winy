@@ -1,0 +1,8 @@
+{
+  "name": { "message": "Winy: dokumen kantor" },
+  "about": { "message": "Menjaga dokumen di folder kantor agar tidak terunggah ke situs lain. Perlu Winy di laptop ini. Tidak ada yang dikirim." },
+  "silent": { "message": "Winy tidak menjawab, jadi berkas ini belum diperiksa. Jangan unggah kalau ini berkas kantor." },
+  "upload": { "message": "Unggah" },
+  "cancel": { "message": "Batal" },
+  "again": { "message": "Folder sudah diperiksa. Letakkan sekali lagi." }
+}

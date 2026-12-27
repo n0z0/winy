@@ -32,6 +32,7 @@ parts of Windows. Each program is its own exe; none of them links to another. Th
 | `winy-drop` | `winy-drop.exe` | File transfer on the local network, compatible with LocalSend. Part of every install; an older one gets it once with an update (`wd_update`). `plugins/winy-drop/AGENTS.md`. |
 | `debloat`, `purge` | `debloat.exe`, `purge.exe` | Turn off / remove Windows junk. `purge` has no undo. |
 | (no entry) | `oxid-settings.exe` | Settings dock for the glass style, installed with topbar. |
+| (no entry) | `winy-office.exe` | Answers Winy's extension for Edge and Chrome (`extension/`) about one upload and ends. Installed with topbar. |
 
 ## How the pieces connect
 

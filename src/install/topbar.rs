@@ -52,10 +52,11 @@ pub(crate) fn shells_run(script: &str) -> Result<(), String> {
 }
 
 pub(crate) fn bar_install() -> Result<(), String> {
-    with_payload(&["topbar.exe", "winy-cleaner.exe", "reshell.exe", "oxid-settings.exe"], |d| {
+    with_payload(&["topbar.exe", "winy-cleaner.exe", "reshell.exe", "oxid-settings.exe", "winy-office.exe"], |d| {
         fs::create_dir_all(bar_dir()).map_err(|e| e.to_string())?;
         let _ = run("taskkill", &["/f", "/im", "oxid-settings.exe"]);
         put(&d.join("oxid-settings.exe"), &bar_dir().join("oxid-settings.exe"))?;
+        put(&d.join("winy-office.exe"), &bar_dir().join("winy-office.exe"))?; // answers the extension of Edge and Chrome
         let dst = bar_dir().join("topbar.exe");
         let _ = run("taskkill", &["/f", "/im", "topbar.exe"]);
         put(&d.join("topbar.exe"), &dst)?;

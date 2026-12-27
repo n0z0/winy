@@ -103,6 +103,7 @@ members = [
     "plugins/winy-drop",
     "plugins/wintools",
     "plugins/oxid-settings",
+    "plugins/winy-office",
     "tools/winy-sign",
 ]
 # Stay separate projects with their own target\ and Cargo.lock, because they need panic = "unwind" (the profile below is

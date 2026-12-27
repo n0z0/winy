@@ -1,0 +1,8 @@
+{
+  "name": { "message": "Winy: office documents" },
+  "about": { "message": "Keeps the documents of your office folder off other sites. Needs Winy on this PC. Nothing is sent anywhere." },
+  "silent": { "message": "Winy did not answer, so this file was not checked. Do not upload it if it is from your office." },
+  "upload": { "message": "Upload" },
+  "cancel": { "message": "Cancel" },
+  "again": { "message": "The folder was checked. Drop it once more." }
+}

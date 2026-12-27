@@ -1,0 +1,4 @@
+1 ICON "app.ico"
+
+#define WINY_NAME "Winy office document check"
+#include "../../assets/version.rc"

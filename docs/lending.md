@@ -26,11 +26,14 @@ folders, Winy also looks at uploads:
 - The sites of your office can be named in **Settings > Security > Lend this PC**. They may have the documents.
 - It works in **Firefox**, for the file dialog and for dragging, on every edition of Windows. Firefox asks Winy before a page gets a file
   (its policy `ContentAnalysis`) and says "managed by your organization" because of it. Start Firefox again after the first time.
-- **Edge and Chrome** take that policy only from a company that manages the PC, so on other PCs Winy cannot check them yet. The warning of the upload
-  guard for sites such as Scribd works there as before.
+- **Edge and Chrome** take that policy only from a company that manages the PC. There an extension of Winy (`extension/`) asks instead, for files
+  that are chosen, dropped or pasted. It is not in their stores yet; until it is, Winy does not check uploads in these browsers, and the
+  warning of the upload guard for sites such as Scribd works there as before.
+- The extension tells Winy the size of a file, and only when an office file has the same size also some of its content. All of that stays on the PC.
+  It does not run in private windows unless you allow it there, and an app of a web site can read a folder that you open for it.
 - A copy is found by comparing files of the same size on the PC. No list of files or hashes is kept, and nothing is sent.
 - If Winy does not run, Firefox warns before an upload and lets you choose. It does not block.
-- Not looked at: files that are pasted from the clipboard, text, and files that were changed or packed into an archive.
+- Not looked at: files that are pasted into Firefox, text, and files that were changed or packed into an archive.
 
 ## Limits
 

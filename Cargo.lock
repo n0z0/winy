@@ -4185,6 +4185,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "winy-office"
+version = "0.1.0"
+dependencies = [
+ "embed-resource",
+ "winy-common",
+]
+
+[[package]]
 name = "winy-picker"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_name__",
+  "description": "__MSG_about__",
+  "version": "1.0.0",
+  "default_locale": "en",
+  "minimum_chrome_version": "111",
+  "homepage_url": "https://n0z0.if.co.id/winy/",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "permissions": ["nativeMessaging"],
+  "background": { "service_worker": "ask.js" },
+  "content_scripts": [
+    { "matches": ["<all_urls>"], "js": ["guard.js"], "run_at": "document_start", "all_frames": true, "match_origin_as_fallback": true },
+    { "matches": ["<all_urls>"], "js": ["picker.js"], "run_at": "document_start", "all_frames": true, "world": "MAIN" }
+  ]
+}

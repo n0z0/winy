@@ -4,9 +4,12 @@
 //!
 //! The browser asks over a named pipe that only an administrator can make (`ProtectedPrefix\Administrators`), so no other program
 //! can answer in Winy's place. The bar makes it, as it runs with those rights. When nobody answers the browser warns and lets the person choose.
+pub mod ask;
+pub mod chromium;
 pub mod copy;
 pub mod firefox;
 pub mod rule;
+pub mod say;
 pub mod wire;
 use crate::lend;
 use std::{path::Path, ptr::null_mut, sync::Arc};
@@ -99,8 +102,7 @@ type Said = Arc<dyn Fn(&wire::Request, Verdict) + Send + Sync>;
 fn talk(p: &Pipe, said: &Said) {
     while let Some(m) = message(p) {
         let Some(r) = wire::read(&m) else { continue };
-        // a file that cannot be judged must not end the talk: the browser would warn about every later one
-        let v = std::panic::catch_unwind(|| decide(&r, &lend::folders(), &lend::sites())).unwrap_or(Verdict::Unsure);
+        let v = decide(&r, &lend::folders(), &lend::sites());
         let a = wire::answer(&r, v);
         let mut n = 0;
         if unsafe { WriteFile(p.0, a.as_ptr(), a.len() as u32, &mut n, null_mut()) } == 0 {

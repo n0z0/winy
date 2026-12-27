@@ -104,6 +104,7 @@ pub(crate) fn close_all() -> Result<usize, String> {
 pub(crate) fn browsers() {
     let on = !chosen().is_empty() && PLUGINS.iter().any(|p| p.name == "topbar" && (p.installed)());
     soft("Firefox", i18n::office_check::firefox::set(on));
+    soft("Edge, Chrome", i18n::office_check::chromium::set(on, &bar_dir().join("winy-office.exe")));
 }
 
 /// `lend sites <site>…`: where office documents may go. Without one: nowhere.

@@ -9,7 +9,7 @@ pub(super) fn targets(name: &str) -> Vec<PathBuf> {
         "winy-taskmgr.exe" => vec![tm_dir().join("winy-taskmgr.exe")],
         "winy-cleaner.exe" => vec![tm_dir().join(name)],
         "debloat.exe" => vec![tm_dir().join(name), db_dir().join(name)],
-        "topbar.exe" | "reshell.exe" | "oxid-settings.exe" => vec![bar_dir().join(name)],
+        "topbar.exe" | "reshell.exe" | "oxid-settings.exe" | "winy-office.exe" => vec![bar_dir().join(name)],
         "winy-explorer.exe" => vec![rx_dir().join(name), files_dir().join(FILES_EXE)],
         "winy-shell.exe" => vec![rx_dir().join(name)],
         "winy-wallpaper.exe" => vec![st_dir().join(name)],
@@ -26,7 +26,7 @@ pub(super) fn plugin_files(plugin: &str) -> Vec<(&'static str, PathBuf)> {
     match plugin {
         "rust-search" => vec![("winy-search.exe", prog_dir().join("winy-search.exe")), ("winy-launcher.exe", prog_dir().join("winy-launcher.exe"))],
         "rtaskmgr-win32" => vec![("winy-taskmgr.exe", tm_dir().join("winy-taskmgr.exe")), ("winy-cleaner.exe", tm_dir().join("winy-cleaner.exe")), ("debloat.exe", tm_dir().join("debloat.exe"))],
-        "topbar" => vec![("topbar.exe", bar_dir().join("topbar.exe")), ("reshell.exe", bar_dir().join("reshell.exe")), ("oxid-settings.exe", bar_dir().join("oxid-settings.exe")), ("winy-cleaner.exe", tm_dir().join("winy-cleaner.exe"))],
+        "topbar" => vec![("topbar.exe", bar_dir().join("topbar.exe")), ("reshell.exe", bar_dir().join("reshell.exe")), ("oxid-settings.exe", bar_dir().join("oxid-settings.exe")), ("winy-office.exe", bar_dir().join("winy-office.exe")), ("winy-cleaner.exe", tm_dir().join("winy-cleaner.exe"))],
         "rust-explorer" => vec![("winy-explorer.exe", rx_dir().join("winy-explorer.exe")), ("winy-shell.exe", rx_dir().join("winy-shell.exe"))],
         "wiztree" => vec![("wiztree.exe", wz_dir().join("wiztree.exe"))],
         "photoview" => vec![("photoview.exe", pv_dir().join("photoview.exe"))],

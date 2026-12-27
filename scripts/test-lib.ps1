@@ -18,7 +18,7 @@ function Winy($exe, [string[]]$a) {
     $null = $p.Handle # keeps the exit code readable
     if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "$a did not end in 4 minutes" }
     Write-Host "> $(Split-Path -Leaf $exe) $a -> $($p.ExitCode)"
-    Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "    $_" }
+    $script:said = @(Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue) -join ' '; Write-Host "    $said"
     $p.ExitCode
 }
 function As-System($arguments) {

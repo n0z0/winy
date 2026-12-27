@@ -3,6 +3,7 @@
 use crate::*;
 mod explorer;
 mod journal;
+pub(crate) mod lend;
 mod live;
 pub(crate) mod moved;
 mod put;

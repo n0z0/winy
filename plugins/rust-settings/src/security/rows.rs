@@ -143,6 +143,7 @@ pub(crate) fn rows() -> Vec<Row> {
             ]
         }
         SecView::Sensors => sensors::rows(),
+        SecView::Notices => notices::rows(),
         SecView::Autoruns => autoruns::rows(),
         SecView::Shield => shield::rows(),
         SecView::History => {

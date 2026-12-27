@@ -36,6 +36,7 @@ pub mod mft;
 pub(crate) mod mft_walk;
 pub mod mft_runs;
 pub mod mods;
+pub mod notices;
 pub mod numbers;
 pub mod frames;
 pub mod motion;

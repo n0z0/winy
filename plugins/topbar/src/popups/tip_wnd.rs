@@ -37,6 +37,20 @@ pub(crate) unsafe extern "system" fn tip_proc(hwnd: HWND, msg: u32, wp: WPARAM, 
             _ => {}
         }
     }
+    if crate::noticed::is_link() {
+        match msg {
+            WM_MOUSEACTIVATE => return MA_NOACTIVATE as isize,
+            WM_SETCURSOR => {
+                SetCursor(LoadCursorW(null_mut(), IDC_HAND));
+                return 1;
+            }
+            WM_LBUTTONUP => {
+                crate::noticed::open(BAR.load(Relaxed) as HWND);
+                return 0;
+            }
+            _ => {}
+        }
+    }
     if msg == WM_ERASEBKGND {
         return 1; // the paint below covers every pixel: an erase between the fade's frames would flash
     }

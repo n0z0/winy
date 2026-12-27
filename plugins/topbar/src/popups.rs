@@ -125,6 +125,7 @@ pub(super) unsafe fn show_tip(s: String, cx: i32, buttons: bool) -> bool {
 }
 
 pub(super) unsafe fn show_tip_at(s: String, cx: i32, buttons: bool, anchor: Option<tray::hover::Anchor>) -> bool {
+    crate::noticed::unlink(); // whatever is said now is something else
     let osd = anchor.is_none() && VOL_OSD_PENDING.load(Relaxed) && s == vol_tip() && !buttons;
     if osd {
         VOL_OSD_PENDING.store(false, Relaxed);
@@ -270,6 +271,7 @@ pub(super) unsafe fn hide_tip(bar: HWND) {
         return; // a screenshot's notice stays its time: the pointer may cross the dock on its way to it
     }
     KillTimer(bar, 6);
+    crate::noticed::unlink();
     TIP_VOL_OSD.set(false);
     TIP_BTNS.set(Vec::new());
     thumb_drop();

@@ -135,6 +135,18 @@ pub(crate) fn own_exe() -> Option<std::path::PathBuf> {
     exe.is_file().then_some(exe)
 }
 
+/// What the page "What Winy noticed" is called on the command line.
+pub const NOTICES: &str = "winy-notices";
+
+pub fn has_notices_page() -> bool {
+    own_exe().is_some()
+}
+
+/// Opens that page, whatever "Win+I opens" is set to: Windows' own Settings has none. With the user's normal rights.
+pub fn open_notices() -> bool {
+    own_exe().is_some_and(|exe| crate::launch::executable_args(&exe, &[NOTICES]))
+}
+
 /// `%APPDATA%\winy-settings-native.txt`: when it exists, Win+I and every `ms-settings:` address open Windows' own
 /// Settings instead of rust-settings (the bar's "Win+I opens" choice).
 fn native_marker() -> Option<std::path::PathBuf> {

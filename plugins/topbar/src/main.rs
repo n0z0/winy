@@ -55,6 +55,7 @@ mod pinmatch; // which pin a window belongs to: pure, testable on the host
 mod start_pins; // Start menu Pinned Start Apps and Pinned Groups: pure, testable on the host
 mod loose; // which loose .exe files rust-search finds become Start rows: pure, testable on the host
 mod dropopen; // what a drop on an app's button does: pure, testable on the host
+mod noticed;
 mod notif; // notifications under the calendar
 mod lowbat; // the low battery notice without Explorer: once a level, the rule is pure
 mod autoruns; // the notice of something new that starts by itself

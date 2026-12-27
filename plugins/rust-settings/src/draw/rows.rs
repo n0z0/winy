@@ -209,7 +209,8 @@ pub(super) unsafe fn paint_rows(mem: HDC, a: &App, t: Theme, view: RECT, scroll:
                     let (glyph, icon_ink) = match default {
                         Some(true) => ("\u{E73E}", color),
                         Some(false) => ("\u{E76C}", color),
-                        None => ("\u{E76C}", t.dim),
+                        // a notice opens in place
+                        None => (if let Cmd::Notice(_, open) = cmd { if *open { "\u{E70E}" } else { "\u{E70D}" } } else { "\u{E76C}" }, t.dim),
                     };
                     ink.icon(13.0, glyph, inner, icon_ink, DT_RIGHT);
                     }

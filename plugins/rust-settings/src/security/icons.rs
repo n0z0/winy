@@ -34,7 +34,7 @@ unsafe fn fill_disc(g: *mut windows_sys::Win32::Graphics::GdiPlus::GpGraphics, c
     }
 }
 
-unsafe fn stroke_arc(g: *mut windows_sys::Win32::Graphics::GdiPlus::GpGraphics, pen: *mut windows_sys::Win32::Graphics::GdiPlus::GpPen, cx: f32, cy: f32, rad: f32, start_deg: f32, sweep_deg: f32, closed: bool) {
+pub(super) unsafe fn stroke_arc(g: *mut windows_sys::Win32::Graphics::GdiPlus::GpGraphics, pen: *mut windows_sys::Win32::Graphics::GdiPlus::GpPen, cx: f32, cy: f32, rad: f32, start_deg: f32, sweep_deg: f32, closed: bool) {
     use windows_sys::Win32::Graphics::GdiPlus::*;
     unsafe {
         let mut path = null_mut();
@@ -64,7 +64,7 @@ unsafe fn stroke_round_box(g: *mut windows_sys::Win32::Graphics::GdiPlus::GpGrap
     }
 }
 
-unsafe fn stroke_poly(g: *mut windows_sys::Win32::Graphics::GdiPlus::GpGraphics, pen: *mut windows_sys::Win32::Graphics::GdiPlus::GpPen, pts: &[(f32, f32)], closed: bool) {
+pub(super) unsafe fn stroke_poly(g: *mut windows_sys::Win32::Graphics::GdiPlus::GpGraphics, pen: *mut windows_sys::Win32::Graphics::GdiPlus::GpPen, pts: &[(f32, f32)], closed: bool) {
     use windows_sys::Win32::Graphics::GdiPlus::*;
     if pts.len() < 2 {
         return;
@@ -206,6 +206,7 @@ pub(super) unsafe fn draw_card_art(dc: HDC, r: RECT, idx: usize, badge: Badge, i
                     GdipDrawPath(g, pen, pf);
                     GdipDeletePath(pf);
                 }
+                11 => super::notices::bell(g, pen, &ax, &ay, k),
                 10 => {
                     // Known leaks: a padlock
                     stroke_round_box(g, pen, ax(5.0), ay(10.6), 14.0 * k, 9.6 * k, 3.6 * k);
@@ -253,8 +254,7 @@ pub(super) unsafe fn draw_card_art(dc: HDC, r: RECT, idx: usize, badge: Badge, i
                 }
             }
             Badge::Warn => {
-                fill_disc(g, cx, cy, ring_r, bg);
-                fill_disc(g, cx, cy, badge_r, rgb(240, 180, 16));
+                [(ring_r, bg), (badge_r, rgb(240, 180, 16))].into_iter().for_each(|(r, c)| fill_disc(g, cx, cy, r, c));
                 let dpen = make_round_pen(rgb(20, 20, 20), 1.85 * s);
                 if !dpen.is_null() {
                     stroke_poly(g, dpen, &[(cx, cy - 3.65 * s), (cx, cy + 0.05 * s)], false);

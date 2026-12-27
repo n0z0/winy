@@ -55,6 +55,7 @@ pub(crate) unsafe fn on_event(bar: HWND, ev: u32, w: HWND) {
     KillTimer(bar, 2);
     if show_tip(format!("{head}\n{body}"), tip_cx(&bar_layout(bar), CLOCK), false) {
         SetTimer(bar, 6, SHOWN_MS, None); // timer 6 hides the tip
+        winy_common::notices::add(&[winy_common::notices::Notice::new(winy_common::notices::Kind::Upload, &site, "")]);
         SAID.set(Some((Instant::now(), site)));
     }
 }

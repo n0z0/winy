@@ -1,5 +1,6 @@
 //! Who signed a file, checked offline: a signature inside the file or in one of Windows' catalogs, where most of its own files are
 //! signed. The name comes from the certificate, not from the file's own "Company" text, which anyone can write.
+use crate::t;
 use std::{os::windows::io::AsRawHandle, ptr::{null, null_mut}};
 use windows_sys::Win32::Security::{
     Cryptography::{Catalog::*, CERT_NAME_SIMPLE_DISPLAY_TYPE, CertGetNameStringW},
@@ -16,6 +17,38 @@ pub enum Trust {
     Missing,
     /// No right to read it.
     Unknown,
+}
+
+impl Trust {
+    pub fn text(&self) -> String {
+        match self {
+            Trust::Signed(name) => name.clone(),
+            Trust::Unsigned => t!("Без подписи", "Not signed", ja: "署名なし", pt: "Sem assinatura", zh: "未签名", es: "Sin firma", de: "Nicht signiert", fr: "Non signé", tr: "İmzasız", tw: "未簽署", ko: "서명 없음", uk: "Без підпису").into(),
+            Trust::Invalid => t!("Подпись неверна", "The signature is not valid", ja: "署名が無効です", pt: "Assinatura inválida", zh: "签名无效", es: "Firma no válida", de: "Signatur ungültig", fr: "Signature non valide", tr: "İmza geçersiz", tw: "簽章無效", ko: "서명이 잘못됨", uk: "Підпис недійсний").into(),
+            Trust::Missing => t!("Файла нет", "The file is gone", ja: "ファイルがありません", pt: "O arquivo não existe", zh: "文件不存在", es: "El archivo no existe", de: "Datei fehlt", fr: "Le fichier n’existe plus", tr: "Dosya yok", tw: "檔案不存在", ko: "파일 없음", uk: "Файлу немає").into(),
+            Trust::Unknown => t!("Проверить не удалось", "Could not be checked", ja: "確認できませんでした", pt: "Não foi possível verificar", zh: "无法检查", es: "No se pudo comprobar", de: "Nicht prüfbar", fr: "Vérification impossible", tr: "Denetlenemedi", tw: "無法檢查", ko: "확인할 수 없음", uk: "Не вдалося перевірити").into(),
+        }
+    }
+
+    /// For a file: `+` and the signer's name, or one word.
+    pub fn code(&self) -> String {
+        match self {
+            Trust::Signed(name) => format!("+{name}"),
+            Trust::Unsigned => "unsigned".into(),
+            Trust::Invalid => "invalid".into(),
+            Trust::Missing => "missing".into(),
+            Trust::Unknown => "unknown".into(),
+        }
+    }
+
+    pub fn from_code(code: &str) -> Trust {
+        match code {
+            "unsigned" => Trust::Unsigned,
+            "invalid" => Trust::Invalid,
+            "missing" => Trust::Missing,
+            _ => code.strip_prefix('+').map_or(Trust::Unknown, |n| Trust::Signed(n.into())),
+        }
+    }
 }
 
 const NO_SIGNATURE: u32 = 0x800B_0100;
@@ -143,5 +176,12 @@ mod tests {
         }
         assert_eq!(check(&std::env::current_exe().unwrap().to_string_lossy()), Trust::Unsigned);
         assert_eq!(check(r"C:\no\such\file.exe"), Trust::Missing);
+    }
+
+    #[test]
+    fn a_code_reads_back_as_the_same() {
+        for t in [Trust::Signed("NVIDIA Corporation".into()), Trust::Unsigned, Trust::Invalid, Trust::Missing, Trust::Unknown] {
+            assert_eq!(Trust::from_code(&t.code()), t);
+        }
     }
 }

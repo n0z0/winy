@@ -35,7 +35,7 @@ pub(super) fn shown_cards() -> Rc<Vec<CardInfo>> {
 pub(crate) fn all_good() -> Option<bool> {
     let list = cards();
     def_snapshot()?;
-    Some(!list.iter().any(|c| c.badge == Badge::Warn && c.target != CardTarget::View(SecView::History)))
+    Some(!list.iter().any(|c| c.badge == Badge::Warn && !matches!(c.target, CardTarget::View(SecView::History | SecView::Notices))))
 }
 
 pub(super) fn cards() -> Vec<CardInfo> {
@@ -71,6 +71,7 @@ pub(super) fn cards() -> Vec<CardInfo> {
     } else {
         t!("Состояние и параметры аппаратной защиты.", "View status and hardware security.", ja: "ハードウェア セキュリティの状態を表示・管理します。", pt: "Ver status e segurança de hardware.", zh: "查看和管理硬件安全功能。", es: "Ver estado y seguridad de hardware.", de: "Hardware-Sicherheitsfunktionen verwalten.", fr: "Afficher et gérer la sécurité matérielle.", tr: "Donanım güvenliği özelliklerini yönetin.", tw: "檢視與管理硬體安全性功能。", ko: "하드웨어 보안 상태를 확인하고 관리합니다.", uk: "Стан і параметри апаратного захисту.")
     };
+    let noticed = notices::summary();
     let threats = THREATS.lock().unwrap();
     let (hist_badge, hist_sub) = match threats.as_ref() {
         Some(list) if list.is_empty() => (Badge::Ok, recent_detections_text(0)),
@@ -145,12 +146,18 @@ pub(super) fn cards() -> Vec<CardInfo> {
             badge: if shield::all_on() { Badge::Ok } else { Badge::None }, // a choice, no fault
             target: CardTarget::View(SecView::Shield),
         },
+        CardInfo {
+            title: notices::title(),
+            sub: noticed.0,
+            badge: if noticed.1 { Badge::Warn } else { Badge::None },
+            target: CardTarget::View(SecView::Notices),
+        },
     ]
 }
 
 pub(super) const CARD_TOP: i32 = HEAD + 20;
 pub(super) const CARD_H: i32 = 176;
-pub(super) const CARDS_N: usize = 11;
+pub(super) const CARDS_N: usize = 12;
 pub(super) const CARD_GAP: i32 = 14;
 
 pub(super) fn grid_cols(area_logical: i32) -> usize {

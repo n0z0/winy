@@ -79,7 +79,7 @@ fn read() {
     });
 }
 
-fn source(s: Source) -> &'static str {
+pub(super) fn source(s: Source) -> &'static str {
     match s {
         Source::Run | Source::Folder => t!("При входе", "At sign-in", ja: "サインイン時", pt: "Ao entrar", zh: "登录时", es: "Al iniciar sesión", de: "Bei der Anmeldung", fr: "À l’ouverture de session", tr: "Oturum açılışında", tw: "登入時", ko: "로그인 시", uk: "Під час входу"),
         Source::Once => t!("Один раз при входе", "Once, at sign-in", ja: "次回サインイン時に 1 回", pt: "Uma vez, ao entrar", zh: "登录时运行一次", es: "Una vez, al iniciar sesión", de: "Einmal bei der Anmeldung", fr: "Une fois, à l’ouverture de session", tr: "Oturum açılışında bir kez", tw: "登入時執行一次", ko: "로그인 시 한 번", uk: "Один раз під час входу"),
@@ -92,18 +92,19 @@ fn source(s: Source) -> &'static str {
 
 fn who(s: &Seen) -> String {
     match &s.trust {
-        Trust::Missing => t!("Файла нет", "The file is gone", ja: "ファイルがありません", pt: "O arquivo não existe", zh: "文件不存在", es: "El archivo no existe", de: "Datei fehlt", fr: "Le fichier n’existe plus", tr: "Dosya yok", tw: "檔案不存在", ko: "파일 없음", uk: "Файлу немає").into(),
-        Trust::Invalid => t!("Подпись неверна", "The signature is not valid", ja: "署名が無効です", pt: "Assinatura inválida", zh: "签名无效", es: "Firma no válida", de: "Signatur ungültig", fr: "Signature non valide", tr: "İmza geçersiz", tw: "簽章無效", ko: "서명이 잘못됨", uk: "Підпис недійсний").into(),
-        _ if s.tool => t!("Выполняет команду", "Runs a command", ja: "コマンドを実行", pt: "Executa um comando", zh: "运行命令", es: "Ejecuta un comando", de: "Führt einen Befehl aus", fr: "Exécute une commande", tr: "Komut çalıştırır", tw: "執行命令", ko: "명령 실행", uk: "Виконує команду").into(),
+        Trust::Missing | Trust::Invalid => s.trust.text(),
+        _ if s.tool => runs_command(),
         _ if s.group == Group::Winy => "Winy".into(),
-        Trust::Unsigned => t!("Без подписи", "Not signed", ja: "署名なし", pt: "Sem assinatura", zh: "未签名", es: "Sin firma", de: "Nicht signiert", fr: "Non signé", tr: "İmzasız", tw: "未簽署", ko: "서명 없음", uk: "Без підпису").into(),
-        Trust::Unknown => t!("Проверить не удалось", "Could not be checked", ja: "確認できませんでした", pt: "Não foi possível verificar", zh: "无法检查", es: "No se pudo comprobar", de: "Nicht prüfbar", fr: "Vérification impossible", tr: "Denetlenemedi", tw: "無法檢查", ko: "확인할 수 없음", uk: "Не вдалося перевірити").into(),
-        Trust::Signed(n) => n.clone(),
+        t => t.text(),
     }
 }
 
+pub(super) fn runs_command() -> String {
+    t!("Выполняет команду", "Runs a command", ja: "コマンドを実行", pt: "Executa um comando", zh: "运行命令", es: "Ejecuta un comando", de: "Führt einen Befehl aus", fr: "Exécute une commande", tr: "Komut çalıştırır", tw: "執行命令", ko: "명령 실행", uk: "Виконує команду").into()
+}
+
 /// The end of a long text: that is where the file's name and its arguments are.
-fn tail(s: &str, n: usize) -> String {
+pub(super) fn tail(s: &str, n: usize) -> String {
     let skip = s.chars().count().saturating_sub(n);
     let end: String = s.chars().skip(skip).collect();
     if skip > 0 { format!("…{end}") } else { end }

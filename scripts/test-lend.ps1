@@ -86,7 +86,7 @@ $watch = Start-Job -ArgumentList $key, "$($user.SID)" {
     param($key, $sid)
     $seen = [Collections.Generic.List[string]]::new(); $end = (Get-Date).AddSeconds(25)
     while ((Get-Date) -lt $end) {
-        $line = "$(((query session 2>$null | Select-String 'console') -replace '\s+', ' ').Trim('> '))"
+        $line = ("$(query session 2>$null | Select-String 'console')" -replace '\s+', ' ').Trim(' ', '>')
         $now = "$(if ((Get-ItemProperty $key).SelectedUserSID -eq $sid) { 'offers Pinjam' } else { 'offers another' }), $line"
         if (-not $seen.Count -or $seen[$seen.Count - 1] -ne $now) { $seen.Add($now) }
         Start-Sleep -Milliseconds 100

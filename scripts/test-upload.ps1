@@ -40,7 +40,7 @@ Add-Type -AssemblyName System.Windows.Forms, UIAutomationClient, UIAutomationTyp
 [T]::Web(); [T]::Source()
 
 Write-Host '== set up'
-if ((Winy $new 'install', 'topbar') -ne 0) { throw $said }
+if ((Winy $new 'install', 'topbar', '--yes') -ne 0) { throw $said }
 $policy = 'HKLM:\SOFTWARE\Policies\Mozilla\Firefox\ContentAnalysis'
 Check (-not (Test-Path $policy)) 'without an office folder Firefox is left alone'
 if ((Winy "$home_\Winy.exe" 'lend', 'on', "`"$o`"") -ne 0) { throw $said }

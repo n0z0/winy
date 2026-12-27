@@ -30,6 +30,7 @@ pub mod icons;
 pub mod install;
 pub mod journal;
 pub mod launch;
+pub mod lend;
 pub mod live_wallpaper;
 pub mod mem;
 pub mod memsave;
@@ -244,6 +245,7 @@ macro_rules! __lang {
     (de) => { $crate::Lang::De };
     (es) => { $crate::Lang::Es };
     (uk) => { $crate::Lang::Uk };
+    (id) => { $crate::Lang::Id };
 }
 
 #[cfg(test)]
@@ -270,7 +272,9 @@ mod tests {
         assert_eq!(Lang::Tr.next(), Lang::ZhTw);
         assert_eq!(Lang::ZhTw.next(), Lang::Ko);
         assert_eq!(Lang::Ko.next(), Lang::Uk);
-        assert_eq!(Lang::Uk.next(), Lang::En);
+        assert_eq!(Lang::Uk.next(), Lang::Id);
+        assert_eq!(Lang::Id.next(), Lang::En);
+        assert_eq!(Lang::parse("id-ID"), Lang::Id);
         assert_eq!(Lang::parse("uk-UA"), Lang::Uk);
         assert_eq!(Lang::parse("uk"), Lang::Uk);
         assert_eq!(Lang::parse("ko-KR"), Lang::Ko);

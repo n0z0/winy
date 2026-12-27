@@ -54,6 +54,16 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                     security::upload_remove(&site);
                 }
             }
+            Cmd::LendRemove(folder) => {
+                if once_more(label) {
+                    security::lend_remove(&folder);
+                }
+            }
+            Cmd::LendOff => {
+                if once_more(label) {
+                    security::lend_off();
+                }
+            }
             Cmd::RemoveVideo(path) => {
                 if once_more(label) {
                     match live::remove(std::path::Path::new(&path)) {
@@ -202,6 +212,8 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                     Cmd::Contact(name, _) => security::contact(&name),
                     Cmd::ContactsOpen => security::open_contacts(),
                     Cmd::ContactsClear => security::contacts_clear(),
+                    Cmd::LendAdd(folder) => security::lend_add(folder),
+                    Cmd::LendPick => security::lend_pick(hwnd),
                     Cmd::WinyOpen => {
                         if !winy_common::launch::executable_args(&winy_exe(), &[]) {
                             say(t!("Winy не открылся", "Winy did not open", ja: "Winy を開けませんでした", pt: "O Winy não abriu", zh: "无法打开 Winy", es: "Winy no se abrió", de: "Winy wurde nicht geöffnet", fr: "Winy ne s’est pas ouvert", tr: "Winy açılmadı", tw: "無法開啟 Winy", ko: "Winy를 열지 못했습니다", uk: "Winy не відкрився").into());
@@ -221,7 +233,7 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                         ping();
                     }
                     Cmd::PickUpdate(id) => wu::pick(&id),
-                    Cmd::Uninstall(..) | Cmd::RemoveBackground(..) | Cmd::BtDevice(_) | Cmd::Restore(_) | Cmd::RemoveExclusion(_) | Cmd::BrowserRule(_) | Cmd::UploadSite(_) | Cmd::RemoveKeyboard(_) | Cmd::RemoveVideo(_) => {}
+                    Cmd::LendRemove(_) | Cmd::LendOff | Cmd::Uninstall(..) | Cmd::RemoveBackground(..) | Cmd::BtDevice(_) | Cmd::Restore(_) | Cmd::RemoveExclusion(_) | Cmd::BrowserRule(_) | Cmd::UploadSite(_) | Cmd::RemoveKeyboard(_) | Cmd::RemoveVideo(_) => {}
                 }
             }
         }

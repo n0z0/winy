@@ -182,6 +182,9 @@ fn main() {
             if arg1 == Some(winy_common::settings::NOTICES) {
                 security::open_notices();
                 refresh_page(hwnd);
+            } else if arg1 == Some(winy_common::settings::LEND) {
+                security::open_lend();
+                refresh_page(hwnd);
             }
         }
         SetTimer(hwnd, 2, 4000, None);

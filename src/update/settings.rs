@@ -66,6 +66,7 @@ pub(crate) fn updater_sync() {
         soft(t!("автообновление не включено", "automatic updates were not enabled", ja: "自動更新は有効になりませんでした", pt: "as atualizações automáticas não foram ativadas", zh: "未启用自动更新", es: "no se activaron las actualizaciones automáticas", de: "automatische Updates wurden nicht aktiviert", fr: "les mises à jour automatiques n’étaient pas activées", tr: "otomatik güncellemeler etkinleştirilmedi", tw: "未啟用自動更新", uk: "автооновлення не ввімкнено"), enable());
         wd_offered(); // it stood in the window, picked or not
     } else {
+        soft("lend", lend::off().map(|_| ())); // nobody would look at the folders any more
         let _ = crate::task::stop(TASK); // fails when the watcher is not running; what matters is that home() goes below
         let _ = crate::task::delete(TASK);
         let _ = fs::remove_file(start_lnk(UPDATER_LNK));

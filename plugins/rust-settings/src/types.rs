@@ -139,7 +139,7 @@ pub(crate) enum Op {
 }
 
 /// The languages the drop-down offers, in the order it shows them.
-pub(crate) const LANGS: [winy_common::Lang; 13] = [winy_common::Lang::En, winy_common::Lang::Ru, winy_common::Lang::Ja, winy_common::Lang::Pt, winy_common::Lang::Zh, winy_common::Lang::Cs, winy_common::Lang::Es, winy_common::Lang::De, winy_common::Lang::Fr, winy_common::Lang::Tr, winy_common::Lang::ZhTw, winy_common::Lang::Ko, winy_common::Lang::Uk];
+pub(crate) const LANGS: [winy_common::Lang; 14] = [winy_common::Lang::En, winy_common::Lang::Ru, winy_common::Lang::Ja, winy_common::Lang::Pt, winy_common::Lang::Zh, winy_common::Lang::Cs, winy_common::Lang::Es, winy_common::Lang::De, winy_common::Lang::Fr, winy_common::Lang::Tr, winy_common::Lang::ZhTw, winy_common::Lang::Ko, winy_common::Lang::Uk, winy_common::Lang::Id];
 
 #[derive(Clone)]
 pub(crate) enum Cmd {
@@ -154,7 +154,7 @@ pub(crate) enum Cmd {
     WinyRestart(&'static str),
     WinyRestartAll,
     SyncTime, WinLanguages, NotifyApp(String), RemoveKeyboard(String), // see clock/ and notify.rs
-    Notice(u64, bool), NoticeFile(String), NoticesClear, Contact(String, bool), ContactsOpen, ContactsClear, AutorunManage, AutorunAll, // Task Manager's Startup page; shows or hides Windows' own
+    Notice(u64, bool), NoticeFile(String), NoticesClear, Contact(String, bool), ContactsOpen, ContactsClear, LendAdd(String), LendRemove(String), LendPick, LendOff, AutorunManage, AutorunAll, // Task Manager's Startup page; shows or hides Windows' own
     WinyOpen, // the window that adds and removes components
     /// The uninstall command and the program's icon (file, index).
     Uninstall(String, Option<(String, i32)>),

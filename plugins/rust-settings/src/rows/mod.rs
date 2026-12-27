@@ -18,6 +18,7 @@ pub(super) use pages::{drive_used_text, pages};
 #[cfg(test)]
 pub(super) use system::apps_rows;
 pub(super) use system::{dynamic, filter_apps, menu_rows, shortcuts_rows, wu_rows, wu_status};
+pub(crate) use winy_apply::run_elevated_hidden;
 pub(super) use winy_apply::{run_winy, run_winy_apply, run_winy_restart};
 pub(super) use winy_updates::{
     check_winy_unelevated, maybe_auto_check_winy, set_winy_autoupdate,

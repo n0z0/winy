@@ -4,6 +4,7 @@
 use super::*;
 use windows_sys::Win32::NetworkManagement::NetManagement::*;
 use windows_sys::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
+use windows_sys::Win32::UI::Shell::CreateProfile;
 use windows_sys::Win32::Security::{LookupAccountNameW, LookupAccountSidW, PSID};
 
 const USERS: &str = "S-1-5-32-545";
@@ -94,6 +95,24 @@ fn join(account: &[u8]) -> Result<(), String> {
         0 | ALREADY => Ok(()),
         e => Err(format!("account {NAME} in {g}: error {e}")),
     }
+}
+
+/// Its folders are made now, not at the first sign-in, and on its desktop there is a way back to the person's own account.
+pub(super) fn way_back(sid: &str) -> Result<(), String> {
+    let mut at = [0u16; 260];
+    let made = unsafe { CreateProfile(wide(sid).as_ptr(), wide(NAME).as_ptr(), at.as_mut_ptr(), at.len() as u32) };
+    const EXISTS: i32 = 0x8007_00B7_u32 as i32;
+    if made < 0 && made != EXISTS {
+        return Err(format!("profile of {NAME}: {made:#x}"));
+    }
+    let list = format!(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\{sid}");
+    let home = i18n::reg::get_text(&list, "ProfileImagePath").ok_or("the account has no profile")?;
+    let desktop = PathBuf::from(home).join("Desktop");
+    fs::create_dir_all(&desktop).map_err(|e| format!("{}: {e}", desktop.display()))?;
+    let name = t!("Вернуть компьютер", "Give the PC back", ja: "PC を返す", pt: "Devolver o PC", zh: "归还电脑", es: "Devolver el PC", de: "PC zurückgeben", fr: "Rendre le PC", tr: "Bilgisayarı geri ver", tw: "歸還電腦", ko: "PC 돌려주기", uk: "Повернути комп’ютер", id: "Kembalikan laptop");
+    let lnk = desktop.join(format!("{name}.lnk"));
+    let rundll = winy_common::launch::system_program("rundll32");
+    if lnk.is_file() { Ok(()) } else { shortcut(&lnk, Path::new(&rundll), "user32.dll,LockWorkStation") }
 }
 
 /// Off: nobody can sign in to it, and what is in it stays.

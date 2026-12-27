@@ -147,6 +147,13 @@ pub fn open_notices() -> bool {
     own_exe().is_some_and(|exe| crate::launch::executable_args(&exe, &[NOTICES]))
 }
 
+/// What the page "Lend this PC" is called on the command line.
+pub const LEND: &str = "winy-lend";
+
+pub fn open_lend() -> bool {
+    own_exe().is_some_and(|exe| crate::launch::executable_args(&exe, &[LEND]))
+}
+
 /// `%APPDATA%\winy-settings-native.txt`: when it exists, Win+I and every `ms-settings:` address open Windows' own
 /// Settings instead of rust-settings (the bar's "Win+I opens" choice).
 fn native_marker() -> Option<std::path::PathBuf> {

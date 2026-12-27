@@ -695,6 +695,18 @@ pub fn text(l: Lang, en: &str) -> Option<&'static str> {
             "Winy Notifications" => "Winy Oznámení",
             _ => return None,
         },
+        Lang::Id => match en {
+            "Winy Calculator" => "Winy Kalkulator",
+            "Winy Registry Editor" => "Winy Editor Registri",
+            "Winy Event Viewer" => "Winy Penampil Peristiwa",
+            "Winy Device Manager" => "Winy Pengelola Perangkat",
+            "Winy Disk Management" => "Winy Manajemen Disk",
+            "Winy Player" => "Winy Pemutar Media",
+            "Winy Clock" => "Winy Jam",
+            "Winy Recorder" => "Winy Perekam Suara",
+            "Winy Notifications" => "Winy Notifikasi",
+            _ => return None,
+        },
         Lang::Ko => match en {
             "Sends files to a phone or another PC on the same network and receives them: no cloud, no account, encrypted. The phone needs the free app LocalSend." => "같은 네트워크의 휴대폰이나 다른 PC와 파일을 주고받습니다. 클라우드와 계정이 필요 없고 암호화됩니다. 휴대폰에는 무료 앱 LocalSend가 필요합니다.",
             "Windows Firewall opens port 53317 for Winy Drop only, and only for the local network. Others see this PC while the window is open. Removing it removes the rule." => "Windows 방화벽에서 Winy Drop에만, 로컬 네트워크에만 53317 포트를 엽니다. 창이 열려 있는 동안 다른 기기가 이 PC를 볼 수 있습니다. 제거하면 규칙도 삭제됩니다.",

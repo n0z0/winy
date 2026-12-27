@@ -93,7 +93,7 @@ pub(crate) fn count_text(n: usize, ru: (&str, &str, &str), en: &str, ja: &str, p
         winy_common::Lang::Ja => format!("{n} {ja}"),
         winy_common::Lang::Pt => format!("{n} {pt}"),
         winy_common::Lang::Zh => format!("{n} {zh}"),
-        winy_common::Lang::En | winy_common::Lang::Cs => format!("{n} {en}{}", if n == 1 { "" } else { "s" }),
+        winy_common::Lang::En | winy_common::Lang::Cs | winy_common::Lang::Id => format!("{n} {en}{}", if n == 1 { "" } else { "s" }),
     }
 }
 

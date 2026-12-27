@@ -114,22 +114,46 @@ fn said(l: &List, sid: &Sid) -> Said {
     out
 }
 
-fn change(h: &Open, l: &List, sid: &Sid, mode: ACCESS_MODE, dir: bool, path: &Path) -> Result<(), String> {
+/// Puts an entry for the account in front of the others.
+fn deny(h: &Open, l: &List, sid: &Sid, dir: bool, path: &Path) -> Result<(), String> {
     let who = TRUSTEE_W { TrusteeForm: TRUSTEE_IS_SID, TrusteeType: TRUSTEE_IS_USER, ptstrName: sid.ptr().cast(), ..unsafe { zeroed() } };
     let below = if dir { OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE } else { NO_INHERITANCE };
-    let entry = EXPLICIT_ACCESS_W { grfAccessPermissions: FULL, grfAccessMode: mode, grfInheritance: below, Trustee: who };
+    let entry = EXPLICIT_ACCESS_W { grfAccessPermissions: FULL, grfAccessMode: DENY_ACCESS, grfInheritance: below, Trustee: who };
     let mut new: *mut ACL = null_mut();
     let e = unsafe { SetEntriesInAclW(1, &entry, l.acl, &mut new) };
     if e != ERROR_SUCCESS {
         return Err(format!("permissions of {}: error {e}", path.display()));
     }
+    let r = write(h, l, new, path);
+    unsafe { LocalFree(new.cast()) };
+    r
+}
+
+/// Takes the entries for the account out. REVOKE_ACCESS does not do that: it only looks for those that let somebody in.
+fn undeny(h: &Open, l: &List, sid: &Sid, path: &Path) -> Result<(), String> {
+    for i in (0..unsafe { (*l.acl).AceCount } as u32).rev() {
+        let mut p = null_mut();
+        if unsafe { GetAce(l.acl, i, &mut p) } == 0 {
+            continue;
+        }
+        let a = unsafe { &*(p as *const ACCESS_DENIED_ACE) };
+        let ours = a.Header.AceType == DENIED && a.Header.AceFlags & INHERITED_ACE as u8 == 0 && unsafe { EqualSid(&raw const a.SidStart as PSID, sid.ptr()) } != 0;
+        if ours && unsafe { DeleteAce(l.acl, i) } == 0 {
+            return Err(last("permissions of", path));
+        }
+    }
+    write(h, l, l.acl, path)
+}
+
+fn write(h: &Open, l: &List, acl: *const ACL, path: &Path) -> Result<(), String> {
     // a file that inherits nothing goes on inheriting nothing
     let (mut control, mut rev) = (0, 0);
     unsafe { GetSecurityDescriptorControl(l.sd, &mut control, &mut rev) };
     let keep = if control & SE_DACL_PROTECTED != 0 { PROTECTED_DACL_SECURITY_INFORMATION } else { 0 };
-    let e = unsafe { SetSecurityInfo(h.0, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | keep, null_mut(), null_mut(), new, null()) };
-    unsafe { LocalFree(new.cast()) };
-    if e == ERROR_SUCCESS { Ok(()) } else { Err(format!("permissions of {}: error {e}", path.display())) }
+    match unsafe { SetSecurityInfo(h.0, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | keep, null_mut(), null_mut(), acl, null()) } {
+        ERROR_SUCCESS => Ok(()),
+        e => Err(format!("permissions of {}: error {e}", path.display())),
+    }
 }
 
 /// Everything in `top`, itself first. Links to other places are left alone: what they lead to has its own permissions.
@@ -163,7 +187,7 @@ pub(super) fn close(top: &Path, sid: &Sid) -> Result<usize, String> {
             if if p == top { s.own } else { s.closed() } {
                 return Ok(false);
             }
-            change(&h, &l, sid, DENY_ACCESS, dir, p)?;
+            deny(&h, &l, sid, dir, p)?;
             if said(&read(&h, p)?, sid).own { Ok(true) } else { Err(format!("{} is still open", p.display())) }
         });
         match done {
@@ -178,10 +202,10 @@ pub(super) fn close(top: &Path, sid: &Sid) -> Result<usize, String> {
 /// Takes every entry for the account away again.
 pub(super) fn reopen(top: &Path, sid: &Sid) -> Result<(), String> {
     let mut failed = None;
-    walk(top, &mut |p, dir| {
+    walk(top, &mut |p, _| {
         let done = open(p).and_then(|h| {
             let l = read(&h, p)?;
-            if said(&l, sid).own { change(&h, &l, sid, REVOKE_ACCESS, dir, p) } else { Ok(()) }
+            if said(&l, sid).own { undeny(&h, &l, sid, p) } else { Ok(()) }
         });
         if let Err(e) = done {
             failed = failed.take().or(Some(e));

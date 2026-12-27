@@ -133,8 +133,8 @@ pub fn clear() {
     }
 }
 
-/// The list or a switch for it changed.
-pub(crate) fn tell() {
+/// The list or a switch for it changed, or something else that the bar shows.
+pub fn tell() {
     unsafe { PostMessageW(HWND_BROADCAST, msg(), 0, 0) };
 }
 

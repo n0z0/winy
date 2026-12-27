@@ -48,7 +48,7 @@ pub(super) unsafe fn stroke_arc(g: *mut windows_sys::Win32::Graphics::GdiPlus::G
     }
 }
 
-unsafe fn stroke_round_box(g: *mut windows_sys::Win32::Graphics::GdiPlus::GpGraphics, pen: *mut windows_sys::Win32::Graphics::GdiPlus::GpPen, x: f32, y: f32, w: f32, h: f32, d: f32) {
+pub(super) unsafe fn stroke_round_box(g: *mut windows_sys::Win32::Graphics::GdiPlus::GpGraphics, pen: *mut windows_sys::Win32::Graphics::GdiPlus::GpPen, x: f32, y: f32, w: f32, h: f32, d: f32) {
     use windows_sys::Win32::Graphics::GdiPlus::*;
     unsafe {
         let mut path = null_mut();
@@ -207,13 +207,9 @@ pub(super) unsafe fn draw_card_art(dc: HDC, r: RECT, idx: usize, badge: Badge, i
                     GdipDeletePath(pf);
                 }
                 12 => super::contacts::globe(g, pen, &ax, &ay, k),
+                13 => super::lend::person(g, pen, &ax, &ay, k),
                 11 => super::notices::bell(g, pen, &ax, &ay, k),
-                10 => {
-                    // Known leaks: a padlock
-                    stroke_round_box(g, pen, ax(5.0), ay(10.6), 14.0 * k, 9.6 * k, 3.6 * k);
-                    stroke_arc(g, pen, ax(12.0), ay(8.4), 4.2 * k, 180.0, 180.0, false);
-                    stroke_poly(g, pen, &[(ax(12.0), ay(14.2)), (ax(12.0), ay(16.6))], false);
-                }
+                10 => super::shield::padlock(g, pen, &ax, &ay, k),
                 9 => {
                     // Starts by itself: a circle with the play sign
                     stroke_arc(g, pen, ax(12.0), ay(12.0), 8.6 * k, 0.0, 360.0, true);

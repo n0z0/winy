@@ -217,6 +217,15 @@ pub(super) fn rows() -> Vec<Row> {
     out
 }
 
+/// The card's picture: a padlock.
+pub(super) unsafe fn padlock(g: *mut windows_sys::Win32::Graphics::GdiPlus::GpGraphics, pen: *mut windows_sys::Win32::Graphics::GdiPlus::GpPen, ax: &dyn Fn(f32) -> f32, ay: &dyn Fn(f32) -> f32, k: f32) {
+    unsafe {
+        super::icons::stroke_round_box(g, pen, ax(5.0), ay(10.6), 14.0 * k, 9.6 * k, 3.6 * k);
+        super::icons::stroke_arc(g, pen, ax(12.0), ay(8.4), 4.2 * k, 180.0, 180.0, false);
+        super::icons::stroke_poly(g, pen, &[(ax(12.0), ay(14.2)), (ax(12.0), ay(16.6))], false);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -50,7 +50,7 @@ pub(crate) fn items_text(k: usize) -> String {
         Lang::Fr => format!("{k} élément{}", if k == 1 { "" } else { "s" }),
         Lang::De => format!("{k} Element{}", if k == 1 { "" } else { "e" }),
         Lang::Es => format!("{k} elemento{}", if k == 1 { "" } else { "s" }),
-        Lang::En | Lang::Cs => format!("{k} item{}", if k == 1 { "" } else { "s" }),
+        Lang::En | Lang::Cs | Lang::Id => format!("{k} item{}", if k == 1 { "" } else { "s" }),
     }
 }
 

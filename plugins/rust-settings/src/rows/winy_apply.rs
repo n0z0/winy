@@ -4,7 +4,7 @@ use super::*;
 use super::winy_updates::{WR_CHECK, WrCheck};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ElevatedErr {
+pub(crate) enum ElevatedErr {
     Missing,
     Canceled,
     Blocked,
@@ -12,7 +12,7 @@ enum ElevatedErr {
 }
 
 /// Runs `exe` with `args_str` silently elevated (`runas` + `SW_HIDE`), distinguishing user cancel vs antivirus/missing exe.
-fn run_elevated_hidden(exe: &std::path::Path, args_str: &str) -> Result<u32, ElevatedErr> {
+pub(crate) fn run_elevated_hidden(exe: &std::path::Path, args_str: &str) -> Result<u32, ElevatedErr> {
     use windows_sys::Win32::{
         Foundation::GetLastError,
         System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject},

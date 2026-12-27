@@ -64,6 +64,24 @@ $t = [Diagnostics.Stopwatch]::StartNew(); $null = New-Item -ItemType Directory "
 Check ((Winy $new 'lend', 'check') -eq 0 -and $t.Elapsed.TotalSeconds -lt 15) "5000 more files: $([int]$t.ElapsedMilliseconds) ms"
 Remove-Item "$o\many" -Recurse
 
+Write-Host '== handing over'
+$key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI'
+$home2 = (Get-CimInstance Win32_UserProfile | Where-Object SID -eq "$($user.SID)").LocalPath
+Check ([bool](Get-ChildItem "$home2\Desktop\*.lnk" -ErrorAction SilentlyContinue)) "a way back is on its desktop ($home2)"
+$t = Get-ScheduledTask 'Winy-lend' -ErrorAction SilentlyContinue
+Check ($t -and $t.Principal.UserId -in 'SYSTEM', 'S-1-5-18' -and -not $t.Triggers) 'the task that changes the account runs only when asked'
+# when the change of accounts is forbidden nothing may be handed over
+$policy = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+Set-ItemProperty $policy HideFastUserSwitching 1 -Type DWord
+Check ((Winy $new 'lend', 'enter') -ne 0 -and (Get-ItemProperty $key).SelectedUserSID -ne "$($user.SID)") "a rule against it is said, nothing changes: $said"
+Remove-ItemProperty $policy HideFastUserSwitching
+$screen = { (query session 2>$null | Select-String 'console') -replace '\s+', ' ' }
+Write-Host "    before: $(& $screen)"
+Check ((Winy $new 'lend', 'enter') -eq 0) "handed over: $said"
+Start-Sleep 6
+Check ((Get-ItemProperty $key).SelectedUserSID -eq "$($user.SID)") "the sign-in screen offers the account; now: $(& $screen); $((Install-Log 2) -replace '%0A', ' / ')"
+Check ((As-Borrower ("$o\plain.txt")) -contains "no $o\plain.txt") 'and the office files are closed'
+
 Write-Host '== off'
 Check ((Winy $new 'lend', 'off') -eq 0) "lending is over: $said"
 Check (-not (Get-LocalUser Pinjam).Enabled) 'nobody can sign in to the account'
@@ -74,4 +92,5 @@ Check (-not (Permissions | Where-Object { $_ -match $sid })) 'no entry for the a
 Check (-not ($diff | Where-Object { $_.InputObject -notmatch '^moved\.txt' })) "the permissions are as before: $(($diff | Select-Object -First 4 | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }) -join ' // ')"
 Check ((Winy $new 'lend', 'on', "`"$o`"") -eq 0 -and (Get-LocalUser Pinjam).Enabled) 'and it can be lent again'
 $null = Winy $new 'lend', 'off'
+Check (-not (Get-ScheduledTask 'Winy-lend' -ErrorAction SilentlyContinue)) 'the task is gone'
 Finish 'lending the PC'

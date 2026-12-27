@@ -158,12 +158,18 @@ pub(super) fn cards() -> Vec<CardInfo> {
             badge: Badge::None,
             target: CardTarget::View(SecView::Contacts),
         },
+        CardInfo {
+            title: lend::title(),
+            sub: lend::summary(),
+            badge: Badge::None,
+            target: CardTarget::View(SecView::Lend),
+        },
     ]
 }
 
 pub(super) const CARD_TOP: i32 = HEAD + 20;
 pub(super) const CARD_H: i32 = 176;
-pub(super) const CARDS_N: usize = 13;
+pub(super) const CARDS_N: usize = 14;
 pub(super) const CARD_GAP: i32 = 14;
 
 pub(super) fn grid_cols(area_logical: i32) -> usize {

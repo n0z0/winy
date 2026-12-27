@@ -130,7 +130,12 @@ pub fn rewrite(ours: impl Fn(&str) -> bool, to: impl Fn(&str) -> Option<String>)
             let logon = if system { TASK_LOGON_SERVICE_ACCOUNT } else { TASK_LOGON_INTERACTIVE_TOKEN };
             let rights = unsafe { t.GetSecurityDescriptor(4) }.map(VARIANT::from).unwrap_or_default(); // 4 = the access list
             let put = |sddl: &VARIANT| unsafe { folder.RegisterTask(&name, &BSTR::from(&new), TASK_CREATE_OR_UPDATE.0, &v, &v, logon, sddl) };
-            put(&rights).or_else(|_| put(&v)).map(|_| true)
+            let off = unsafe { t.Enabled() }.is_ok_and(|on| on == VARIANT_FALSE);
+            let made = put(&rights).or_else(|_| put(&v))?;
+            if off {
+                unsafe { made.SetEnabled(VARIANT_FALSE) }?; // a drive somebody took out of the search stays out
+            }
+            Ok(true)
         });
         match r {
             Ok(changed) => n += changed as usize,

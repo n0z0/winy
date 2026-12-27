@@ -60,7 +60,7 @@ foreach ($o in $pairs.Values) { Check (Test-Path "$pf\$o") "before: $o" }
 if ($bad.Count) { throw 'the old release did not install here: nothing to test' }
 Get-ScheduledTask 'Winy-update' -ErrorAction SilentlyContinue | Disable-ScheduledTask | Out-Null # its hour could come up in the middle
 $off = Tasks | Where-Object TaskName -like 'rs-search-*' | Select-Object -Last 1
-$off | Disable-ScheduledTask | Out-Null
+if ($off) { $off | Disable-ScheduledTask | Out-Null; Write-Host "    switched off: $($off.TaskName), then $((Get-ScheduledTask $off.TaskName).State)" }
 "1`tC:\a`tC:\.rs-du-quarantine\1\0_a" | Set-Content "$pf\rtaskmgr\quarantine-C.tsv"
 $night = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 Set-ItemProperty $night 'WinyNightLight' "`"$pf\rust-settings\rust-settings.exe`" --nightlight"
@@ -89,7 +89,7 @@ foreach ($t in $tasks) {
     Check ($t.Actions[0].Execute -match '\\winy-[a-z]+\\winy-[a-z]+\.exe') "task $($t.TaskName): $($t.Actions[0].Execute) $($t.Actions[0].Arguments)"
     Check ((Rights $t.TaskName) -eq $rights[$t.TaskName]) "task $($t.TaskName): same rights"
 }
-if ($off) { Check ((Get-ScheduledTask $off.TaskName).State -eq 'Disabled') 'a task switched off stays off' }
+if ($off) { $o = Get-ScheduledTask $off.TaskName; Check (-not $o.Settings.Enabled) "a task switched off stays off ($($o.TaskName): $($o.State), enabled $($o.Settings.Enabled))" }
 Check ((Get-ItemProperty $ifeo).Debugger -eq "`"$pf\winy-taskmgr\winy-taskmgr.exe`"") 'Ctrl+Shift+Esc'
 Check ((Default-Value $verb) -eq "`"$pf\winy-explorer\winy-explorer.exe`" `"%1`"") 'folders open in Winy Explorer'
 Check ((Get-ItemProperty $night).WinyNightLight -eq "`"$pf\winy-settings\winy-settings.exe`" --nightlight") 'night light at sign-in'
@@ -115,7 +115,7 @@ Check (-not (Test-Path "$pf\winy-files\rs-files.exe")) 'gone: rs-files.exe'
 Check (@(Get-Content "$pf\winy-taskmgr\quarantine-C.tsv" | Where-Object { $_ }).Count -eq 2) 'the quarantine list came along, with the late line'
 
 Write-Host '== the new programs run'
-Tasks | Where-Object { $_.TaskName -like 'rs-search-*' -and $_.State -ne 'Disabled' } | ForEach-Object { Stop-ScheduledTask $_.TaskName; Start-ScheduledTask $_.TaskName }
+Tasks | Where-Object { $_.TaskName -like 'rs-search-*' -and $_.Settings.Enabled } | ForEach-Object { Stop-ScheduledTask $_.TaskName; Start-ScheduledTask $_.TaskName }
 Start-ScheduledTask 'rs-overlay'
 Start-Sleep 12
 foreach ($n in 'winy-search', 'winy-shell') { Check (Get-Process $n -ErrorAction SilentlyContinue) "running: $n" }

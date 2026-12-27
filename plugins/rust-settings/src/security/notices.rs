@@ -30,21 +30,21 @@ fn what(k: Kind) -> &'static str {
         Kind::Autorun => t!("Теперь запускается само", "Now starts by itself", ja: "自動で起動するようになりました", pt: "Agora inicia sozinho", zh: "现在会自行启动", es: "Ahora se inicia solo", de: "Startet jetzt von selbst", fr: "Démarre maintenant tout seul", tr: "Artık kendiliğinden başlıyor", tw: "現在會自行啟動", ko: "이제 스스로 시작됨", uk: "Тепер запускається саме"),
         Kind::Camera => t!("Впервые включила камеру", "Used the camera for the first time", ja: "カメラを初めて使用", pt: "Usou a câmera pela primeira vez", zh: "首次使用摄像头", es: "Usó la cámara por primera vez", de: "Hat zum ersten Mal die Kamera benutzt", fr: "A utilisé la caméra pour la première fois", tr: "Kamerayı ilk kez kullandı", tw: "首次使用攝影機", ko: "카메라를 처음 사용함", uk: "Уперше ввімкнула камеру"),
         Kind::Mic => t!("Впервые включила микрофон", "Used the microphone for the first time", ja: "マイクを初めて使用", pt: "Usou o microfone pela primeira vez", zh: "首次使用麦克风", es: "Usó el micrófono por primera vez", de: "Hat zum ersten Mal das Mikrofon benutzt", fr: "A utilisé le micro pour la première fois", tr: "Mikrofonu ilk kez kullandı", tw: "首次使用麥克風", ko: "마이크를 처음 사용함", uk: "Уперше ввімкнула мікрофон"),
+        Kind::Usage => t!("Отправила данные об использовании", "Sent usage data", ja: "利用データを送信しました", pt: "Enviou dados de uso", zh: "发送了使用数据", es: "Envió datos de uso", de: "Hat Nutzungsdaten gesendet", fr: "A envoyé des données d’utilisation", tr: "Kullanım verisi gönderdi", tw: "傳送了使用資料", ko: "사용 데이터를 보냄", uk: "Надіслала дані про використання"),
         Kind::Upload => t!("Отправка файла на сайт, где его может прочитать кто угодно", "A file upload to a site where anyone can read it", ja: "誰でも読めるサイトへのファイルのアップロード", pt: "Envio de arquivo a um site onde qualquer um pode lê-lo", zh: "向任何人都能读取的网站上传文件", es: "Subida de un archivo a un sitio donde cualquiera puede leerlo", de: "Datei-Upload auf eine Seite, auf der sie jeder lesen kann", fr: "Envoi d’un fichier vers un site où tout le monde peut le lire", tr: "Herkesin okuyabildiği bir siteye dosya yükleme", tw: "將檔案上傳到任何人都能讀取的網站", ko: "누구나 읽을 수 있는 사이트에 파일 업로드", uk: "Надсилання файлу на сайт, де його може прочитати будь-хто"),
     }
 }
 
-/// Who made it, and whether that is enough to go by.
-fn by(n: &Notice) -> (String, Tone) {
-    match n.by.as_str() {
+/// Who made it. A valid signature proves that and nothing else, so it is not good news by itself, whoever it is from.
+pub(super) fn by(code: &str) -> (String, Tone) {
+    match code {
         "" => (Trust::Unknown.text(), Tone::Off),
         "winy" => ("Winy".into(), Tone::Good),
         "tool" => (runs_command(), Tone::Todo),
         code => {
             let trust = Trust::from_code(code);
             let tone = match trust {
-                Trust::Signed(_) => Tone::Good,
-                Trust::Unknown => Tone::Off,
+                Trust::Signed(_) | Trust::Unknown => Tone::Off,
                 _ => Tone::Todo,
             };
             (trust.text(), tone)
@@ -60,7 +60,7 @@ fn how(code: &str) -> Option<&'static str> {
 fn short(n: &Notice) -> String {
     let last = |s: &str| s.rsplit('\\').next().unwrap_or(s).to_string();
     let (name, file) = (last(&n.name), last(&n.file));
-    tail(&if file.is_empty() || name.eq_ignore_ascii_case(&file) { name } else { format!("{name} ({file})") }, 48)
+    tail(&if file.is_empty() || name.to_lowercase().starts_with(&file.to_lowercase()) { name } else { format!("{name} ({file})") }, 48)
 }
 
 fn day_name(date: &str, today: &str, yesterday: &str) -> String {
@@ -79,16 +79,19 @@ fn details(out: &mut Vec<Row>, n: &Notice) {
     if n.kind == Kind::Upload {
         return;
     }
-    let (who, tone) = by(n);
+    let (who, tone) = by(&n.by);
     out.push(Row::State(t!("Кто сделал", "Made by", ja: "作成者", pt: "Feito por", zh: "制作者", es: "Creado por", de: "Hersteller", fr: "Créé par", tr: "Yapan", tw: "製作者", ko: "만든 곳", uk: "Хто зробив").into(), who, tone));
     // a valid signature settles it: the name then belongs to the maker who signed
-    if let Some(real) = notices::lookalike(&n.file).filter(|_| !matches!(tone, Tone::Good)) {
+    if let Some(real) = notices::lookalike(&n.file).filter(|_| n.by != "winy" && !n.by.starts_with('+')) {
         out.push(Row::State(tf!("Похоже на {real} из Windows, но это не она", "Looks like {real} of Windows, but is not", ja: "Windows の {real} に似ていますが別物です", pt: "Parece o {real} do Windows, mas não é", zh: "像 Windows 的 {real}，但不是", es: "Parece {real} de Windows, pero no lo es", de: "Ähnelt {real} von Windows, ist es aber nicht", fr: "Ressemble à {real} de Windows, mais ne l’est pas", tr: "Windows’un {real} dosyasına benziyor, ama değil", tw: "像 Windows 的 {real}，但不是", ko: "Windows의 {real}과 비슷하지만 다릅니다", uk: "Схоже на {real} з Windows, але це не вона"), t!("Стоит проверить", "Worth a check", ja: "要確認", pt: "Vale verificar", zh: "值得检查", es: "Conviene comprobar", de: "Prüfen", fr: "À vérifier", tr: "Kontrol edin", tw: "值得檢查", ko: "확인 필요", uk: "Варто перевірити").into(), Tone::Todo));
     }
     if !n.file.is_empty() {
         out.push(Row::Info(t!("Файл", "File", ja: "ファイル", pt: "Arquivo", zh: "文件", es: "Archivo", de: "Datei", fr: "Fichier", tr: "Dosya", tw: "檔案", ko: "파일", uk: "Файл").into(), tail(&n.file, 66)));
     }
-    if !n.command.is_empty() && !n.command.trim_matches('"').eq_ignore_ascii_case(&n.file) {
+    if n.kind == Kind::Usage {
+        out.push(Row::Info(t!("Адрес", "Address", ja: "接続先", pt: "Endereço", zh: "地址", es: "Dirección", de: "Adresse", fr: "Adresse", tr: "Adres", tw: "位址", ko: "주소", uk: "Адреса").into(), n.command.clone()));
+        out.push(Row::Item(format!("{}…", super::contacts::title()), String::new(), Cmd::ContactsOpen));
+    } else if !n.command.is_empty() && !n.command.trim_matches('"').eq_ignore_ascii_case(&n.file) {
         out.push(Row::Info(t!("Команда", "Command", ja: "コマンド", pt: "Comando", zh: "命令", es: "Comando", de: "Befehl", fr: "Commande", tr: "Komut", tw: "命令", ko: "명령", uk: "Команда").into(), tail(&n.command, 66)));
     }
     if !n.file.is_empty() {
@@ -100,7 +103,7 @@ fn details(out: &mut Vec<Row>, n: &Notice) {
 }
 
 /// The details belong to the line above them.
-fn indent(row: &mut Row) {
+pub(super) fn indent(row: &mut Row) {
     if let Row::Info(s, _) | Row::Item(s, _, _) | Row::State(s, _, _) = row {
         s.insert_str(0, "\u{2003}\u{2003}");
     }
@@ -132,7 +135,7 @@ pub(super) fn rows() -> Vec<Row> {
             day = date;
         }
         let shown = open.contains(&n.at);
-        let who = if n.kind == Kind::Upload { String::new() } else { format!("  ·  {}", by(n).0) };
+        let who = if n.kind == Kind::Upload { String::new() } else { format!("  ·  {}", by(&n.by).0) };
         out.push(Row::Item(short(n), format!("{time}{who}"), Cmd::Notice(n.at, shown)));
         if shown {
             let from = out.len();

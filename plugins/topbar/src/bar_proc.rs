@@ -14,6 +14,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
     }
     if msg != 0 && msg == winy_common::notices::msg() && BAR.load(Relaxed) == hwnd as isize {
         noticed::sync(hwnd); // read or emptied in Settings
+        contacts::follow(hwnd);
         return 0;
     }
     if msg != 0 && msg == winy_common::quiet::msg() {
@@ -247,6 +248,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
         WM_DESTROY => {
             dim::shutdown(hwnd);
             lang::stop();
+            contacts::stop();
             drop_target::uninstall(hwnd);
             let mut ab: APPBARDATA = zeroed();
             ab.cbSize = size_of::<APPBARDATA>() as u32;

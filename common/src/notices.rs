@@ -13,9 +13,11 @@ pub enum Kind {
     Mic,
     /// A site where anyone can read what is uploaded.
     Upload,
+    /// Sends how it is used to its maker, see `contacts`.
+    Usage,
 }
 
-const KINDS: [(Kind, &str); 4] = [(Kind::Autorun, "autorun"), (Kind::Camera, "camera"), (Kind::Mic, "mic"), (Kind::Upload, "upload")];
+const KINDS: [(Kind, &str); 5] = [(Kind::Usage, "usage"), (Kind::Autorun, "autorun"), (Kind::Camera, "camera"), (Kind::Mic, "mic"), (Kind::Upload, "upload")];
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Notice {
@@ -71,7 +73,7 @@ fn with(old: &str, new: &[Notice], now: u64, when: &str) -> String {
 }
 
 /// Local time, `back` days ago.
-fn local(back: u64) -> String {
+pub(crate) fn local(back: u64) -> String {
     use windows_sys::Win32::{Foundation::{FILETIME, SYSTEMTIME}, System::{SystemInformation::GetLocalTime, Time::{FileTimeToSystemTime, SystemTimeToFileTime}}};
     unsafe {
         let mut t: SYSTEMTIME = std::mem::zeroed();
@@ -131,7 +133,8 @@ pub fn clear() {
     }
 }
 
-fn tell() {
+/// The list or a switch for it changed.
+pub(crate) fn tell() {
     unsafe { PostMessageW(HWND_BROADCAST, msg(), 0, 0) };
 }
 

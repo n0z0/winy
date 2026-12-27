@@ -35,7 +35,7 @@ pub(super) fn shown_cards() -> Rc<Vec<CardInfo>> {
 pub(crate) fn all_good() -> Option<bool> {
     let list = cards();
     def_snapshot()?;
-    Some(!list.iter().any(|c| c.badge == Badge::Warn && !matches!(c.target, CardTarget::View(SecView::History | SecView::Notices))))
+    Some(!list.iter().any(|c| c.badge == Badge::Warn && !matches!(c.target, CardTarget::View(SecView::History | SecView::Notices | SecView::Contacts))))
 }
 
 pub(super) fn cards() -> Vec<CardInfo> {
@@ -152,12 +152,18 @@ pub(super) fn cards() -> Vec<CardInfo> {
             badge: if noticed.1 { Badge::Warn } else { Badge::None },
             target: CardTarget::View(SecView::Notices),
         },
+        CardInfo {
+            title: contacts::title(),
+            sub: contacts::summary(),
+            badge: Badge::None,
+            target: CardTarget::View(SecView::Contacts),
+        },
     ]
 }
 
 pub(super) const CARD_TOP: i32 = HEAD + 20;
 pub(super) const CARD_H: i32 = 176;
-pub(super) const CARDS_N: usize = 12;
+pub(super) const CARDS_N: usize = 13;
 pub(super) const CARD_GAP: i32 = 14;
 
 pub(super) fn grid_cols(area_logical: i32) -> usize {

@@ -99,6 +99,7 @@ The taskbar replacement. `main.rs` declares modules, Win+X tables, and `main`, w
 | `tray/order.rs` | tray icon clicks, bar vs overflow ordering, and persisted overflow order. |
 | `tray/proc.rs` | tray host window procedure, appbar queries, and icon bounds. |
 | `tray_icon.rs` | The rule for a tray icon update (NIF_ICON), kept free of Windows types so it can be tested on any host. |
+| `contacts/` | which program contacts which address and how much it sends, from Windows' own event trace (`etw.rs`), every program alike, whoever signed it; `who.rs` names the program. What a person visits in a browser is left out |
 | `noticed.rs` | notices about other programs: a click opens their page in Settings, a mark in the tray stays until it was looked at. Every one is kept with `common::notices::add` |
 | `autoruns.rs` | the notice when something new starts by itself (`common::autoruns`) |
 | `sensors.rs` | the dot in the tray while the camera or microphone is in use, the notice of a first use (`common::sensors`) |

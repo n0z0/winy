@@ -206,6 +206,7 @@ pub(super) unsafe fn draw_card_art(dc: HDC, r: RECT, idx: usize, badge: Badge, i
                     GdipDrawPath(g, pen, pf);
                     GdipDeletePath(pf);
                 }
+                12 => super::contacts::globe(g, pen, &ax, &ay, k),
                 11 => super::notices::bell(g, pen, &ax, &ay, k),
                 10 => {
                     // Known leaks: a padlock
@@ -241,8 +242,7 @@ pub(super) unsafe fn draw_card_art(dc: HDC, r: RECT, idx: usize, badge: Badge, i
         let ring_r = badge_r + (2.2 * s).round().max(2.0);
         match badge {
             Badge::Ok => {
-                fill_disc(g, cx, cy, ring_r, bg);
-                fill_disc(g, cx, cy, badge_r, rgb(46, 176, 67));
+                [(ring_r, bg), (badge_r, rgb(46, 176, 67))].into_iter().for_each(|(r, c)| fill_disc(g, cx, cy, r, c));
                 let wpen = make_round_pen(rgb(255, 255, 255), 1.85 * s);
                 if !wpen.is_null() {
                     stroke_poly(g, wpen, &[

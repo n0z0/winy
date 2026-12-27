@@ -53,6 +53,7 @@ enum SecView {
     Autoruns,
     Shield,
     Notices,
+    Contacts,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,7 +137,7 @@ pub(super) fn page_title() -> String {
     title_of(VIEW.get())
 }
 
-const VIEWS: [SecView; 9] = [SecView::Notices, SecView::Threats, SecView::Firewall, SecView::AppBrowser, SecView::Device, SecView::History, SecView::Sensors, SecView::Autoruns, SecView::Shield];
+const VIEWS: [SecView; 10] = [SecView::Contacts, SecView::Notices, SecView::Threats, SecView::Firewall, SecView::AppBrowser, SecView::Device, SecView::History, SecView::Sensors, SecView::Autoruns, SecView::Shield];
 
 /// The titles of the sub-pages, for the search.
 pub(super) fn view_titles() -> Vec<String> {
@@ -145,12 +146,20 @@ pub(super) fn view_titles() -> Vec<String> {
 
 /// A sentence under the title instead of the names of the page's groups.
 pub(super) fn page_note() -> Option<String> {
-    (VIEW.get() == SecView::Notices).then(notices::about)
+    match VIEW.get() {
+        SecView::Notices => Some(notices::about()),
+        SecView::Contacts => Some(contacts::about()),
+        _ => None,
+    }
 }
 
 /// The page behind the notices on the bar.
 pub(super) fn open_notices() {
     VIEW.set(SecView::Notices);
+}
+
+pub(super) fn open_contacts() {
+    VIEW.set(SecView::Contacts);
 }
 
 /// Opens the sub-page with this title (none has an empty one: the cards stay).
@@ -164,6 +173,7 @@ fn title_of(view: SecView) -> String {
     match view {
         SecView::Home => t!("Безопасность", "Security at a glance", ja: "セキュリティの概要", pt: "Segurança em detalhes", zh: "安全概览", es: "Seguridad de un vistazo", de: "Sicherheit auf einen Blick", fr: "Sécurité en un coup d’œil", tr: "Bir bakışta güvenlik", tw: "安全性概覽", ko: "한눈에 보는 보안", uk: "Огляд безпеки").into(),
         SecView::Notices => notices::title(),
+        SecView::Contacts => contacts::title(),
         SecView::Threats => t!("Защита от вирусов и угроз", "Virus & threat protection", ja: "ウイルスと脅威の防止", pt: "Proteção contra vírus e ameaças", zh: "病毒和威胁防护", es: "Protección contra virus y amenazas", de: "Viren- & Bedrohungsschutz", fr: "Protection contre les virus et menaces", tr: "Virüs ve tehdit koruması", tw: "病毒與威脅防護", ko: "바이러스 및 위협 방지", uk: "Захист від вірусів і загроз").into(),
         SecView::Firewall => t!("Брандмауэр и защита сети", "Firewall & network protection", ja: "ファイアウォールとネットワーク保護", pt: "Firewall e proteção de rede", zh: "防火墙和网络保护", es: "Firewall y protección de red", de: "Firewall & Netzwerkschutz", fr: "Pare-feu et protection réseau", tr: "Güvenlik duvarı ve ağ koruması", tw: "防火牆與網路防護", ko: "방화벽 및 네트워크 보호", uk: "Брандмауер і захист мережі").into(),
         SecView::AppBrowser => t!("Управление приложениями и браузером", "App & browser control", ja: "アプリとブラウザー コントロール", pt: "Controle de aplicativos e navegador", zh: "应用和浏览器控制", es: "Control de aplicaciones y navegador", de: "App- & Browsersteuerung", fr: "Contrôle des applications et du navigateur", tr: "Uygulama ve tarayıcı denetimi", tw: "應用程式與瀏覽器控制", ko: "앱 및 브라우저 컨트롤", uk: "Керування програмами та браузером").into(),
@@ -194,6 +204,7 @@ mod ops;
 mod paint;
 mod rows;
 mod autoruns;
+mod contacts;
 mod notices;
 mod sensors;
 mod shield;
@@ -208,6 +219,7 @@ pub(super) use ops::run_cli;
 pub(super) use paint::{paint_home, subtitle};
 pub(super) use rows::{on_label, rows};
 pub(super) use autoruns::{autorun_all, autorun_manage, autorun_warn};
+pub(super) use contacts::{contact, contacts_clear, contacts_keep};
 pub(super) use notices::{notice, notice_file, notices_clear};
 pub(super) use sensors::sensor_warn;
 pub(super) use shield::{shield, shield_all};

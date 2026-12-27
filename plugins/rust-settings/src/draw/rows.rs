@@ -78,8 +78,9 @@ pub(super) unsafe fn paint_rows(mem: HDC, a: &App, t: Theme, view: RECT, scroll:
                     switch(i, inner, r, v);
                 }
                 Row::Info(label, value) => {
-                    // the label keeps what it needs (up to half the row), the value gets the rest
-                    let lw = text_width(mem, body, label).min((inner.right - inner.left) / 2);
+                    // the label keeps what it needs (up to half the row, all of it when alone), the value gets the rest
+                    let whole = inner.right - inner.left;
+                    let lw = text_width(mem, body, label).min(if value.is_empty() { whole } else { whole / 2 });
                     ink.body(14.5, label, RECT { right: inner.left + lw, ..inner }, t.fg, DT_LEFT);
                     ink.body(14.5, value, RECT { left: inner.left + lw + p(16), ..inner }, t.dim, DT_RIGHT);
                 }
@@ -210,7 +211,7 @@ pub(super) unsafe fn paint_rows(mem: HDC, a: &App, t: Theme, view: RECT, scroll:
                         Some(true) => ("\u{E73E}", color),
                         Some(false) => ("\u{E76C}", color),
                         // a notice opens in place
-                        None => (if let Cmd::Notice(_, open) = cmd { if *open { "\u{E70E}" } else { "\u{E70D}" } } else { "\u{E76C}" }, t.dim),
+                        None => (if let Cmd::Notice(_, open) | Cmd::Contact(_, open) = cmd { if *open { "\u{E70E}" } else { "\u{E70D}" } } else { "\u{E76C}" }, t.dim),
                     };
                     ink.icon(13.0, glyph, inner, icon_ink, DT_RIGHT);
                     }

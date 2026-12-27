@@ -19,6 +19,8 @@ public static class E {
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool r);
   [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  public static int Owner(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return (int)p; }
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint f);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
@@ -64,6 +66,12 @@ function Under-Menu([bool]$whole) {
     @{ menu = $menu; worst = [Math]::Max([Math]::Abs($provoked - $before), [Math]::Abs($during - $before)); text = "$(if ($whole) { 'whole screen' } else { 'window' }): $before before, $provoked when provoked, $during under the menu; menu $menu; $seen" }
 }
 
+# a new Windows 11 asks for an account, over everything
+if ([E]::Title([E]::GetForegroundWindow()) -eq 'Microsoft account') {
+    $p = Get-Process -Id ([E]::Owner([E]::GetForegroundWindow())); Stop-Process $p -Force -ErrorAction SilentlyContinue; Start-Sleep 3
+    Write-Host "::notice title=account::it was asked for by $($p.Name); in front now: $([E]::Title([E]::GetForegroundWindow()))"
+}
+
 Write-Host '== the last release'
 $last = Latest-Release; $old = Join-Path $tmp 'before.exe'
 Invoke-WebRequest "https://github.com/n0z0/winy/releases/download/$last/Winy.exe" -OutFile $old -UseBasicParsing
@@ -72,7 +80,7 @@ $m = foreach ($w in $false, $true) { (Under-Menu $w).text }
 Write-Host "::notice title=title bar in ${last}::$($m -join '%0A')"
 
 Write-Host '== the title bar'
-if ((Winy $new 'update', 'rust-explorer-app') -ne 0) { throw $said } # install leaves alone what is there
+if ((Winy $new 'update', 'rust-explorer-app', '--yes') -ne 0) { throw $said } # install leaves alone what is there
 $built = "$root\payload\winy-explorer.exe"
 if ((Get-FileHash $exe).Hash -ne (Get-FileHash $built).Hash) { throw "$exe is not the one of this build" }
 foreach ($w in $false, $true) {

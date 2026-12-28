@@ -8,9 +8,11 @@
 // What Tiny11 cuts out of the image, done on a running system: bundled Store apps (installed and provisioned, so new
 // users do not get them back) and the telemetry scheduled tasks. Never touched: the Store, Settings, the shell hosts,
 // runtimes and everything in PROTECTED. Reinstalling an app means Store or winget; deleted tasks do not come back.
+mod apps;
 mod junk;
 mod left;
 mod limited;
+use apps::{Item, found, provisioned, remove};
 use junk::is_junk;
 use left::Left;
 use limited::End;
@@ -22,69 +24,11 @@ const APP_TIME: Duration = Duration::from_secs(3 * 60);
 /// After this many apps in a row without an answer Windows' app service itself is stuck: the rest would wait as well.
 const GIVE_UP: usize = 2;
 
-enum Item {
-    Appx { full: String, name: String },
-    Prov { pkg: String, name: String },
-}
-
 fn run(prog: &str, args: &[&str]) -> (bool, String) {
     match limited::run(prog, args, Duration::from_secs(5 * 60)) {
         End::Done(ok, out) => (ok, out),
         End::Late | End::Skipped => (false, String::new()),
     }
-}
-
-fn ps(script: &str, limit: Duration) -> End {
-    limited::run("powershell", &["-NoProfile", "-NonInteractive", "-Command", script], limit)
-}
-
-impl Item {
-    /// What left.rs calls it.
-    fn key(&self) -> String {
-        match self {
-            Item::Appx { name, .. } => format!("appx|{name}"),
-            Item::Prov { name, .. } => format!("prov|{name}"),
-        }
-    }
-}
-
-/// Removes one app; the reason of a failure is its output.
-fn remove(i: &Item) -> End {
-    let command = match i {
-        Item::Appx { full, .. } => format!("Remove-AppxPackage -Package '{full}' -AllUsers -ErrorAction Stop"),
-        Item::Prov { pkg, .. } => format!("Remove-AppxProvisionedPackage -Online -PackageName '{pkg}' -ErrorAction Stop | Out-Null"),
-    };
-    ps(&format!("try {{ {command} }} catch {{ $_.Exception.Message; exit 1 }}"), APP_TIME)
-}
-
-/// `appx|FullName|Name|NonRemovable` and `prov|PackageName|DisplayName` lines of the listing script.
-fn parse(out: &str) -> Vec<Item> {
-    let mut v = vec![];
-    for l in out.lines().map(str::trim) {
-        let f: Vec<&str> = l.split('|').collect();
-        // a name with a quote would break out of the removal command: such a package is left alone
-        if f.iter().any(|x| x.contains('\'')) {
-            continue;
-        }
-        match f.as_slice() {
-            ["appx", full, name, nonremovable] if *nonremovable != "True" && is_junk(name) => v.push(Item::Appx { full: full.to_string(), name: name.to_string() }),
-            ["prov", pkg, name] if is_junk(name) => v.push(Item::Prov { pkg: pkg.to_string(), name: name.to_string() }),
-            _ => {}
-        }
-    }
-    v
-}
-
-fn found() -> Result<Vec<Item>, String> {
-    let listing = ps(r#"Get-AppxPackage -AllUsers | ForEach-Object { "appx|$($_.PackageFullName)|$($_.Name)|$($_.NonRemovable)" }; Get-AppxProvisionedPackage -Online | ForEach-Object { "prov|$($_.PackageName)|$($_.DisplayName)" }"#, APP_TIME);
-    let (ok, out) = match listing {
-        End::Done(ok, out) => (ok, out),
-        End::Late | End::Skipped => (false, String::new()),
-    };
-    if !ok && out.trim().is_empty() {
-        return Err(t!("не удалось получить список приложений (нужны права администратора)", "cannot list apps (run as administrator)", ja: "アプリの一覧を取得できません (管理者として実行してください)", pt: "não foi possível listar os aplicativos (execute como administrador)", zh: "无法列出应用（请以管理员身份运行）", es: "no se pueden listar las aplicaciones (ejecuta como administrador)", de: "Apps können nicht aufgelistet werden (als Administrator ausführen)", fr: "impossible de lister les applications (exécutez en tant qu’administrateur)", tr: "uygulamalar listelenemedi (yönetici olarak aç)", tw: "無法列出應用程式（請以系統管理員身分執行）", uk: "не вдалося отримати список програм (потрібні права адміністратора)").into());
-    }
-    Ok(parse(&out))
 }
 
 fn task_exists(t: &str) -> bool {
@@ -181,6 +125,7 @@ fn apply(od: bool, edge: bool, progress: bool, resume: bool) -> Result<(), Strin
     rest.names = items.iter().map(Item::key).collect();
     rest.save();
     let mut late = 0;
+    let mut kept: Option<Option<Vec<String>>> = None;
     for (k, i) in items.iter().enumerate() {
         if limited::stopped() {
             rest.names.clear(); // the person's own decision: not tried again
@@ -196,7 +141,8 @@ fn apply(od: bool, edge: bool, progress: bool, resume: bool) -> Result<(), Strin
             Item::Prov { name, .. } => (name, tf!("подготовлено {name}", "provisioned {name}", ja: "プロビジョニング {name}", pt: "provisionado {name}", zh: "预置应用 {name}", es: "en imagen {name}", de: "bereitgestellt {name}", fr: "application préinstallée {name}", tr: "ön yüklü {name}", tw: "預載應用程式 {name}", uk: "підготовлено {name}")),
         };
         println!("{} {}/{} {name}", if progress { "@step" } else { ">" }, k + 1, items.len());
-        let end = remove(i);
+        let gone = matches!(i, Item::Prov { pkg, .. } if kept.get_or_insert_with(provisioned).as_ref().is_some_and(|k| !k.contains(pkg)));
+        let end = if gone { End::Done(true, String::new()) } else { remove(i) };
         if matches!(end, End::Done(true, _)) || end == End::Skipped {
             rest.names.retain(|n| *n != i.key());
             rest.save();
@@ -300,6 +246,7 @@ Pulsa Enter para cerrar.", tw: "
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::apps::parse;
 
     #[test]
     fn junk_goes_and_the_system_stays() {

@@ -7,7 +7,7 @@ $ifeo = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Optio
 function Debugger($name) { (Get-ItemProperty "HKLM:\$ifeo\$name" -ErrorAction SilentlyContinue).Debugger }
 # nobody may write there, as when an antivirus says no
 function Guard($name, [bool]$on) {
-    $k = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey("$ifeo\$name", 'ReadWriteSubTree', 'None')
+    if ($on) { [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey("$ifeo\$name").Close() } # taking the rule away: the key is there, and refuses this
     $k = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("$ifeo\$name", 'ReadWriteSubTree', 'ChangePermissions, ReadPermissions')
     $acl = $k.GetAccessControl('Access')
     $rule = New-Object Security.AccessControl.RegistryAccessRule((New-Object Security.Principal.SecurityIdentifier 'S-1-1-0'), 'SetValue', 'Deny')

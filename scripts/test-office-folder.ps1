@@ -99,11 +99,13 @@ if ($at.Count -eq 2) {
     if ($at.Count -eq 2) { [U]::Click($at[0], $at[1], $false) }
     Check (Until 60 { -not (State folders) }) "it is an ordinary folder again: $(State folders)"
     Check (-not (Get-LocalUser Pinjam).Enabled) 'nobody can sign in to the account'
+    Check (Until 25 { @([U]::Windows('WinySettings')).Count -eq 1 }) "Settings shows that too: $(Seen)" # and must not come up later, among the next checks
 }
 [U]::Key(27); Close-All 'RustExplorer'; Close-All 'WinySettings'
 
 Write-Host '== a Settings window from before an update'
 Start-Process $settings; $null = Until 25 { @([U]::Windows('WinySettings')).Count -eq 1 }
+Check (@([U]::Windows('WinySettings')).Count -eq 1) "one window to start with: $(Seen)"
 $first = [U]::Owner([U]::Windows('WinySettings')[0])
 Start-Process $settings; Start-Sleep 4
 Check ((@([U]::Windows('WinySettings')).Count -eq 1) -and [U]::Owner([U]::Windows('WinySettings')[0]) -eq $first) "without an update the same window comes back: $(Seen)"

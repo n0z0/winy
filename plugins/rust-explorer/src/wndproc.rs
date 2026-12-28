@@ -132,8 +132,7 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
                     return 1;
                 }
                 // later: a slow folder must not hold up the sender
-                let _ = wm::TAB.post(h as isize, s);
-                1
+                if wm::TAB.post(h as isize, s).is_ok() { TAB_QUEUED } else { 0 }
             }
             WM_TAB_DRAG if !desk() => {
                 let (sx, sy) = (wp as isize as i32, lp as i32);
@@ -149,6 +148,7 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
                 0
             }
             WM_TAB => {
+                tab_taken(h);
                 let s = wm::TAB.take(wp);
                 if let Some((dir, name)) = parse_tab(s.strip_suffix('\0').unwrap_or(&s)) {
                     tab_show(h, dir);

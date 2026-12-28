@@ -53,7 +53,23 @@ pub(crate) fn opened(h: HWND, turn: Option<Turn>, new_window: bool) {
     if !new_window { bring_tabs(h); }
 }
 
-/// Hands this start's folder to the open window as a tab; false = there is none, or it does not answer.
+/// How many folders this window has taken from other starts, as a property of the window: also a program with fewer rights may read it.
+const TAKEN: &str = "WinyTabsTaken";
+/// The open window's answer to WM_COPYDATA: the folder is in its queue, and `TAKEN` goes up when it gets there. (1: up to 0.8.44, no count.)
+pub(crate) const TAB_QUEUED: isize = 2;
+
+fn taken(h: HWND) -> usize { unsafe { GetPropW(h, w(TAKEN).as_ptr()) as usize } }
+
+/// The queue got to the folder of another start.
+pub(crate) fn tab_taken(h: HWND) { unsafe { SetPropW(h, w(TAKEN).as_ptr(), (taken(h) + 1) as _) }; }
+
+/// Asks every 10 ms, up to 2.5 s, whether the folder was taken.
+fn wait_until(mut done: impl FnMut() -> bool, mut pause: impl FnMut()) -> bool {
+    (0..250).any(|_| done() || { pause(); false })
+}
+
+/// Hands this start's folder to the open window as a tab; false = there is none, it does not answer, or it answers and never gets to
+/// the folder: now and then a window still answered what was sent to it and no longer took what was in its queue, and the folder was lost.
 fn give_to_open_window() -> bool {
     use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
     let (dir, name) = window_target();
@@ -66,8 +82,9 @@ fn give_to_open_window() -> bool {
         GetWindowThreadProcessId(open, &mut pid);
         AllowSetForegroundWindow(pid);
         let c = COPYDATASTRUCT { dwData: TAB_MAGIC, cbData: (text.len() * 2) as u32, lpData: text.as_ptr() as *mut _ };
-        let mut r = 0usize;
-        SendMessageTimeoutW(open, WM_COPYDATA, 0, &c as *const _ as isize, SMTO_ABORTIFHUNG, 3000, &mut r) != 0 && r == 1
+        let (mut r, before) = (0usize, taken(open));
+        if SendMessageTimeoutW(open, WM_COPYDATA, 0, &c as *const _ as isize, SMTO_ABORTIFHUNG, 3000, &mut r) == 0 { return false; }
+        r == 1 || r as isize == TAB_QUEUED && wait_until(|| taken(open) != before, || std::thread::sleep(std::time::Duration::from_millis(10)))
     }
 }
 
@@ -141,6 +158,16 @@ fn bring_tabs(h: HWND) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_that_is_never_taken_gets_a_window_after_a_while() {
+        let (mut asked, mut pauses) = (0, 0);
+        assert!(wait_until(|| { asked += 1; asked == 4 }, || pauses += 1));
+        assert_eq!((asked, pauses), (4, 3));
+        pauses = 0;
+        assert!(!wait_until(|| false, || pauses += 1));
+        assert_eq!(pauses, 250);
+    }
 
     #[test]
     fn the_tabs_of_all_windows_come_back_once() {

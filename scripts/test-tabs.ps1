@@ -30,6 +30,19 @@ public static class E {
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
   // the place of the window, and what is at that point of the screen
   public static string Under(int x, int y) { var h = WindowFromPoint(new Point(x, y)); var s = new StringBuilder(80); GetClassName(h, s, 80); R r; GetWindowRect(h, out r); return s + " at " + r.l + "," + r.t + "," + r.r + "," + r.b; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct C { public uint style; public Proc proc; public int a, b; public IntPtr inst, icon, cur, bg; public string menu, name; }
+  delegate IntPtr Proc(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern ushort RegisterClassW(ref C c);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(int ex, string cls, string t, uint style, int x, int y, int w, int hh, IntPtr p, IntPtr m, IntPtr i, IntPtr z);
+  [DllImport("user32.dll")] static extern IntPtr DefWindowProcW(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] struct M { public IntPtr h; public uint m; public IntPtr w, l; public uint t; public int x, y, z; }
+  [DllImport("user32.dll")] static extern int GetMessageW(out M m, IntPtr h, uint a, uint b);
+  [DllImport("user32.dll")] static extern IntPtr DispatchMessageW(ref M m);
+  static Proc keep;
+  // a window as Winy Explorer's that says it has the folder and never gets to it
+  public static void Deaf(int answer) { var t = new Thread(() => { keep = (h, m, w, l) => m == 0x4A ? (IntPtr)answer : DefWindowProcW(h, m, w, l);
+    var c = new C { proc = keep, name = "RustExplorer" }; RegisterClassW(ref c); CreateWindowExW(8, "RustExplorer", "deaf", 0x10CF0000, 500, 400, 300, 200, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+    M g; while (GetMessageW(out g, IntPtr.Zero, 0, 0) > 0) DispatchMessageW(ref g); }); t.IsBackground = true; t.Start(); }
   public static string Title(IntPtr h) { var s = new StringBuilder(400); GetWindowText(h, s, 400); return s.ToString(); }
   public static void RightClick(int x, int y) { SetCursorPos(x, y); Thread.Sleep(200); mouse_event(8, 0, 0, 0, IntPtr.Zero); Thread.Sleep(80); mouse_event(16, 0, 0, 0, IntPtr.Zero); }
   // Windows tells the window to draw its old title bar, the ways it does by itself
@@ -84,6 +97,15 @@ if ((Winy $old 'install', 'rust-explorer-app', '--yes') -ne 0) { throw $said }
 $m = foreach ($w in $false, $true) { (Under-Menu $w).text }
 Write-Host "::notice title=title bar in ${last}::$($m -join '%0A')"
 
+# $answer: what a window of that version says when it was given a folder
+function Beside-Deaf($answer) {
+    Close-All; [E]::Deaf($answer); $null = Until 10 { (Titles) -match 'deaf' }
+    Start-Process $exe $b; $shown = Until 12 { (Titles) -match 'dua' }; $text = "shown $shown; $(Seen)"
+    Close-All; Get-Process winy-files -ErrorAction SilentlyContinue | Stop-Process -Force
+    @{ shown = $shown; text = $text }
+}
+Write-Host "::notice title=a window that never gets to the folder, ${last}::$((Beside-Deaf 1).text)"
+
 Write-Host '== the title bar'
 if ((Winy $new 'update', 'rust-explorer-app', '--yes') -ne 0) { throw $said } # install leaves alone what is there
 $built = "$root\payload\winy-explorer.exe"
@@ -95,9 +117,21 @@ foreach ($w in $false, $true) {
     Write-Host "::notice title=title bar now::$($m.text)"
 }
 
+Write-Host '== a window that never gets to the folder'
+$m = Beside-Deaf 2; Check $m.shown "the folder has a window of its own; $($m.text)"
+Write-Host "::notice title=a window that never gets to the folder, now::$($m.text)"
+
 Write-Host '== one window'
 Start-Process $exe $a; Check (Until 25 { (Titles) -eq $a }) "the first folder: $(Seen)"
-Start-Process $exe $b; Check (Until 15 { (Titles) -eq $b }) "the second is in the same window: $(Titles)"
+Start-Process $exe $b; $same = Until 15 { (Titles) -eq $b }
+if (-not $same -and (Titles) -match 'dua') {
+    # seen in 3 of some 20 runs in Windows 11, cause unknown: the window stops taking messages. The folder is there; what the window does is noted
+    $state = @(Get-Process winy-files | ForEach-Object { "$($_.Id) answers $($_.Responding) '$($_.MainWindowTitle)': $(@($_.Threads | ForEach-Object { "$($_.ThreadState)/$(try { $_.WaitReason } catch { '-' })" }) -join ' ')" }) -join '%0A'
+    Write-Host "::warning title=the first window took no messages::$(Seen)%0A$state"
+    Get-Process winy-files | Stop-Process -Force; Start-Sleep 2; Remove-Item "$own\tabs-to-open" -ErrorAction SilentlyContinue
+    Start-Process $exe $a; $null = Until 25 { (Titles) -eq $a }; Start-Process $exe $b; $same = Until 15 { (Titles) -eq $b }
+}
+Check $same "the second is in the same window: $(Seen)"
 Start-Process $exe $a; Check (Until 15 { (Titles) -eq $a }) "the first again: $(Titles)"
 $h = [E]::Windows('RustExplorer')[0]
 $t = Tabs $h; Check (($t -join ',') -eq "*$a, $b") "two tabs, none twice: $($t -join ','); $(Seen)"

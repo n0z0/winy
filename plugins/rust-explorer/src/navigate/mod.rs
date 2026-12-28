@@ -277,7 +277,7 @@ pub(super) fn col(list: HWND, i: i32, text: &str, width: i32) {
 
 mod closed;
 mod tabs; mod onewindow;
-pub(super) use onewindow::{keep_tabs, opened, separate_marker, tab_show, tabs_on, turn_to_open, window_open};
+pub(super) use onewindow::{keep_tabs, opened, separate_marker, tab_show, tab_taken, TAB_QUEUED, tabs_on, turn_to_open, window_open};
 mod view;
 pub(super) use closed::{Closed, tab_put_back, tab_reopen};
 pub(super) use tabs::{parse_tab_move, tab_close, tab_close_at, tab_detach, tab_drop_index, tab_give, tab_insert, tab_move, tab_new, tab_open, tab_select};

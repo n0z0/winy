@@ -31,7 +31,7 @@ Check (-not $service -or $service.StartType -eq 'Disabled') "the indexing servic
 'calc.exe', 'SearchHost.exe' | ForEach-Object { Guard $_ $false }
 foreach ($n in 'wintools', 'rust-search') { Check ((Winy $new 'update', $n, '--yes') -eq 0) "$n again, when nothing guards it: $said" }
 Check (("$(Debugger calc.exe)" -match 'wintools') -and (Debugger SearchHost.exe)) "now both are replaced: $(Debugger calc.exe), $(Debugger SearchHost.exe)"
-Check ((Winy $new 'uninstall', 'rust-search', 'wintools', '--yes') -eq 0) "both are removed: $said"
+foreach ($n in 'rust-search', 'wintools') { Check ((Winy $new 'uninstall', $n, '--yes') -eq 0) "$n is removed: $said" }
 Check (-not (Debugger notepad.exe) -and -not (Debugger calc.exe) -and -not (Debugger SearchHost.exe)) 'nothing of Windows is replaced any more'
 Check ((Links) -eq 0) "shortcuts that stay behind: $(Links)"
 Check (-not ((Get-Item 'HKLM:\SOFTWARE\Classes\.json\OpenWithProgids' -ErrorAction SilentlyContinue).Property -contains 'WinyText')) 'nor is anything offered under Open with'

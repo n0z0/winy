@@ -97,6 +97,15 @@ fn join(account: &[u8]) -> Result<(), String> {
     }
 }
 
+/// The button that leads back, in the account for lending. Also for who set lending up before there was one.
+pub(super) fn button(sid: &str) -> Result<(), String> {
+    let exe = bar_dir().join("winy-office.exe");
+    if !exe.is_file() {
+        return Ok(());
+    }
+    crate::task::Task { name: BACK, exe: &exe, args: "--back", user: Some(sid), highest: false, when: crate::task::When::Logon }.register()
+}
+
 /// Its folders are made now, not at the first sign-in, and on its desktop there is a way back to the person's own account.
 pub(super) fn way_back(sid: &str) -> Result<(), String> {
     let mut at = [0u16; 260];
@@ -111,6 +120,10 @@ pub(super) fn way_back(sid: &str) -> Result<(), String> {
     fs::create_dir_all(&desktop).map_err(|e| format!("{}: {e}", desktop.display()))?;
     let name = t!("Вернуть компьютер", "Give the PC back", ja: "PC を返す", pt: "Devolver o PC", zh: "归还电脑", es: "Devolver el PC", de: "PC zurückgeben", fr: "Rendre le PC", tr: "Bilgisayarı geri ver", tw: "歸還電腦", ko: "PC 돌려주기", uk: "Повернути комп’ютер", id: "Kembalikan laptop");
     let lnk = desktop.join(format!("{name}.lnk"));
+    let ours = bar_dir().join("winy-office.exe");
+    if ours.is_file() {
+        return shortcut(&lnk, &ours, "--leave");
+    }
     let rundll = winy_common::launch::system_program("rundll32");
     if lnk.is_file() { Ok(()) } else { shortcut(&lnk, Path::new(&rundll), "user32.dll,LockWorkStation") }
 }

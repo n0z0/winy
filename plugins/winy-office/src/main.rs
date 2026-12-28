@@ -1,6 +1,8 @@
 //! winy-office.exe: answers Winy's extension in Edge and Chrome, "may this file go to this page?" (`common::office_check::ask`). The
 //! browser starts it for one question ("native messaging": a length in four bytes, then JSON, on stdin and stdout) and it ends after the answer.
+//! In the account for lending it is also the button that leads back to the owner (`back.rs`).
 #![windows_subsystem = "windows"]
+mod back;
 use std::io::{Read, Write};
 use winy_common::{json, lend, office_check::ask};
 
@@ -13,6 +15,11 @@ fn text(message: &str) -> Option<String> {
 }
 
 fn main() -> std::io::Result<()> {
+    match std::env::args().nth(1).as_deref() {
+        Some("--back") => return { back::run(); Ok(()) },
+        Some("--leave") => return { back::leave(); Ok(()) },
+        _ => {} // a browser names its file and the extension
+    }
     let (mut from, mut to) = (std::io::stdin().lock(), std::io::stdout().lock());
     let mut size = [0; 4];
     from.read_exact(&mut size)?;

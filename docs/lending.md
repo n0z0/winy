@@ -5,7 +5,8 @@ Somebody else uses the PC and cannot open the office documents. Internet, printi
 1. After an installation Winy asks one question: where are your office documents? Who got this by an update is asked once above the taskbar.
    It can also be answered in **Settings > Security > Lend this PC**, or with a right-click on a folder in Winy Explorer: **Make this an office folder**.
 2. To lend the PC, click the mark with a person on the Winy taskbar and choose **Pinjam** on the sign-in screen.
-3. To come back, choose your own account. Windows asks for your PIN or finger.
+3. To come back, click **Back to my account** in the corner of the screen. Windows asks for your PIN or finger. (Without the button: Win+L,
+   then choose your account in the lower left corner.)
 
 ## What Winy does
 

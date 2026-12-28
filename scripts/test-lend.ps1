@@ -71,6 +71,25 @@ Check ((Winy $new 'lend', 'check') -eq 0 -and $t.Elapsed.TotalSeconds -lt 15) "5
 Remove-Item "$o\many" -Recurse
 
 Write-Host '== handing over'
+# the button that leads back lies next to the bar, which is not installed here
+New-Item -ItemType Directory "$pf\topbar" -Force | Out-Null; Copy-Item "$root\payload\winy-office.exe" "$pf\topbar\"
+Check ((Winy $new 'lend', 'on', "`"$o`"") -eq 0) "set up again, now with the button: $said"
+$b = Get-ScheduledTask 'Winy-lend-back' -ErrorAction SilentlyContinue
+Check ($b -and $b.Principal.UserId -match 'Pinjam|S-1-5-21-' -and $b.Principal.RunLevel -eq 'Limited' -and $b.Actions[0].Arguments -eq '--back') "the button starts with the account: $($b.Principal.UserId), $($b.Principal.RunLevel), $($b.Actions[0].Execute) $($b.Actions[0].Arguments)"
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Back {
+  [StructLayout(LayoutKind.Sequential)] public struct R { public int l, t, r, b; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
+  public static string Seen() { var h = FindWindow("WinyWayBack", null); R r; if (h == IntPtr.Zero || !IsWindowVisible(h) || !GetWindowRect(h, out r)) return "none"; return r.l + "," + r.t + "," + (r.r - r.l) + "x" + (r.b - r.t); }
+}
+'@
+1..2 | ForEach-Object { Start-Process "$pf\topbar\winy-office.exe" -ArgumentList '--back' }; Start-Sleep 4
+$at = [Back]::Seen(); $n = @(Get-Process winy-office -ErrorAction SilentlyContinue).Count
+Check ($at -match '^\d+,\d+,\d{3}x\d\d$' -and $n -eq 1) "one button is on the screen: $at, running: $n"
+Get-Process winy-office -ErrorAction SilentlyContinue | Stop-Process -Force
 $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI'
 $home2 = (Get-CimInstance Win32_UserProfile | Where-Object SID -eq "$($user.SID)").LocalPath
 Check ([bool](Get-ChildItem "$home2\Desktop\*.lnk" -ErrorAction SilentlyContinue)) "a way back is on its desktop ($home2)"
@@ -111,5 +130,5 @@ Check (-not (Permissions | Where-Object { $_ -match $sid })) 'no entry for the a
 Check (-not ($diff | Where-Object { $_.InputObject -notmatch '^moved\.txt' })) "the permissions are as before: $(($diff | Where-Object { $_.InputObject -notmatch '^moved\.txt' } | Sort-Object InputObject | Select-Object -First 4 | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }) -join ' // ')"
 Check ((Winy $new 'lend', 'on', "`"$o`"") -eq 0 -and (Get-LocalUser Pinjam).Enabled) 'and it can be lent again'
 $null = Winy $new 'lend', 'off'
-Check (-not (Get-ScheduledTask 'Winy-lend' -ErrorAction SilentlyContinue)) 'the task is gone'
+Check (-not (Get-ScheduledTask 'Winy-lend', 'Winy-lend-back' -ErrorAction SilentlyContinue)) 'the tasks are gone'
 Finish 'lending the PC'

@@ -12,6 +12,8 @@ use i18n::lend::{NAME, STATE};
 
 /// Runs as SYSTEM and changes the account; the bar starts it by way of `lend enter`.
 const TASK: &str = "Winy-lend";
+/// Starts the button that leads back when somebody signs in to the account for lending, as that account.
+const BACK: &str = "Winy-lend-back";
 
 /// Whether the question of the installer has been answered, or the folders were named in Settings.
 pub(crate) fn asked() -> bool {
@@ -85,6 +87,7 @@ fn set_up(typed: &[&str]) -> Result<String, String> {
     let exe = if i18n::install::self_exe().is_file() { i18n::install::self_exe() } else { env::current_exe().map_err(|e| e.to_string())? };
     crate::task::Task { name: TASK, exe: &exe, args: "lend switch", user: None, highest: true, when: crate::task::When::OnDemand }.register()?;
     soft("the way back", account::way_back(&text));
+    soft("the way back", account::button(&text));
     browsers();
     let sign_in = password.map_or(String::new(), |p| format!(". The rules of this PC demand a password, it is {p}"));
     Ok(format!("{NAME}: {} folders closed, {n} entries{sign_in}", list.len()))
@@ -128,6 +131,10 @@ pub(crate) fn enter() -> Result<String, String> {
         return Err(t!("Правило этого компьютера запрещает смену учётной записи", "A rule of this PC does not allow to change the account", ja: "この PC の規則でアカウントの切り替えが禁止されています", pt: "Uma regra deste PC não permite trocar de conta", zh: "本机规则不允许切换帐户", es: "Una regla de este PC no permite cambiar de cuenta", de: "Eine Regel dieses PCs verbietet den Kontowechsel", fr: "Une règle de ce PC interdit de changer de compte", tr: "Bu bilgisayarın bir kuralı hesap değiştirmeye izin vermiyor", tw: "本機規則不允許切換帳戶", ko: "이 PC의 규칙이 계정 전환을 허용하지 않습니다", uk: "Правило цього комп’ютера забороняє зміну облікового запису", id: "Aturan laptop ini tidak mengizinkan pindah akun").into());
     }
     let n = close_all()?;
+    if let Some(sid) = our_sid() {
+        soft("the way back", account::way_back(&sid)); // both may be from before there was a button
+        soft("the way back", account::button(&sid));
+    }
     crate::task::run(TASK)?;
     Ok(format!("{n} entries were missing"))
 }
@@ -166,6 +173,8 @@ pub(crate) fn off() -> Result<String, String> {
     keep("folders", "")?;
     keep("failure", "")?;
     let _ = crate::task::delete(TASK);
+    let _ = crate::task::stop(BACK);
+    let _ = crate::task::delete(BACK);
     browsers();
     i18n::notices::tell(); // the mark goes
     Ok(format!("{NAME}: the folders are as before, the account is off and keeps its files"))

@@ -48,19 +48,54 @@ fn offer(sid: &str) {
     }
 }
 
+/// What the sign-in screen starts with: `offer` changes the first four, Windows all of them.
+const LAST: [&str; 6] = ["LastLoggedOnUser", "LastLoggedOnSAMUser", "LastLoggedOnUserSID", "SelectedUserSID", "LastLoggedOnDisplayName", "LastLoggedOnProvider"];
+
+fn owner(sid: &str) -> Option<Vec<(&'static str, String)>> {
+    let now: Vec<_> = LAST.into_iter().filter_map(|n| Some((n, i18n::reg::get_text(LOGON_UI, n)?))).collect();
+    let known = now.iter().any(|(n, v)| *n == "LastLoggedOnUserSID" && !v.is_empty() && v != sid);
+    known.then_some(now)
+}
+
+/// Waits for the borrower, then lets the sign-in screen start with the owner again, for the way back. Not longer than needed:
+/// it also ends when somebody else has signed in, or nobody after a while.
+fn then_offer_owner(before: Option<Vec<(&'static str, String)>>) {
+    let start = std::time::Instant::now();
+    loop {
+        thread::sleep(std::time::Duration::from_secs(1));
+        let (who, waited) = (user_of(unsafe { WTSGetActiveConsoleSessionId() }), start.elapsed().as_secs());
+        if who.eq_ignore_ascii_case(NAME) {
+            break;
+        }
+        // the change takes a moment: at first the owner is still there
+        if waited > 900 || (waited > 20 && !who.is_empty()) {
+            return;
+        }
+    }
+    thread::sleep(std::time::Duration::from_secs(5)); // Windows writes the new account there itself
+    for (name, value) in before.into_iter().flatten() {
+        if !i18n::reg::set_text(LOGON_UI, name, &value) {
+            log(&format!("lend: {name} was not put back"));
+        }
+    }
+    soft("the way back", crate::task::run(BACK)); // signed in since before there was a button; a second one ends by itself
+}
+
 /// In the task that runs as SYSTEM: only that account may change to another session without its password.
 pub(super) fn change(sid: &str) -> Result<String, String> {
     let screen = unsafe { WTSGetActiveConsoleSessionId() };
     if screen == NOBODY {
         return Err("nobody is at the PC".into());
     }
-    let there = signed_in();
+    let (there, before) = (signed_in(), owner(sid));
     if there == Some(screen) {
         return Ok(format!("{NAME} is at the PC already"));
     }
     if let Some(id) = there {
         if unsafe { WTSConnectSessionW(id, screen, wide("").as_ptr(), 0) } != 0 {
-            return Ok(format!("changed to {NAME}"));
+            log(&format!("lend: changed to {NAME}"));
+            then_offer_owner(before);
+            return Ok("the way back is ready".into());
         }
         log(&format!("lend: session {id} did not come up: {}", std::io::Error::last_os_error()));
     }
@@ -68,5 +103,7 @@ pub(super) fn change(sid: &str) -> Result<String, String> {
     if unsafe { WTSDisconnectSession(null_mut(), screen, 0) } == 0 {
         return Err(format!("the sign-in screen did not come up: {}", std::io::Error::last_os_error()));
     }
-    Ok("the sign-in screen is up".into())
+    log("lend: the sign-in screen is up");
+    then_offer_owner(before);
+    Ok("the way back is ready".into())
 }

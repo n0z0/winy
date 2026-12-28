@@ -110,6 +110,17 @@ function Install-Winy {
         if ($arguments) { $process.ExitCode }
     }
 
+    # that release's Winy.exe, with the hash its signed manifest names
+    function Get-Winy($latest, $hash, $to) {
+        Say (T "Mengunduh Winy $latest..." "Downloading Winy $latest...")
+        $exe = Join-Path $to 'Winy.exe'
+        Get-File "$releases/download/$latest/Winy.exe" $exe # this version, also if a newer one appears meanwhile
+        if (-not (Test-Path -LiteralPath $exe)) { throw (T 'Winy.exe hilang setelah diunduh, mungkin dikarantina antivirus.' 'Winy.exe disappeared after the download, the antivirus may have quarantined it.') }
+        if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $hash) { throw (T 'SHA-256 Winy.exe tidak cocok dengan manifest. File dihapus.' 'The SHA-256 of Winy.exe does not match the manifest. The file was deleted.') }
+        Say (T 'SHA-256 cocok.' 'SHA-256 matches.')
+        $exe
+    }
+
     # the open programs still run the version they were started with: only those are ended and started again
     function Restart-Programs($exe) {
         if (-not $Restart) {
@@ -215,6 +226,12 @@ function Install-Winy {
                 $code = Start-Winy $installed @('autoupdate', 'approved', $latest)
                 $now = & $have
                 if ($code -ne 0 -or -not $now -or $now -lt (Ver $latest)) {
+                    # the installed one could not get it: what this script downloads takes its place
+                    Say (T 'Winy yang terpasang tidak bisa mengunduhnya sendiri. Mengunduh langsung dari sini. Pilih Yes sekali lagi.' 'The installed Winy could not download it by itself. Downloading it here instead. Choose Yes once more.')
+                    $code = Start-Winy (Get-Winy $latest $hash $work) @('autoupdate', 'take')
+                    $now = & $have
+                }
+                if ($code -ne 0 -or -not $now -or $now -lt (Ver $latest)) {
                     throw (T "Update belum selesai (kode $code). Coba lagi sebentar lagi; catatannya di $env:ProgramData\plugin-launcher\install.log" "The update did not finish (code $code). Try again in a moment; the log is $env:ProgramData\plugin-launcher\install.log")
                 }
                 Say (T "Selesai: Winy $latest terpasang." "Done: Winy $latest is installed.")
@@ -234,12 +251,7 @@ function Install-Winy {
             $exe = $installed
         } else {
             # ---------- first install ----------
-            Say (T "Mengunduh Winy $latest..." "Downloading Winy $latest...")
-            $exe = Join-Path $work 'Winy.exe'
-            Get-File "$releases/download/$latest/Winy.exe" $exe # this version, also if a newer one appears meanwhile
-            if (-not (Test-Path -LiteralPath $exe)) { throw (T 'Winy.exe hilang setelah diunduh, mungkin dikarantina antivirus.' 'Winy.exe disappeared after the download, the antivirus may have quarantined it.') }
-            if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $hash) { throw (T 'SHA-256 Winy.exe tidak cocok dengan manifest. File dihapus.' 'The SHA-256 of Winy.exe does not match the manifest. The file was deleted.') }
-            Say (T 'SHA-256 cocok.' 'SHA-256 matches.')
+            $exe = Get-Winy $latest $hash $work
             if ($Check) { Say (T 'Siap dipasang. Tidak ada yang diubah.' 'Ready to install. Nothing was changed.'); return }
         }
 

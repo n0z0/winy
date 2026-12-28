@@ -1,4 +1,5 @@
-//! Which folder can be an office folder. No Windows call, so it can be tested.
+//! How the chosen folders are kept. No Windows call, so it can be tested.
+pub(crate) use winy_common::lend::inside;
 
 /// How the person's choice is kept: "D:\Kantor\" and "d:/kantor" are the same folder. None: no full path on a drive.
 pub(crate) fn clean(path: &str) -> Option<String> {
@@ -8,17 +9,6 @@ pub(crate) fn clean(path: &str) -> Option<String> {
     let parts: Vec<&str> = p.get(3..)?.split('\\').filter(|s| !s.is_empty()).collect();
     let odd = |s: &&str| *s == "." || *s == ".." || s.ends_with([' ', '.']) || s.contains(['<', '>', '"', '|', '?', '*', ':']);
     (full && !parts.is_empty() && !parts.iter().any(odd)).then(|| format!("{}:\\{}", (b[0] as char).to_ascii_uppercase(), parts.join("\\")))
-}
-
-/// Whether `path` is `parent` or lies in it.
-pub(crate) fn inside(path: &str, parent: &str) -> bool {
-    let (p, q) = (path.to_lowercase(), parent.trim_end_matches('\\').to_lowercase());
-    p == q || p.strip_prefix(&q).is_some_and(|rest| rest.starts_with('\\'))
-}
-
-/// A folder that Windows or every account needs cannot be closed to an account, nor one that holds such a folder.
-pub(crate) fn needed_by_windows(path: &str, system: &[String]) -> bool {
-    system.iter().any(|s| inside(path, s) || inside(s, path))
 }
 
 /// Without those that lie in another one.
@@ -44,14 +34,6 @@ mod tests {
             (r"D:\", None), ("D:", None), ("Kantor", None), (r"\\server\share\x", None), (r"D:\a\..\b", None), (r"D:\a:b", None), (r"D:\a.", None), ("", None), ("é", None),
         ] {
             assert_eq!(clean(typed).as_deref(), is, "{typed}");
-        }
-    }
-
-    #[test]
-    fn windows_and_the_folder_of_all_profiles_stay_open() {
-        let system = [r"C:\Windows".to_string(), r"C:\Program Files".into(), r"C:\Users\Public".into()];
-        for (p, needed) in [(r"C:\Windows", true), (r"c:\windows\system32", true), (r"C:\Users", true), (r"C:\Users\ana\Kantor", false), (r"C:\Windows old", false), (r"D:\Kantor", false)] {
-            assert_eq!(needed_by_windows(p, &system), needed, "{p}");
         }
     }
 

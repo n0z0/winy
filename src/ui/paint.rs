@@ -81,7 +81,8 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
         button(&ui, closeb, t!("Готово", "Done", ja: "完了", pt: "Concluído", zh: "完成", es: "Listo", de: "Fertig", fr: "Terminé", tr: "Tamamlandı", tw: "完成", uk: "Готово"), 0, hot(ID_CANCEL));
     }
 
-    office::paint(&ui, hover);
+    // one after the other: what failed comes before the question
+    if failed::open() { failed::paint(&ui, hover) } else { office::paint(&ui, hover) }
 
     GdipDeleteGraphics(g);
     BitBlt(hdc, 0, 0, cw, ch, mem, 0, 0, SRCCOPY);

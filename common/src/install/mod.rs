@@ -8,6 +8,7 @@ use std::{
 mod ask;
 mod policy;
 mod progress;
+mod reason;
 mod running;
 mod stale;
 mod updates;
@@ -17,9 +18,10 @@ pub use policy::{POLICY_KEY, updates_required, updates_required_text};
 pub use progress::{
     Phase, UpdateProgress, has_status, now_secs, open_update_page, read_update_progress, status_line, write_update_progress,
 };
+pub use reason::{Cause, cause, cause_named, cause_word, why};
 pub use running::{running_exe_snapshot, running_programs};
 pub use stale::{
-    CompState, component_exe_paths, component_statuses, is_running_stale, matches_exe_or_old,
+    CompState, component_exe_paths, component_statuses, is_outdated, is_running_stale, matches_exe_or_old,
     read_last_install_log_autoupdate, restart_all_stale_components, restart_stale_component,
     stale_components,
 };
@@ -257,6 +259,9 @@ mod tests {
         assert!(friendly_update_error("curl: (6) Could not resolve host: github.com").contains("интернет"));
         assert!(friendly_update_error("curl: (28) Operation timed out").contains("ожидания"));
         assert!(friendly_update_error("curl: (7) Failed to connect").contains("подключиться"));
+        let blocked = friendly_update_error(r"C:\Program Files\topbar\topbar.exe: (os error 5)");
+        assert!(blocked.contains("антивирус") && friendly_update_error(&blocked) == blocked, "{blocked}");
+        assert!(!friendly_update_error("x (os error 55)").contains("антивирус"));
         assert!(friendly_update_error("HTTP 503 Service Unavailable").contains("недоступны"));
     }
 

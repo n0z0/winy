@@ -15,7 +15,8 @@ fn wt_redirected(key: &str) -> bool {
 }
 
 /// IFEO Debugger, as for Task Manager: the system files stay untouched. Another program's Debugger is left alone.
-fn wt_redirect() -> Result<(), String> {
+/// Each by itself: a security program may guard one of them, and the tools work from the Start menu without it.
+fn wt_redirect() {
     let exe = format!("\"{}\"", wt_dir().join("wintools.exe").display());
     for name in WT_REPLACES {
         let key = ifeo(name);
@@ -23,12 +24,16 @@ fn wt_redirect() -> Result<(), String> {
             soft(name, Err(tf!("уже заменён другой программой, не трогаю", "already replaced by another program, left alone", es: "ya reemplazado por otro programa, se deja como está", tw: "已由其他程式取代，保持不變", uk: "уже замінено іншою програмою, не чіпаю")));
             continue;
         }
-        // Windows 11 filters notepad.exe to its Store app, which skips the Debugger above
-        if reg_dword(&key, "UseFilter") == Some(1) {
-            run("reg", &["add", &key, "/v", "WinyUseFilter", "/t", "REG_DWORD", "/d", "1", "/f"])?;
-            run("reg", &["add", &key, "/v", "UseFilter", "/t", "REG_DWORD", "/d", "0", "/f"])?;
-        }
-        run("reg", &["add", &key, "/v", "Debugger", "/t", "REG_SZ", "/d", &exe, "/f"])?;
+        soft(&tf!("{name} из Windows не заменён, программа Winy есть в меню Пуск", "{name} of Windows is not replaced, Winy's own is in the Start menu", ja: "Windows の {name} は置き換えられていません。Winy のプログラムはスタート メニューにあります", pt: "{name} do Windows não foi substituído, o da Winy está no menu Iniciar", zh: "Windows 的 {name} 未被替换，Winy 的程序在“开始”菜单中", es: "{name} de Windows no se reemplazó, el de Winy está en el menú Inicio", de: "{name} von Windows ist nicht ersetzt, das Programm von Winy steht im Startmenü", fr: "{name} de Windows n’est pas remplacé, celui de Winy est dans le menu Démarrer", tr: "Windows'un {name} programı değiştirilmedi, Winy'ninki Başlat menüsünde", tw: "Windows 的 {name} 未被取代，Winy 的程式在「開始」功能表中", ko: "Windows의 {name}은(는) 바뀌지 않았고, Winy 프로그램은 시작 메뉴에 있습니다", uk: "{name} з Windows не замінено, програма Winy є в меню Пуск", id: "{name} bawaan Windows belum diganti, milik Winy ada di menu Start"), wt_redirect_one(&key, &exe));
+    }
+}
+
+fn wt_redirect_one(key: &str, exe: &str) -> Result<(), String> {
+    run("reg", &["add", key, "/v", "Debugger", "/t", "REG_SZ", "/d", exe, "/f"])?;
+    // Windows 11 filters notepad.exe to its Store app, which skips the Debugger above
+    if reg_dword(key, "UseFilter") == Some(1) {
+        run("reg", &["add", key, "/v", "WinyUseFilter", "/t", "REG_DWORD", "/d", "1", "/f"])?;
+        run("reg", &["add", key, "/v", "UseFilter", "/t", "REG_DWORD", "/d", "0", "/f"])?;
     }
     Ok(())
 }
@@ -80,7 +85,8 @@ pub(crate) fn wt_install() -> Result<(), String> {
     wt_links_given();
     soft("Open with", wt_open_with());
     soft("Edit in Winypad", wt_menu());
-    wt_redirect()
+    wt_redirect();
+    Ok(())
 }
 
 /// The types a tool is offered for.

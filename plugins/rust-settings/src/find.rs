@@ -26,6 +26,11 @@ fn rank(words: &[&str], label: &str, section: &str, page: &str) -> Option<u8> {
     (own > 0 && words.iter().all(|w| label.contains(w) || around.contains(w))).then_some(2)
 }
 
+/// Whether every word that was typed begins a word of one of these phrases.
+fn known_as(words: &[&str], phrases: &[&str]) -> bool {
+    phrases.iter().any(|p| words.iter().all(|w| p.split(' ').any(|x| x.starts_with(w))))
+}
+
 /// A line the search found: the row `name` under the header `section` of a page. Both are empty for the page itself; on the
 /// Security page `name` is the title of a sub-page.
 #[derive(Debug, PartialEq)]
@@ -45,7 +50,7 @@ pub(super) fn hits(pages: &[Page], query: &str) -> Vec<Hit> {
             hits.push((0, Hit { page, section: String::new(), name: String::new() }));
         }
         if page == SECURITY_PAGE {
-            let views = security::view_titles().into_iter().filter_map(|name| Some((rank(&words, &name, "", &pg.title)?, name)));
+            let views = security::view_titles().into_iter().filter_map(|(name, keys)| Some((rank(&words, &name, "", &pg.title).or_else(|| known_as(&words, keys).then_some(2))?, name)));
             hits.extend(views.map(|(n, name)| (n, Hit { page, section: String::new(), name })));
         }
         if matches!(page, SECURITY_PAGE | APPS_PAGE) {
@@ -135,6 +140,15 @@ mod tests {
         assert_eq!(found(" NIGHT "), [("Night light".to_string(), "Colour".to_string(), 0)]); // no programs
         assert!(found("value").is_empty(), "values are not searched");
         assert!(found("nothing like it").is_empty() && found("  ").is_empty());
+    }
+
+    #[test]
+    fn lending_is_found_by_the_words_people_use_in_any_language_of_the_window() {
+        for q in ["kantor", "folder kantor", "Mode Pinjam", "pinjam", "tamu", "office folder", "guest", "lend"] {
+            assert!(found(q).iter().any(|h| h.2 == SECURITY_PAGE && !h.0.is_empty()), "{q}");
+        }
+        assert!(!found("printer").iter().any(|h| h.2 == SECURITY_PAGE));
+        assert!(!known_as(&["folder", "tamu"], &["folder kantor", "tamu"]), "words of two phrases");
     }
 
     #[test]

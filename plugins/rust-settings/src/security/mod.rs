@@ -25,7 +25,7 @@ static HVCI_BOOT_FALLBACK: OnceLock<Option<bool>> = OnceLock::new();
 thread_local! {
     static VIEW: std::cell::Cell<SecView> = const { std::cell::Cell::new(SecView::Home) };
     /// The cards as they were last read, for the frames of a hover or a scroll.
-    static CARDS: RefCell<Option<Rc<Vec<CardInfo>>>> = const { RefCell::new(None) };
+    static CARDS: RefCell<Option<Rc<Vec<(usize, CardInfo)>>>> = const { RefCell::new(None) };
 }
 
 const NO_WINDOW: u32 = 0x0800_0000;
@@ -140,9 +140,9 @@ pub(super) fn page_title() -> String {
 
 const VIEWS: [SecView; 11] = [SecView::Lend, SecView::Contacts, SecView::Notices, SecView::Threats, SecView::Firewall, SecView::AppBrowser, SecView::Device, SecView::History, SecView::Sensors, SecView::Autoruns, SecView::Shield];
 
-/// The titles of the sub-pages, for the search.
-pub(super) fn view_titles() -> Vec<String> {
-    VIEWS.into_iter().map(title_of).collect()
+/// The titles of the sub-pages for the search, with other words people look for, whatever the language of the window.
+pub(super) fn view_titles() -> Vec<(String, &'static [&'static str])> {
+    VIEWS.into_iter().map(|v| (title_of(v), if v == SecView::Lend { lend::WORDS } else { &[] })).collect()
 }
 
 /// A sentence under the title instead of the names of the page's groups.

@@ -4,6 +4,7 @@ mod boxes;
 mod desk;
 mod details;
 mod draw;
+mod failed;
 mod input;
 mod lang;
 mod office;

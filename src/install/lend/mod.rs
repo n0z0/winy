@@ -22,6 +22,16 @@ pub(crate) fn answered() {
     soft("lend", keep("asked", "1"));
 }
 
+/// Whether the question on the desktop (`notify_ui::question`) is still to come. Who gets Winy by updates never sees the installer's.
+pub(crate) fn question_due() -> bool {
+    !asked() && chosen().is_empty() && i18n::install::settings_installed() && i18n::reg::get_text(STATE, "offered").is_none()
+}
+
+/// It has been on the screen: once is enough, whatever the answer was.
+pub(crate) fn offered() {
+    soft("lend", keep("offered", "1"));
+}
+
 fn our_sid() -> Option<String> {
     i18n::reg::get_text(STATE, "sid").filter(|s| s.starts_with("S-1-5-21-"))
 }
@@ -30,14 +40,9 @@ fn keep(name: &str, value: &str) -> Result<(), String> {
     run("reg", &["add", STATE, "/v", name, "/t", "REG_SZ", "/d", value, "/f"])
 }
 
-/// Folders that every account needs.
-fn system_folders() -> Vec<String> {
-    ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "PUBLIC"].iter().filter_map(|v| std::env::var(v).ok()).collect()
-}
-
 fn check(typed: &str) -> Result<String, String> {
     let p = folders::clean(typed).ok_or_else(|| tf!("{typed}: это не папка на диске этого компьютера", "{typed}: not a folder on a drive of this PC", ja: "{typed}: この PC のドライブにあるフォルダーではありません", pt: "{typed}: não é uma pasta em uma unidade deste PC", zh: "{typed}：不是本机驱动器上的文件夹", es: "{typed}: no es una carpeta de una unidad de este PC", de: "{typed}: kein Ordner auf einem Laufwerk dieses PCs", fr: "{typed} : ce n’est pas un dossier d’un lecteur de ce PC", tr: "{typed}: bu bilgisayarın sürücüsünde bir klasör değil", tw: "{typed}：不是本機磁碟機上的資料夾", ko: "{typed}: 이 PC 드라이브의 폴더가 아닙니다", uk: "{typed}: це не тека на диску цього комп’ютера", id: "{typed}: bukan folder di drive laptop ini"))?;
-    if folders::needed_by_windows(&p, &system_folders()) {
+    if i18n::lend::needed_by_windows(&p, &i18n::lend::system_folders()) {
         return Err(tf!("{p}: эта папка нужна Windows для всех учётных записей", "{p}: Windows needs this folder for every account", ja: "{p}: Windows がすべてのアカウントで使うフォルダーです", pt: "{p}: o Windows precisa desta pasta para todas as contas", zh: "{p}：Windows 的所有帐户都需要此文件夹", es: "{p}: Windows necesita esta carpeta para todas las cuentas", de: "{p}: Windows braucht diesen Ordner für alle Konten", fr: "{p} : Windows a besoin de ce dossier pour tous les comptes", tr: "{p}: Windows bu klasöre her hesap için gerek duyar", tw: "{p}：Windows 的所有帳戶都需要此資料夾", ko: "{p}: Windows가 모든 계정에 필요로 하는 폴더입니다", uk: "{p}: ця тека потрібна Windows для всіх облікових записів", id: "{p}: folder ini dibutuhkan Windows untuk semua akun"));
     }
     if !Path::new(&p).is_dir() {

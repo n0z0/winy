@@ -7,6 +7,12 @@ use winy_common::lend;
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 
+/// What people type who look for this page.
+pub(super) const WORDS: &[&str] = &[
+    "mode pinjam", "pinjam laptop", "pinjamkan laptop", "meminjamkan laptop", "folder kantor", "dokumen kantor", "folder kerja", "dokumen kerja", "akun tamu", "tamu", "kantor",
+    "lend this pc", "lending", "borrow", "guest account", "guest", "office folder", "office documents", "work folder", "work documents",
+];
+
 pub(super) fn title() -> String {
     t!("Одолжить компьютер", "Lend this PC", ja: "この PC を貸す", pt: "Emprestar este PC", zh: "借出这台电脑", es: "Prestar este PC", de: "Diesen PC verleihen", fr: "Prêter ce PC", tr: "Bu bilgisayarı ödünç ver", tw: "借出這台電腦", ko: "이 PC 빌려주기", uk: "Позичити комп’ютер", id: "Pinjamkan laptop ini").into()
 }
@@ -99,9 +105,7 @@ pub(crate) fn office_remove(site: &str) {
 }
 
 fn set(folders: Vec<String>) {
-    // without its last backslash, which would take the closing quote with it ("D:" alone is refused with a reason)
-    let list: Vec<String> = folders.iter().map(|f| format!("\"{}\"", f.replace('"', "").trim_end_matches('\\'))).collect();
-    start(if list.is_empty() { "lend off".into() } else { format!("lend on {}", list.join(" ")) });
+    start(lend::command(&folders));
 }
 
 fn start(args: String) {

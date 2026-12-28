@@ -56,6 +56,13 @@ pub fn is_running_stale(proc_path_lower: &str, target_lower: &str, created_100ns
     false
 }
 
+/// Whether process `pid` still runs what component `id` was before an update.
+pub fn is_outdated(pid: u32, id: &str) -> bool {
+    let procs = running_exe_snapshot();
+    let Some((_, p, created)) = procs.iter().find(|x| x.0 == pid) else { return false };
+    component_exe_paths(id).iter().any(|t| is_running_stale(p, &t.to_string_lossy().to_lowercase(), *created, file_mtime_100ns(t)))
+}
+
 /// Returns the ids of installed components currently running an older (`.old*` or pre-update) binary.
 pub fn stale_components(comps: &[(&'static str, &'static str)]) -> std::collections::HashSet<&'static str> {
     let procs = running_exe_snapshot();

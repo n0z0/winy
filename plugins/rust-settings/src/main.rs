@@ -132,12 +132,20 @@ fn main() {
             let starting = !h.is_null() && GetLastError() == ERROR_ALREADY_EXISTS;
             let guard = (!h.is_null()).then(|| OwnedHandle::from_raw_handle(h));
             let old = FindWindowW(class.as_ptr(), null());
-            if !old.is_null() {
+            // one from before an update has the pages of that version: it goes, and this one takes its place
+            let mut pid = 0;
+            GetWindowThreadProcessId(old, &mut pid);
+            if !old.is_null() && winy_common::install::is_outdated(pid, "rust-settings") && PostMessageW(old, WM_CLOSE, 0, 0) != 0 {
+                for _ in 0..30 {
+                    if IsWindow(old) == 0 { break; }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+            } else if !old.is_null() {
                 if IsIconic(old) != 0 { ShowWindowAsync(old, SW_RESTORE); }
                 SetForegroundWindow(GetLastActivePopup(old));
                 return;
             }
-            if starting { return; } // two quick clicks before the first window exists
+            if starting && old.is_null() { return; } // two quick clicks before the first window exists
             guard
         }
     } else { None };

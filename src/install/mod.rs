@@ -6,6 +6,7 @@ mod explorer;
 mod journal;
 pub(crate) mod lend;
 mod live;
+mod lnk;
 pub(crate) mod moved;
 mod put;
 mod search;
@@ -16,7 +17,7 @@ mod tools;
 mod topbar;
 mod trial;
 mod wintools_links;
-pub(crate) use {explorer::*, journal::*, live::*, put::*, search::*, session::*, sid::*, taskmgr::*, tools::*, topbar::*, trial::*};
+pub(crate) use {explorer::*, journal::*, live::*, lnk::*, put::*, search::*, session::*, sid::*, taskmgr::*, tools::*, topbar::*, trial::*};
 
 pub(crate) fn out(prog: &str, args: &[&str]) -> Result<String, String> {
     // reg.exe: HKCU means the signed-in user's, not the elevated account's (see session.rs)
@@ -50,10 +51,6 @@ pub(crate) fn program_data() -> PathBuf {
 /// Start Menu shortcut: search and the bar's Start panel list Start Menu shortcuts only.
 pub(crate) fn start_lnk(name: &str) -> PathBuf {
     program_data().join(format!(r"Microsoft\Windows\Start Menu\Programs\{name}.lnk"))
-}
-
-pub(crate) fn shortcut(lnk: &Path, target: &Path, args: &str) -> Result<(), String> {
-    run("powershell", &["-NoProfile", "-Command", &format!("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}'); $s.TargetPath='{}'; $s.Arguments='{args}'; $s.Save()", lnk.display(), target.display())])
 }
 
 pub(crate) fn log(s: &str) {

@@ -52,24 +52,37 @@ fn wt_restore() -> Result<(), String> {
     Ok(())
 }
 
-/// Makes the shortcut of tool `i`, or takes away those of its `names` that are ours.
-fn wt_link(i: usize, names: &[&str], remove: bool) {
-    let (ru, en, tool) = WT_LINKS[i];
-    let quote = |p: &Path| format!("'{}'", p.display().to_string().replace('\'', "''"));
-    let preferred = start_lnk(i18n::tables::extra(en, t!(ru, en)));
-    let names = names.iter().map(|n| quote(&start_lnk(n))).collect::<Vec<_>>().join(",");
-    let script = format!("& {{\n{}\n}} {} '{tool}' {i} {} @({names}) ${remove}",
-        include_str!("../wintools-link.ps1"), quote(&wt_dir().join("wintools.exe")), quote(&preferred));
-    soft(en, run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &script]));
+/// Shortcuts to make (`remove` = false) or to take away: the tool's position, the names it may have now, and `remove`.
+type Link<'a> = (usize, Vec<&'a str>, bool);
+
+/// All of them in one PowerShell: starting it takes seconds on a slow PC, a shortcut takes none. One that fails does not stop the rest.
+fn wt_run_links(links: &[Link]) {
+    if links.is_empty() {
+        return;
+    }
+    let quote = |s: &str| format!("'{}'", s.replace('\'', "''"));
+    let menu = start_lnk("").display().to_string();
+    let menu = menu.trim_end_matches(".lnk");
+    let mut script = format!("$one = {{\n{}\n}}\n$menu = {}; $exe = {}; $bad = @()\n",
+        include_str!("../wintools-link.ps1"), quote(menu), quote(&wt_dir().join("wintools.exe").display().to_string()));
+    for (i, names, remove) in links {
+        let (ru, en, tool) = WT_LINKS[*i];
+        let preferred = quote(i18n::tables::extra(en, t!(ru, en)));
+        let names = names.iter().map(|n| quote(n)).collect::<Vec<_>>().join(",");
+        script.push_str(&format!("try {{ & $one $exe '{tool}' {i} ($menu + {preferred} + '.lnk') @({names} | ForEach-Object {{ $menu + $_ + '.lnk' }}) ${remove} }} catch {{ $bad += '{en}: ' + $_.Exception.Message }}\n"));
+    }
+    script.push_str("$bad -join '; '"); // said, not failed with: an error would put the whole script into the log
+    let said = out("powershell", &["-NoProfile", "-NonInteractive", "-Command", &script]);
+    soft("Start", said.and_then(|bad| if bad.trim().is_empty() { Ok(()) } else { Err(bad.trim().to_string()) }));
 }
 
 fn wt_links(remove: bool) {
+    let mut links: Vec<Link> = vec![];
     if OLD_NOTEPAD.iter().any(|n| start_lnk(n).is_file()) {
-        wt_link(0, &OLD_NOTEPAD, true);
+        links.push((0, OLD_NOTEPAD.to_vec(), true));
     }
-    for (i, (ru, en, _)) in WT_LINKS.into_iter().enumerate() {
-        wt_link(i, &wintools_links::names(ru, en), remove);
-    }
+    links.extend(WT_LINKS.into_iter().enumerate().map(|(i, (ru, en, _))| (i, wintools_links::names(ru, en), remove)));
+    wt_run_links(&links);
 }
 
 const GIVEN: &str = r"HKLM\SOFTWARE\Winy\wintools"; // value "Links"; the key goes with the uninstall
@@ -105,13 +118,10 @@ fn types_missing() -> bool {
 /// "Open with" and Default apps entries; Windows lets only the user pick the default.
 fn wt_open_with() -> Result<(), String> {
     let exe = wt_dir().join("wintools.exe").display().to_string();
+    // some two hundred values: written here, a reg.exe for each took longer than all the rest
     let add = |key: &str, name: Option<&str>, data: &str| {
-        let mut a = vec!["add", key, "/d", data, "/f"];
-        match name {
-            Some(n) => a.extend(["/v", n]),
-            None => a.push("/ve"),
-        }
-        run("reg", &a)
+        let bytes: Vec<u8> = data.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
+        winy_common::reg::set_value(key, name.unwrap_or_default(), 1, &bytes).map_err(|code| format!("{key}: {}", std::io::Error::from_raw_os_error(code as i32)))
     };
     for (prog, app, tool, what, exts) in WT_TYPES {
         let what = i18n::tables::extra(what, what);
@@ -171,9 +181,9 @@ pub(crate) fn wt_update() {
     if !new.is_empty() || types_missing() || reg_str(REGISTERED, OLD_APP).is_some() {
         soft("Open with", wt_open_with());
     }
-    for (i, (ru, en, _)) in WT_LINKS.into_iter().enumerate().filter(|(_, l)| new.contains(&l.2) || late.contains(&l.2)) {
-        wt_link(i, &wintools_links::names(ru, en), false);
-    }
+    let links: Vec<Link> = WT_LINKS.into_iter().enumerate().filter(|(_, l)| new.contains(&l.2) || late.contains(&l.2))
+        .map(|(i, (ru, en, _))| (i, wintools_links::names(ru, en), false)).collect();
+    wt_run_links(&links);
     if !late.is_empty() {
         wt_links_given();
     }
@@ -192,7 +202,7 @@ fn wt_menu_remove() {
 fn wt_open_without() {
     for (prog, app, tool, _, exts) in WT_TYPES {
         for e in all_types(tool, exts) {
-            let _ = run("reg", &["delete", &format!(r"HKLM\SOFTWARE\Classes\.{e}\OpenWithProgids"), "/v", prog, "/f"]);
+            let _ = winy_common::reg::delete_value(&format!(r"HKLM\SOFTWARE\Classes\.{e}\OpenWithProgids"), prog);
         }
         let _ = run("reg", &["delete", r"HKLM\SOFTWARE\RegisteredApplications", "/v", app, "/f"]);
         let _ = run("reg", &["delete", &format!(r"HKLM\SOFTWARE\Classes\{prog}"), "/f"]);

@@ -5,6 +5,7 @@ trap { Write-Host "::error title=guarded::$_ (line $($_.InvocationInfo.ScriptLin
 . "$PSScriptRoot\test-lib.ps1"
 $ifeo = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options'
 function Debugger($name) { (Get-ItemProperty "HKLM:\$ifeo\$name" -ErrorAction SilentlyContinue).Debugger }
+function Links { $sh = New-Object -ComObject WScript.Shell; @(Get-ChildItem "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\*.lnk" | Where-Object { $sh.CreateShortcut($_.FullName).TargetPath -eq "$pf\wintools\wintools.exe" }).Count }
 # nobody may write there, as when an antivirus says no
 function Guard($name, [bool]$on) {
     $k = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey("$ifeo\$name", 'ReadWriteSubTree', 'None')
@@ -17,6 +18,8 @@ function Guard($name, [bool]$on) {
 'calc.exe', 'SearchHost.exe' | ForEach-Object { Guard $_ $true } # the two that one PC refused, while it allowed notepad.exe
 Check ((Winy $new 'install', 'wintools', '--yes') -eq 0) "Notepad, Calculator and the others are installed: $said"
 Check (Test-Path "$pf\wintools\wintools.exe") 'the program is there'
+Check ((Links) -eq 12) "shortcuts in the Start menu: $(Links)"
+Check (((Get-Item 'HKLM:\SOFTWARE\Classes\.json\OpenWithProgids').Property -contains 'WinyText') -and (Get-ItemProperty 'HKLM:\SOFTWARE\RegisteredApplications').'Winy PDF') 'the programs are offered under Open with'
 Check (-not (Debugger calc.exe)) 'calc.exe of Windows was not replaced'
 Check ("$(Debugger notepad.exe)" -match 'wintools') "notepad.exe was: $(Debugger notepad.exe)"
 Check ((Install-Log 25) -match 'calc\.exe of Windows is not replaced') 'the log says which one'
@@ -30,4 +33,14 @@ foreach ($n in 'wintools', 'rust-search') { Check ((Winy $new 'update', $n, '--y
 Check (("$(Debugger calc.exe)" -match 'wintools') -and (Debugger SearchHost.exe)) "now both are replaced: $(Debugger calc.exe), $(Debugger SearchHost.exe)"
 Check ((Winy $new 'uninstall', 'rust-search', 'wintools', '--yes') -eq 0) "both are removed: $said"
 Check (-not (Debugger notepad.exe) -and -not (Debugger calc.exe) -and -not (Debugger SearchHost.exe)) 'nothing of Windows is replaced any more'
+Check ((Links) -eq 0) "shortcuts that stay behind: $(Links)"
+Check (-not ((Get-Item 'HKLM:\SOFTWARE\Classes\.json\OpenWithProgids' -ErrorAction SilentlyContinue).Property -contains 'WinyText')) 'nor is anything offered under Open with'
+Write-Host '== shortcuts of the other programs'
+$start = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs"; $clock = [Diagnostics.Stopwatch]::StartNew()
+Check ((Winy $new 'install', 'rust-settings', 'rtaskmgr-win32', '--yes') -eq 0) "Settings and Task Manager are installed: $said"
+$sh = New-Object -ComObject WScript.Shell
+$to = @(Get-ChildItem "$start\*.lnk" | ForEach-Object { $l = $sh.CreateShortcut($_.FullName); "$($l.TargetPath) $($l.Arguments)".Trim() })
+foreach ($want in "$pf\winy-settings\winy-settings.exe", "$pf\Winy\Winy.exe") { Check ($to -contains $want) "a shortcut to ${want}: $($to -join ' | ')" }
+Check ([bool]($to -match 'winy-taskmgr\.exe')) 'and to Task Manager'
+Write-Host "    $([int]$clock.Elapsed.TotalSeconds) s"
 Finish 'a guarded PC'

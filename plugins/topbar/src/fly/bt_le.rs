@@ -58,7 +58,7 @@ pub(super) fn merge(devs: &mut Vec<BtDev>, le: Vec<BtDev>) {
 
 /// "2 connected".
 pub(super) fn connected_text(n: usize) -> String {
-    tf!("Подключено устройств: {n}", "{n} connected", ja: "{n} 台が接続済み", pt: "{n} conectado(s)", zh: "已连接 {n} 个设备", es: "{n} conectado(s)", de: "{n} verbunden", fr: "{n} connecté(s)", tr: "{n} bağlı", tw: "已連線 {n} 個裝置", uk: "Підключено пристроїв: {n}", ko: "{n}개 연결됨")
+    tf!("Подключено устройств: {n}", "{n} connected", ja: "{n} 台が接続済み", pt: "{n} conectado(s)", zh: "已连接 {n} 个设备", es: "{n} conectado(s)", de: "{n} verbunden", fr: "{n} connecté(s)", tr: "{n} bağlı", tw: "已連線 {n} 個裝置", uk: "Підключено пристроїв: {n}", ko: "{n}개 연결됨", id: "{n} tersambung")
 }
 
 /// The Bluetooth tile's line: the connected device by its name, several by their number. None when none is.

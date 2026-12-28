@@ -50,7 +50,7 @@ pub fn build_entries(paths: &[PathBuf]) -> Vec<ShareEntry> {
 
     push(
         "\u{E72D}",
-        t!("Системный обмен", "Windows Share", ja: "Windows 共有", pt: "Compartilhar do Windows", zh: "系统分享", es: "Compartir de Windows", de: "Windows-Freigabe", fr: "Partage Windows", tr: "Windows Paylaşımı", tw: "系統分享", ko: "Windows 공유", uk: "Системний обмін").into(),
+        t!("Системный обмен", "Windows Share", ja: "Windows 共有", pt: "Compartilhar do Windows", zh: "系统分享", es: "Compartir de Windows", de: "Windows-Freigabe", fr: "Partage Windows", tr: "Windows Paylaşımı", tw: "系統分享", ko: "Windows 공유", uk: "Системний обмін", id: "Bagikan lewat Windows").into(),
         ShareKind::SystemShare,
         false,
     );
@@ -69,7 +69,7 @@ pub fn build_entries(paths: &[PathBuf]) -> Vec<ShareEntry> {
     }
     push(
         "\u{E713}",
-        t!("Изменить…", "Edit…", ja: "編集…", pt: "Editar…", zh: "编辑…", es: "Editar…", de: "Bearbeiten…", fr: "Modifier…", tr: "Düzenle…", tw: "編輯…", ko: "편집…", uk: "Змінити…").into(),
+        t!("Изменить…", "Edit…", ja: "編集…", pt: "Editar…", zh: "编辑…", es: "Editar…", de: "Bearbeiten…", fr: "Modifier…", tr: "Düzenle…", tw: "編輯…", ko: "편집…", uk: "Змінити…", id: "Edit…").into(),
         ShareKind::OpenConfig,
         true,
     );
@@ -89,13 +89,13 @@ pub unsafe fn append_submenu(parent_menu: HMENU, paths: &[PathBuf]) -> Vec<Share
         if e.sep_before { unsafe { menu::sep(sub) }; }
         unsafe { menu::item(sub, e.id as usize, e.glyph, &e.label, false) };
     }
-    let lbl = t!("Поделиться", "Share", ja: "共有", pt: "Compartilhar", zh: "分享", es: "Compartir", de: "Teilen", fr: "Partager", tr: "Paylaş", tw: "分享", ko: "공유", uk: "Поділитися");
+    let lbl = t!("Поделиться", "Share", ja: "共有", pt: "Compartilhar", zh: "分享", es: "Compartir", de: "Teilen", fr: "Partager", tr: "Paylaş", tw: "分享", ko: "공유", uk: "Поділитися", id: "Bagikan");
     unsafe { menu::submenu(parent_menu, "\u{E72D}", lbl, sub) };
     entries
 }
 
 fn send_label() -> &'static str {
-    t!("Отправить на телефон или ПК…", "Send to a phone or PC…", ja: "スマートフォンや PC に送る…", pt: "Enviar para celular ou PC…", zh: "发送到手机或电脑…", es: "Enviar a un móvil o PC…", de: "An Handy oder PC senden…", fr: "Envoyer vers un téléphone ou un PC…", tr: "Telefona veya PC'ye gönder…", tw: "傳送到手機或電腦…", uk: "Надіслати на телефон або ПК…", cs: "Odeslat do telefonu nebo počítače…", ko: "휴대폰이나 PC로 보내기…")
+    t!("Отправить на телефон или ПК…", "Send to a phone or PC…", ja: "スマートフォンや PC に送る…", pt: "Enviar para celular ou PC…", zh: "发送到手机或电脑…", es: "Enviar a un móvil o PC…", de: "An Handy oder PC senden…", fr: "Envoyer vers un téléphone ou un PC…", tr: "Telefona veya PC'ye gönder…", tw: "傳送到手機或電腦…", uk: "Надіслати на телефон або ПК…", cs: "Odeslat do telefonu nebo počítače…", ko: "휴대폰이나 PC로 보내기…", id: "Kirim ke ponsel atau PC…")
 }
 
 pub fn is_share_id(id: u32) -> bool { (MENU_SHARE_BASE..=MENU_SHARE_MAX).contains(&id) }
@@ -105,7 +105,7 @@ pub fn execute(h: HWND, id: u32, entries: &[ShareEntry], paths: &[PathBuf]) -> b
     match &entry.kind {
         ShareKind::SystemShare => {
             if let Err(e) = show_system_share(h, paths) {
-                let msg = tf!("Не удалось открыть системный обмен: {}", "Couldn't open Windows Share: {}", ja: "Windows 共有を開けませんでした: {}", pt: "Não foi possível abrir o Compartilhamento do Windows: {}", zh: "无法打开系统分享面板：{}", es: "No se pudo abrir Compartir de Windows: {}", de: "Windows-Freigabe konnte nicht geöffnet werden: {}", fr: "Impossible d’ouvrir le partage Windows : {}", tr: "Windows Paylaşımı açılamadı: {}", tw: "無法開啟系統分享面板：{}", ko: "Windows 공유를 열 수 없습니다: {}", uk: "Не вдалося відкрити системний обмін: {}", e);
+                let msg = tf!("Не удалось открыть системный обмен: {}", "Couldn't open Windows Share: {}", ja: "Windows 共有を開けませんでした: {}", pt: "Não foi possível abrir o Compartilhamento do Windows: {}", zh: "无法打开系统分享面板：{}", es: "No se pudo abrir Compartir de Windows: {}", de: "Windows-Freigabe konnte nicht geöffnet werden: {}", fr: "Impossible d’ouvrir le partage Windows : {}", tr: "Windows Paylaşımı açılamadı: {}", tw: "無法開啟系統分享面板：{}", ko: "Windows 공유를 열 수 없습니다: {}", uk: "Не вдалося відкрити системний обмін: {}", id: "Bagikan lewat Windows tidak bisa dibuka: {}", e);
                 warn(h, &msg);
             }
         }

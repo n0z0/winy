@@ -56,8 +56,8 @@ unsafe fn watch(bar: HWND) {
 
 fn device(k: Kind) -> &'static str {
     match k {
-        Kind::Camera => t!("Камера", "Camera", ja: "カメラ", pt: "Câmera", zh: "摄像头", es: "Cámara", de: "Kamera", fr: "Caméra", tr: "Kamera", tw: "攝影機", ko: "카메라", uk: "Камера"),
-        _ => t!("Микрофон", "Microphone", ja: "マイク", pt: "Microfone", zh: "麦克风", es: "Micrófono", de: "Mikrofon", fr: "Microphone", tr: "Mikrofon", tw: "麥克風", ko: "마이크", uk: "Мікрофон"),
+        Kind::Camera => t!("Камера", "Camera", ja: "カメラ", pt: "Câmera", zh: "摄像头", es: "Cámara", de: "Kamera", fr: "Caméra", tr: "Kamera", tw: "攝影機", ko: "카메라", uk: "Камера", id: "Kamera"),
+        _ => t!("Микрофон", "Microphone", ja: "マイク", pt: "Microfone", zh: "麦克风", es: "Micrófono", de: "Mikrofon", fr: "Microphone", tr: "Mikrofon", tw: "麥克風", ko: "마이크", uk: "Мікрофон", id: "Mikrofon"),
     }
 }
 
@@ -115,7 +115,7 @@ unsafe fn notice(bar: HWND) {
     if first.is_empty() || quiet::on() {
         return;
     }
-    let head = t!("Первое использование", "Used for the first time", ja: "初めて使用されました", pt: "Usado pela primeira vez", zh: "首次使用", es: "Usado por primera vez", de: "Zum ersten Mal benutzt", fr: "Première utilisation", tr: "İlk kez kullanıldı", tw: "首次使用", ko: "처음 사용됨", uk: "Перше використання");
+    let head = t!("Первое использование", "Used for the first time", ja: "初めて使用されました", pt: "Usado pela primeira vez", zh: "首次使用", es: "Usado por primera vez", de: "Zum ersten Mal benutzt", fr: "Première utilisation", tr: "İlk kez kullanıldı", tw: "首次使用", ko: "처음 사용됨", uk: "Перше використання", id: "Dipakai untuk pertama kali");
     if noticed::tell(bar, format!("{head}\n{}", lines(&first))) {
         FIRST.lock().unwrap().retain(|u| !first.contains(u));
     }

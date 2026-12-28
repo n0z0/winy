@@ -152,7 +152,7 @@ pub(crate) unsafe fn notice(bar: HWND) {
     if new.is_empty() || quiet::on() {
         return;
     }
-    let head = t!("Теперь запускается само", "Now starts by itself", ja: "自動で起動するようになりました", pt: "Agora inicia sozinho", zh: "现在会自行启动", es: "Ahora se inicia solo", de: "Startet jetzt von selbst", fr: "Démarre maintenant tout seul", tr: "Artık kendiliğinden başlıyor", tw: "現在會自行啟動", ko: "이제 스스로 시작됨", uk: "Тепер запускається саме");
+    let head = t!("Теперь запускается само", "Now starts by itself", ja: "自動で起動するようになりました", pt: "Agora inicia sozinho", zh: "现在会自行启动", es: "Ahora se inicia solo", de: "Startet jetzt von selbst", fr: "Démarre maintenant tout seul", tr: "Artık kendiliğinden başlıyor", tw: "現在會自行啟動", ko: "이제 스스로 시작됨", uk: "Тепер запускається саме", id: "Sekarang berjalan sendiri");
     let mut lines: Vec<String> = new.iter().take(SHOWN).map(|n| [line(&n.name, &n.file), made_by(n)].join("\n").trim_end().to_string()).collect();
     if new.len() > SHOWN {
         lines.push(format!("+ {}", new.len() - SHOWN));

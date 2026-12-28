@@ -127,14 +127,14 @@ fn label(d: &Disk) -> String {
 }
 
 pub(crate) fn title() -> &'static str {
-    t!("Безопасное извлечение", "Safely remove", ja: "安全な取り外し", pt: "Remover com segurança", zh: "安全移除", es: "Quitar de forma segura", de: "Sicher entfernen", fr: "Retirer en toute sécurité", tr: "Güvenle kaldır", tw: "安全移除", uk: "Безпечне вилучення", cs: "Bezpečně odebrat", ko: "안전하게 제거")
+    t!("Безопасное извлечение", "Safely remove", ja: "安全な取り外し", pt: "Remover com segurança", zh: "安全移除", es: "Quitar de forma segura", de: "Sicher entfernen", fr: "Retirer en toute sécurité", tr: "Güvenle kaldır", tw: "安全移除", uk: "Безпечне вилучення", cs: "Bezpečně odebrat", ko: "안전하게 제거", id: "Lepas dengan aman")
 }
 
 /// The list above the bar at `x`.
 pub(crate) unsafe fn show(x: i32) {
     let list = disks();
     let rows = if list.is_empty() {
-        vec![fly::MItem::head(t!("Нет дисков, которые можно извлечь", "Nothing to remove", ja: "取り外せるデバイスはありません", pt: "Nada para remover", zh: "没有可移除的设备", es: "Nada que quitar", de: "Nichts zu entfernen", fr: "Rien à retirer", tr: "Kaldırılacak bir şey yok", tw: "沒有可移除的裝置", uk: "Немає дисків для вилучення", cs: "Není co odebrat", ko: "제거할 장치가 없습니다"))]
+        vec![fly::MItem::head(t!("Нет дисков, которые можно извлечь", "Nothing to remove", ja: "取り外せるデバイスはありません", pt: "Nada para remover", zh: "没有可移除的设备", es: "Nada que quitar", de: "Nichts zu entfernen", fr: "Rien à retirer", tr: "Kaldırılacak bir şey yok", tw: "沒有可移除的裝置", uk: "Немає дисків для вилучення", cs: "Není co odebrat", ko: "제거할 장치가 없습니다", id: "Tidak ada yang perlu dilepas"))]
     } else {
         list.iter().map(|d| fly::MItem::new(label(d))).collect()
     };
@@ -143,9 +143,9 @@ pub(crate) unsafe fn show(x: i32) {
         crate::shared::spawn(move || {
             let name = label(&d);
             let text = if unsafe { eject(d.number) } {
-                tf!("Можно извлечь: {}", "You can take it out now: {}", ja: "取り外せます: {}", pt: "Já pode remover: {}", zh: "现在可以拔出：{}", es: "Ya puedes quitarlo: {}", de: "Kann jetzt entfernt werden: {}", fr: "Vous pouvez le retirer : {}", tr: "Artık çıkarabilirsiniz: {}", tw: "現在可以拔除：{}", uk: "Можна вилучити: {}", cs: "Nyní lze odebrat: {}", ko: "이제 제거할 수 있습니다: {}", name)
+                tf!("Можно извлечь: {}", "You can take it out now: {}", ja: "取り外せます: {}", pt: "Já pode remover: {}", zh: "现在可以拔出：{}", es: "Ya puedes quitarlo: {}", de: "Kann jetzt entfernt werden: {}", fr: "Vous pouvez le retirer : {}", tr: "Artık çıkarabilirsiniz: {}", tw: "現在可以拔除：{}", uk: "Можна вилучити: {}", cs: "Nyní lze odebrat: {}", ko: "이제 제거할 수 있습니다: {}", id: "Sekarang bisa dicabut: {}", name)
             } else {
-                tf!("Устройство ещё занято: {}. Закройте файлы и программы, которые его используют", "Still in use: {}. Close the files and programs that use it", ja: "使用中です: {}。使用しているファイルとプログラムを閉じてください", pt: "Ainda em uso: {}. Feche os arquivos e programas que o usam", zh: "仍在使用中：{}。请关闭正在使用它的文件和程序", es: "Sigue en uso: {}. Cierra los archivos y programas que lo usan", de: "Wird noch verwendet: {}. Schließen Sie die Dateien und Programme, die es nutzen", fr: "Encore utilisé : {}. Fermez les fichiers et programmes qui l’utilisent", tr: "Hâlâ kullanımda: {}. Onu kullanan dosya ve programları kapatın", tw: "仍在使用中：{}。請關閉正在使用它的檔案和程式", uk: "Пристрій ще зайнятий: {}. Закрийте файли та програми, які його використовують", cs: "Stále se používá: {}. Zavřete soubory a programy, které jej používají", ko: "아직 사용 중입니다: {}. 사용 중인 파일과 프로그램을 닫으세요", name)
+                tf!("Устройство ещё занято: {}. Закройте файлы и программы, которые его используют", "Still in use: {}. Close the files and programs that use it", ja: "使用中です: {}。使用しているファイルとプログラムを閉じてください", pt: "Ainda em uso: {}. Feche os arquivos e programas que o usam", zh: "仍在使用中：{}。请关闭正在使用它的文件和程序", es: "Sigue en uso: {}. Cierra los archivos y programas que lo usan", de: "Wird noch verwendet: {}. Schließen Sie die Dateien und Programme, die es nutzen", fr: "Encore utilisé : {}. Fermez les fichiers et programmes qui l’utilisent", tr: "Hâlâ kullanımda: {}. Onu kullanan dosya ve programları kapatın", tw: "仍在使用中：{}。請關閉正在使用它的檔案和程式", uk: "Пристрій ще зайнятий: {}. Закрийте файли та програми, які його використовують", cs: "Stále se používá: {}. Zavřete soubory a programy, které jej používají", ko: "아직 사용 중입니다: {}. 사용 중인 파일과 프로그램을 닫으세요", id: "Masih dipakai: {}. Tutup berkas dan program yang memakainya", name)
             };
             *DONE.lock().unwrap() = Some(text);
             unsafe { PostMessageW(BAR.load(Relaxed) as HWND, EJECTED, 0, 0) };

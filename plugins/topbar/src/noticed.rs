@@ -28,7 +28,7 @@ fn asked_for() -> bool {
 /// Shows `text` above the clock. False when nothing may be shown now.
 pub(crate) unsafe fn tell(bar: HWND, text: String) -> bool {
     let more = winy_common::settings::has_notices_page();
-    let click = t!("Нажмите, чтобы увидеть подробности", "Click for details", ja: "クリックして詳細を表示", pt: "Clique para ver os detalhes", zh: "点击查看详情", es: "Haz clic para ver los detalles", de: "Für Details klicken", fr: "Cliquez pour voir les détails", tr: "Ayrıntılar için tıklayın", tw: "按一下以查看詳細資料", ko: "자세히 보려면 클릭하세요", uk: "Натисніть, щоб побачити подробиці");
+    let click = t!("Нажмите, чтобы увидеть подробности", "Click for details", ja: "クリックして詳細を表示", pt: "Clique para ver os detalhes", zh: "点击查看详情", es: "Haz clic para ver los detalles", de: "Für Details klicken", fr: "Cliquez pour voir les détails", tr: "Ayrıntılar için tıklayın", tw: "按一下以查看詳細資料", ko: "자세히 보려면 클릭하세요", uk: "Натисніть, щоб побачити подробиці", id: "Klik untuk detailnya");
     KillTimer(bar, 2);
     let shown = show_tip(if more { format!("{text}\n\n{click}") } else { text }, tip_cx(&bar_layout(bar), CLOCK), false);
     if shown {
@@ -56,7 +56,7 @@ pub(crate) unsafe fn clicked(bar: HWND, ev: u32) {
 
 fn tip(new: &[Notice]) -> String {
     let n = new.len();
-    let head = tf!("Winy: новое, что стоит посмотреть ({n})", "Winy noticed something new ({n})", ja: "Winy が新しい動作を検出しました ({n})", pt: "O Winy notou algo novo ({n})", zh: "Winy 发现了新情况 ({n})", es: "Winy notó algo nuevo ({n})", de: "Winy hat etwas Neues bemerkt ({n})", fr: "Winy a remarqué du nouveau ({n})", tr: "Winy yeni bir şey fark etti ({n})", tw: "Winy 發現了新情況 ({n})", ko: "Winy가 새로운 동작을 발견했습니다 ({n})", uk: "Winy помітила нове ({n})");
+    let head = tf!("Winy: новое, что стоит посмотреть ({n})", "Winy noticed something new ({n})", ja: "Winy が新しい動作を検出しました ({n})", pt: "O Winy notou algo novo ({n})", zh: "Winy 发现了新情况 ({n})", es: "Winy notó algo nuevo ({n})", de: "Winy hat etwas Neues bemerkt ({n})", fr: "Winy a remarqué du nouveau ({n})", tr: "Winy yeni bir şey fark etti ({n})", tw: "Winy 發現了新情況 ({n})", ko: "Winy가 새로운 동작을 발견했습니다 ({n})", uk: "Winy помітила нове ({n})", id: "Winy melihat sesuatu yang baru ({n})");
     let mut lines = vec![head];
     lines.extend(new.iter().take(4).map(|x| format!("{}  {}", x.when.get(11..).unwrap_or(""), x.name.rsplit('\\').next().unwrap_or(&x.name))));
     lines.join("\n")

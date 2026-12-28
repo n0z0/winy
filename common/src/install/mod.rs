@@ -19,7 +19,7 @@ pub use progress::{
 };
 pub use running::{running_exe_snapshot, running_programs};
 pub use stale::{
-    CompState, component_exe_paths, component_statuses, is_running_stale, matches_exe_or_old,
+    CompState, component_exe_paths, component_statuses, is_outdated, is_running_stale, matches_exe_or_old,
     read_last_install_log_autoupdate, restart_all_stale_components, restart_stale_component,
     stale_components,
 };

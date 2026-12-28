@@ -40,7 +40,7 @@ pub(crate) unsafe fn paint_home(dc: HDC, a: &App, t: &Theme, cw: i32, ch: i32, s
         let sub_fg = mix(t.dim, t.fg, 0.12);
         let hint = mix(t.dim, t.fg, 0.48);
         let list = shown_cards();
-        for (i, c) in list.iter().enumerate() {
+        for (i, (art, c)) in list.iter().enumerate() {
             let r = card_rect(i, cw, a.dpi, scroll);
             if r.bottom < p(HEAD) || r.top > ch {
                 continue;
@@ -52,7 +52,7 @@ pub(crate) unsafe fn paint_home(dc: HDC, a: &App, t: &Theme, cw: i32, ch: i32, s
                     glass::chosen(g, r, t, rd(28));
                 }
             });
-            draw_card_art(dc, r, i, c.badge, matches!(c.target, CardTarget::Uri(_)), a.dpi, t.card, glyph, if hot { t.accent } else { hint });
+            draw_card_art(dc, r, *art, c.badge, matches!(c.target, CardTarget::Uri(_)), a.dpi, t.card, glyph, if hot { t.accent } else { hint });
 
             // Title (13.5px Semibold, fixed 2-line slot so every subtitle aligns horizontally across the row)
             let mut tr = RECT { left: r.left + p(16), top: r.top + p(70), right: r.right - p(14), bottom: r.top + p(113) };

@@ -27,6 +27,7 @@ pub(super) enum Icon {
     Done,
     Bad,
     New,
+    Person,
 }
 
 pub(super) struct Card {
@@ -82,6 +83,7 @@ impl Card {
         match self.icon {
             Icon::Busy => spinner(g, spot, s),
             Icon::Done => glyph(mem, "\u{E930}", spot, s, 16.0, ACCENT),
+            Icon::Person => glyph(mem, "\u{E77B}", spot, s, 15.0, ACCENT),
             Icon::New => glyph(mem, "\u{E896}", spot, s, 15.0, ACCENT),
             Icon::Bad => glyph(mem, "\u{E783}", spot, s, 16.0, BAD),
         }

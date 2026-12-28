@@ -47,6 +47,15 @@ pub(super) fn save_state(latest: Option<&str>, note: &str) {
 /// One background check (`Winy.exe autoupdate watch`, started every hour by the Winy-update task): no window, no tray icon.
 /// Up to 0.8.8 this was a loop that never ended; the name stays because installed tasks call it.
 pub(crate) fn autoupdate_watch() -> Result<String, String> {
+    let r = look_after();
+    // last: it waits for an answer
+    if lend::question_due() && tell_user("--ask-office") {
+        lend::offered();
+    }
+    r
+}
+
+fn look_after() -> Result<String, String> {
     held::note_version(&home());
     super::privacy::keep();
     lend::keep_closed();
@@ -125,15 +134,20 @@ fn remind(version: &str, again: Option<std::time::Duration>) {
 /// it launches into the active console user's session so the popup itself checks fullscreen state there.
 /// False when nobody saw it.
 pub(crate) fn notify_user_update(version: &str) -> bool {
+    tell_user(&format!("--notify {version}"))
+}
+
+/// Shows a notice of notify_ui on the desktop of whoever is signed in. False when nobody saw it.
+fn tell_user(args: &str) -> bool {
     let exe = notify_exe();
     if !exe.is_file() {
         return false;
     }
     if !in_service_session() {
-        return !i18n::install::is_fullscreen_or_busy() && Command::new(exe).args(["--notify", version]).creation_flags(0x0800_0000).spawn().is_ok();
+        return !i18n::install::is_fullscreen_or_busy() && Command::new(exe).args(args.split(' ')).creation_flags(0x0800_0000).spawn().is_ok();
     }
     // Session 0 (SYSTEM watcher): launch inside the active console user's session.
-    spawn_in_console_session(&exe, &format!("--notify {version}"), true)
+    spawn_in_console_session(&exe, args, true)
 }
 
 fn notify_exe() -> PathBuf {

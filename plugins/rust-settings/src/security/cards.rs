@@ -22,11 +22,17 @@ pub(crate) fn stale() {
     CARDS.set(None);
 }
 
-pub(super) fn shown_cards() -> Rc<Vec<CardInfo>> {
+/// The cards from left to right, by their place in `cards`, which is also the number of their picture. Lending is in the first row
+/// at every width: as the last one nobody found it.
+const ORDER: [usize; CARDS_N] = [0, 13, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+/// Each with the number of its picture.
+pub(super) fn shown_cards() -> Rc<Vec<(usize, CardInfo)>> {
     if let Some(c) = CARDS.with_borrow(Clone::clone) {
         return c;
     }
-    let c = Rc::new(cards());
+    let mut all: Vec<Option<CardInfo>> = cards().into_iter().map(Some).collect();
+    let c = Rc::new(ORDER.into_iter().filter_map(|i| Some((i, all.get_mut(i)?.take()?))).collect::<Vec<_>>());
     CARDS.set(Some(c.clone()));
     c
 }
@@ -172,6 +178,15 @@ pub(super) const CARD_H: i32 = 176;
 pub(super) const CARDS_N: usize = 14;
 pub(super) const CARD_GAP: i32 = 14;
 
+#[cfg(test)]
+#[test]
+fn every_card_is_shown_once_and_lending_in_the_first_row() {
+    let mut all = ORDER;
+    all.sort_unstable();
+    assert!(all.into_iter().eq(0..CARDS_N));
+    assert!(ORDER[..2].contains(&13), "the narrowest window has two columns");
+}
+
 pub(super) fn grid_cols(area_logical: i32) -> usize {
     match area_logical {
         ..460 => 2,
@@ -217,7 +232,7 @@ pub(crate) fn card_at(cw: i32, dpi: i32, scroll: i32, x: i32, y: i32) -> Option<
 
 pub(crate) fn click_card(hwnd: HWND, idx: usize) -> bool {
     let list = shown_cards();
-    let Some(c) = list.get(idx) else { return false };
+    let Some((_, c)) = list.get(idx) else { return false };
     match c.target {
         CardTarget::View(v) => {
             VIEW.set(v);

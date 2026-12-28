@@ -65,7 +65,7 @@ pub(crate) unsafe fn click(hwnd: HWND, id: usize) -> bool {
             OPEN.set(!OPEN.get());
             BACK.set(0);
         }
-        ID_COPY => copy(hwnd, &report()),
+        ID_COPY => copy_report(hwnd),
         ID_LOG => {
             // the installer runs elevated: explorer.exe opens the file as the desktop user
             let _ = Command::new(winy_common::launch::system_program("explorer.exe")).arg(log_file()).spawn();
@@ -97,7 +97,11 @@ fn log_file() -> PathBuf {
 /// What "Copy" puts on the clipboard: enough to report a problem.
 fn report() -> String {
     let result = MSG.lock().unwrap().0.clone();
-    format!("Winy {}\r\n{}\r\n{}\r\n", update::current(), live_lines().join("\r\n"), result)
+    format!("Winy {}, Windows {}\r\n{}\r\n{}\r\n", update::current(), winy_common::windows_build(), live_lines().join("\r\n"), result)
+}
+
+pub(crate) unsafe fn copy_report(hwnd: HWND) {
+    copy(hwnd, &report());
 }
 
 unsafe fn copy(hwnd: HWND, text: &str) {

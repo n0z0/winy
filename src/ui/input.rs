@@ -18,9 +18,8 @@ pub(crate) unsafe fn hit(hwnd: HWND, lp: isize) -> Option<usize> {
         let rest = DIALOG.with_borrow(|d| d.as_ref().is_some_and(|d| d.rest)) && inside(rest_box(w));
         return if inside(ok) { Some(ID_OK) } else if inside(cancel) { Some(ID_CANCEL) } else { rest.then_some(ID_REST) };
     }
-    if office::open() {
-        return office::hit(inside);
-    }
+    if failed::open() { return failed::hit(inside); }
+    if office::open() { return office::hit(inside); }
     if let Some(h) = details::hit(inside) {
         return h;
     }
@@ -58,7 +57,7 @@ pub(crate) unsafe fn hit(hwnd: HWND, lp: isize) -> Option<usize> {
             (inside(primary_box()) && desk::primary().1 != 3).then_some(ID_MAIN)
         }
         3 => {
-            // a failed component shows its own error when pointed at
+            // a failed component shows its own error when pointed at, and all about it when clicked
             if let Some(i) = desk::part_at(inside) {
                 return RESULTS.lock().unwrap().iter().any(|r| r.0 == i && r.2.is_some()).then_some(ID_CHECK + i);
             }
@@ -91,9 +90,8 @@ pub(crate) unsafe fn click(hwnd: HWND, id: usize) {
         InvalidateRect(hwnd, null(), 0);
         return;
     }
-    if office::open() {
-        return office::click(hwnd, id);
-    }
+    if failed::open() { return failed::click(hwnd, id); }
+    if office::open() { return office::click(hwnd, id); }
     if id == ID_OK || id == ID_CANCEL {
         return close_dialog(hwnd, id == ID_OK);
     }
@@ -237,6 +235,7 @@ pub(crate) unsafe fn click(hwnd: HWND, id: usize) {
         (3, ID_MAIN) => {
             DestroyWindow(hwnd);
         }
+        (3, i) if i >= ID_CHECK => { failed::show(); repaint(); }
         _ => {}
     }
 }

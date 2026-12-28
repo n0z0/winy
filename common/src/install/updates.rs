@@ -169,7 +169,12 @@ pub fn friendly_update_error(raw: &str) -> String {
             ko: "업데이트 실패: GitHub에서 릴리스 파일을 찾을 수 없습니다 (404).", uk: "Помилка оновлення: файли релізу не знайдено на GitHub (404)."
         ).into();
     }
-    if lower.contains("access is denied") || lower.contains("os error 5") {
+    let reason = super::cause(raw);
+    if reason != super::Cause::Unknown {
+        let words = super::why(reason);
+        return crate::tf!("Ошибка обновления. {words}", "Update failed. {words}", ja: "更新に失敗しました。{words}", pt: "Falha na atualização. {words}", zh: "更新失败。{words}", es: "Error al actualizar. {words}", de: "Update fehlgeschlagen. {words}", fr: "Échec de la mise à jour. {words}", tr: "Güncelleme başarısız. {words}", tw: "更新失敗。{words}", ko: "업데이트 실패. {words}", uk: "Помилка оновлення. {words}", id: "Pembaruan gagal. {words}");
+    }
+    if lower.contains("access is denied") {
         return t!(
             "Ошибка обновления: нет прав доступа. Разрешите запрос UAC и попробуйте снова.",
             "Update failed: Permission denied. Approve the administrator prompt and try again.",

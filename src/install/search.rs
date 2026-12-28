@@ -119,7 +119,8 @@ pub(crate) fn install() -> Result<(), String> {
         // every file opened from search would run elevated too.
         let _ = winy_common::launch::program(&dst.to_string_lossy());
         if !keep {
-            block_windows_search(&j)?;
+            // our search works without this: a security program that guards the setting must not cost the whole component
+            soft(t!("поиск Windows остался включённым, поиск Winy работает рядом с ним", "Windows Search stays on, Winy's search works next to it", ja: "Windows 検索は有効のままです。Winy の検索はその横で動作します", pt: "a Pesquisa do Windows continua ativa, a da Winy funciona ao lado dela", zh: "Windows 搜索仍然启用，Winy 搜索与它并存", es: "la búsqueda de Windows sigue activa, la de Winy funciona junto a ella", de: "die Windows-Suche bleibt an, die Suche von Winy arbeitet daneben", fr: "la recherche Windows reste activée, celle de Winy fonctionne à côté", tr: "Windows Arama açık kaldı, Winy araması onun yanında çalışıyor", tw: "Windows 搜尋仍然啟用，Winy 搜尋與它並存", ko: "Windows 검색은 켜진 채로 있고 Winy 검색이 함께 작동합니다", uk: "пошук Windows лишився ввімкненим, пошук Winy працює поруч", id: "Pencarian Windows tetap menyala, pencarian Winy berjalan di sampingnya"), block_windows_search(&j));
         }
         Ok(())
     })

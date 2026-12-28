@@ -1,5 +1,6 @@
 # How people find lending the PC, on a throwaway machine with a real desktop: the question that is asked once after an update, the
-# menu of a folder in Winy Explorer, and a Settings window from before an update that must not hide the new pages.
+# menu of a folder in Winy Explorer, and a Settings window from before an update that must not hide the new pages. The notice that
+# updates do not get through uses the same window.
 $ErrorActionPreference = 'Stop'
 trap { Write-Host "::error title=office folder::$_ (line $($_.InvocationInfo.ScriptLineNumber))%0A$($bad -join '%0A')%0A$(Seen)%0A$(Install-Log 8)"; exit 1 }
 . "$PSScriptRoot\test-lib.ps1"
@@ -110,4 +111,28 @@ Move-Item $settings "$settings.old1"; Copy-Item "$settings.old1" $settings # as 
 Start-Process $settings
 Check (Until 25 { $w = @([U]::Windows('WinySettings')); $w.Count -eq 1 -and [U]::Owner($w[0]) -ne $first }) "after one a new window takes its place: $(Seen)"
 Close-All 'WinySettings'
+Write-Host '== updates that do not get through'
+$hosts = "$env:SystemRoot\System32\drivers\etc\hosts"; $before = [IO.File]::ReadAllText($hosts); $memory = "$pf\Winy\watch.txt"
+[IO.File]::AppendAllText($hosts, "`r`n0.0.0.0 github.com`r`n0.0.0.0 api.github.com`r`n"); Clear-DnsClientCache
+$null = Winy "$pf\Winy\Winy.exe" 'autoupdate', 'on'; Start-Sleep 3
+$null = Until 90 { (Get-ScheduledTask 'Winy-update' -ErrorAction SilentlyContinue).State -ne 'Running' }
+Close-All 'WinyOfficeQuestion'
+Set-Content $memory "ok=1`nfailures=5`noff=0`ntold=0"
+Watch-Now; $null = Watch-Over; Start-Sleep 2
+Check (@([U]::Windows('WinyOfficeQuestion')).Count -eq 0) "a few hours without GitHub are nobody's business: $(Seen)"
+Set-Content $memory "ok=1`nfailures=23`noff=0`ntold=0"
+Watch-Now
+$there = Until 90 { [U]::Nudge(); @([U]::Windows('WinyOfficeQuestion')).Count -eq 1 }
+Check $there "after a day the person is told: $(Seen); $((Get-Content $memory) -join ' ')"
+if ($there) {
+    Start-Sleep 1; $r = [U]::Rect([U]::Windows('WinyOfficeQuestion')[0])
+    [U]::Click($r.r - [int](($r.r - $r.l) * 0.2), $r.b - 25, $false) # See updates
+    Check (Until 25 { @([U]::Windows('WinySettings')).Count -eq 1 }) "a click opens Settings: $(Seen)"
+}
+$null = Watch-Over
+Check ((Get-Content $memory -Raw) -match 'told=1') "it is kept that they were told: $((Get-Content $memory) -join ' ')"
+Close-All 'WinySettings'
+Watch-Now; $null = Watch-Over; Start-Sleep 2
+Check (@([U]::Windows('WinyOfficeQuestion')).Count -eq 0) "and told once: $(Seen)"
+[IO.File]::WriteAllText($hosts, $before); Clear-DnsClientCache
 Finish 'finding the office folder'

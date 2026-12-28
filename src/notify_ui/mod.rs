@@ -19,12 +19,13 @@ pub(crate) use toast::{
 use popup::show_custom_popup;
 use toast::show_windows_toast;
 
-/// `--ask-office` (question.rs), `--notify <version>` (a new version to offer, or one just installed) and `--update-status` (an update is running now):
+/// `--ask-office` and `--update-stuck <cause>` (question.rs), `--notify <version>` (a new version to offer, or one just installed) and `--update-status` (an update is running now):
 /// the exit code, None = other arguments.
 pub(crate) fn from_args(args: &[String]) -> Option<i32> {
     let force = cfg!(debug_assertions) && args.iter().any(|a| a == "--force");
     match args.first()?.as_str() {
         "--notify" => Some(if show(args.get(1).map_or("latest", String::as_str), force) { 0 } else { NOTIFY_SUPPRESSED as i32 }),
+        "--update-stuck" => Some(if question::tell_stuck(args.get(1).map_or("", String::as_str)) { 0 } else { NOTIFY_SUPPRESSED as i32 }),
         "--ask-office" => Some(if question::ask() { 0 } else { NOTIFY_SUPPRESSED as i32 }),
         "--update-status" if !force && i18n::install::is_fullscreen_or_busy() => Some(NOTIFY_SUPPRESSED as i32),
         "--update-status" => {

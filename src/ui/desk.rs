@@ -37,7 +37,7 @@ impl State {
         if self.page != 0 {
             if let Some((_, install, err)) = self.results.iter().find(|r| r.0 == i) {
                 l.word = Some(match err {
-                    Some(_) => (t!("Ошибка", "Failed", ja: "失敗", pt: "Falhou", zh: "失败", es: "Falló", de: "Fehlgeschlagen", fr: "Échec", tr: "Başarısız", tw: "失敗", uk: "Помилка"), true),
+                    Some(_) => (t!("Ошибка: почему?", "Failed: see why", ja: "失敗: 理由を見る", pt: "Falhou: ver motivo", zh: "失败：查看原因", es: "Falló: ver motivo", de: "Fehler: warum?", fr: "Échec : voir pourquoi", tr: "Başarısız: neden?", tw: "失敗：查看原因", ko: "실패: 이유 보기", uk: "Помилка: чому?", id: "Gagal: lihat sebabnya"), true),
                     None if *install => (here(), false),
                     None => (t!("Удалён", "Removed", ja: "削除済み", pt: "Removido", zh: "已移除", es: "Quitado", de: "Entfernt", fr: "Supprimé", tr: "Kaldırıldı", tw: "已移除", uk: "Видалено"), false),
                 });

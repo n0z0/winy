@@ -14,7 +14,7 @@ pub(crate) const ID_TRY: usize = 13; // "try without installing" on the first pa
 pub(crate) const ID_UPD_PAGE: usize = 15; // "Update" picks among the installed components (#539)
 pub(crate) const ID_SHORTCUTS: usize = 16; // opens winy-shortcuts.exe when installed
 pub(crate) const ID_DEFAULT_APPS: usize = 17; // done page: opens Default apps for Winypad
-// 18..=22: details.rs
+// 18..=22: details.rs, 24..=26: failed.rs, 30..=36: office.rs
 pub(crate) const ID_REST: usize = 23; // the dialog's "Install without removing apps"
 pub(crate) const ID_GEAR: usize = 50; // + plugin index: its settings panel
 pub(crate) const ID_CHECK: usize = 100; // + plugin index: the whole window toggles it

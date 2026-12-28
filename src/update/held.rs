@@ -1,5 +1,6 @@
 //! What the hourly check remembers between two runs, beside Winy.exe in Program Files, where only administrators write:
-//!   watch.txt     when a check last worked, how many failed in a row, whether the event log knows that updates are off
+//!   watch.txt     when a check last worked, how many failed in a row, whether the event log knows that updates are off,
+//!                 whether the person has been told that updates fail
 //!   versions.txt  `<unix seconds> <version>` per installed version: tells which one a program that still runs belongs to
 //!   critical.txt  programs from before this version are closed at that time (manifest.rs, `Critical`)
 //! Files and numbers only, so that it can be tested anywhere.
@@ -10,27 +11,34 @@ pub struct Watch {
     pub ok: u64,
     pub failures: u32,
     pub off_told: bool,
+    pub stuck_told: bool,
 }
 
 impl Watch {
     pub fn read(home: &Path) -> Self {
         let text = fs::read_to_string(home.join("watch.txt")).unwrap_or_default();
         let get = |key: &str| text.lines().find_map(|l| l.strip_prefix(key)).and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
-        Self { ok: get("ok="), failures: get("failures=") as u32, off_told: get("off=") != 0 }
+        Self { ok: get("ok="), failures: get("failures=") as u32, off_told: get("off=") != 0, stuck_told: get("told=") != 0 }
     }
 
     pub fn write(&self, home: &Path) {
-        let _ = fs::write(home.join("watch.txt"), format!("ok={}\nfailures={}\noff={}\n", self.ok, self.failures, self.off_told as u8));
+        let _ = fs::write(home.join("watch.txt"), format!("ok={}\nfailures={}\noff={}\ntold={}\n", self.ok, self.failures, self.off_told as u8, self.stuck_told as u8));
     }
 
     /// One check is over. True when the event log should hear of it: after three failures in a row, then once a day.
     pub fn ended(&mut self, worked: bool, now: u64) -> bool {
         if worked {
-            (self.ok, self.failures) = (now, 0);
+            (self.ok, self.failures, self.stuck_told) = (now, 0, false);
             return false;
         }
         self.failures = self.failures.saturating_add(1);
         self.failures % 24 == 3
+    }
+
+    /// The person hears of it once until updates work again: soon when there is something to do about it, else after a day,
+    /// because GitHub or a network that does not answer mostly comes back by itself.
+    pub fn tell_person(&self, known: bool) -> bool {
+        !self.stuck_told && self.failures >= if known { 3 } else { 24 }
     }
 }
 
@@ -106,15 +114,29 @@ mod tests {
     }
 
     #[test]
+    fn the_person_hears_once_that_updates_fail() {
+        let mut w = Watch { failures: 2, ..Watch::default() };
+        assert!(!w.tell_person(true));
+        w.ended(false, 1);
+        assert!(w.tell_person(true) && !w.tell_person(false));
+        w.failures = 24;
+        assert!(w.tell_person(false));
+        w.stuck_told = true;
+        assert!(!w.tell_person(true) && !w.tell_person(false));
+        w.ended(true, 2);
+        assert!(!w.stuck_told);
+    }
+
+    #[test]
     fn the_event_log_hears_of_the_third_failure_and_then_once_a_day() {
         let mut w = Watch::default();
         let told: Vec<u32> = (1..=60).filter(|_| w.ended(false, 5)).map(|n| n as u32).collect();
         assert_eq!(told, [3, 27, 51]);
         assert!(!w.ended(true, 9));
-        assert_eq!(w, Watch { ok: 9, failures: 0, off_told: false });
+        assert_eq!(w, Watch { ok: 9, ..Watch::default() });
         let d = dir("watch");
-        Watch { ok: 7, failures: 2, off_told: true }.write(&d);
-        assert_eq!(Watch::read(&d), Watch { ok: 7, failures: 2, off_told: true });
+        Watch { ok: 7, failures: 2, off_told: true, stuck_told: true }.write(&d);
+        assert_eq!(Watch::read(&d), Watch { ok: 7, failures: 2, off_told: true, stuck_told: true });
         fs::write(d.join("watch.txt"), "damaged").unwrap();
         assert_eq!(Watch::read(&d), Watch::default());
         let _ = fs::remove_dir_all(d);

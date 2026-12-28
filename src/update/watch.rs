@@ -110,6 +110,13 @@ fn checked<T>(r: &Result<T, String>) {
     if let (true, Err(e)) = (tell, r) {
         event(Event::Failing, &format!("The check for updates failed {} times in a row. Installed: {}. Last error: {e}", w.failures, tracked_version()));
     }
+    if let Err(e) = r {
+        let cause = i18n::install::cause(e);
+        if w.tell_person(cause != i18n::install::Cause::Unknown) && tell_user(&format!("--update-stuck {}", i18n::install::cause_word(cause))) {
+            w.stuck_told = true; // one that nobody could see is tried again next hour
+            w.write(&home());
+        }
+    }
 }
 
 fn notified_file() -> PathBuf {

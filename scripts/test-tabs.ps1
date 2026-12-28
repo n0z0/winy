@@ -123,4 +123,19 @@ Set-Content "$own\separate-windows" 1
 Start-Process $exe $a; $null = Until 25 { [E]::Windows('RustExplorer').Count -eq 1 }
 Start-Process $exe $b; Check (Until 15 { [E]::Windows('RustExplorer').Count -eq 2 }) "each folder has its window: $(Titles)"
 Remove-Item "$own\separate-windows"; Close-All
+
+Write-Host '== the program in front hangs'
+Set-Content "$tmp\hangs.ps1" @'
+Add-Type -AssemblyName System.Windows.Forms
+$f = New-Object Windows.Forms.Form -Property @{ Text = 'it hangs'; Left = 300; Top = 200; Width = 400; Height = 300; StartPosition = 'Manual'; TopMost = $true }
+$f.Add_MouseDown({ Start-Sleep 90 })
+$null = $f.ShowDialog()
+'@
+$hung = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$tmp\hangs.ps1" -PassThru
+$null = Until 25 { @(Get-Process -Id $hung.Id).MainWindowTitle -eq 'it hangs' }; Start-Sleep 1
+[E]::RightClick(500, 380); Start-Sleep 1 # not for long: after 5 seconds Windows puts a picture of its own in the place of the window
+Check ([E]::Title([E]::GetForegroundWindow()) -match '^it hangs') "it is in front: $(Seen)"
+Start-Process $exe $a; Check (Until 25 { (Titles) -eq $a }) "a folder opens all the same: $(Seen)"
+Start-Process $exe $b; Check (Until 15 { (Titles) -eq $b }) "and takes the next one: $(Seen)"
+Stop-Process $hung -Force -ErrorAction SilentlyContinue; Close-All
 Finish 'folders as tabs'

@@ -14,13 +14,19 @@ use windows_sys::Win32::{
     UI::{
         Input::KeyboardAndMouse::SetFocus,
         WindowsAndMessaging::{
-            BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, SMTO_ABORTIFHUNG, SW_RESTORE, SendMessageTimeoutW, SetForegroundWindow, ShowWindow, SwitchToThisWindow,
+            BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, SMTO_ABORTIFHUNG, SW_RESTORE, SendMessageTimeoutW, SetForegroundWindow, ShowWindow, SwitchToThisWindow, WM_NULL,
         },
     },
 };
 
 /// Sent to a window of ours: take the foreground from inside its own message loop. Only our own windows understand it.
 pub const WM_FORCE: u32 = 0x0400 + 0x51; // WM_APP + 0x51
+
+/// Whether the program of this window takes its messages: asked for a moment only.
+fn answers(h: HWND) -> bool {
+    let mut r: usize = 0;
+    unsafe { SendMessageTimeoutW(h, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 150, &mut r) != 0 }
+}
 
 pub fn force(h: HWND) {
     if h.is_null() {
@@ -34,8 +40,10 @@ pub fn force(h: HWND) {
         }
         let me = GetCurrentThreadId();
         // 1) share the input queue of the foreground thread for a moment: while attached we may set the foreground
-        let ft = GetWindowThreadProcessId(GetForegroundWindow(), std::ptr::null_mut());
-        let attach = ft != 0 && ft != me && AttachThreadInput(me, ft, 1) != 0;
+        let front = GetForegroundWindow();
+        let ft = GetWindowThreadProcessId(front, std::ptr::null_mut());
+        // never with a program that hangs: the shared queue would make this window hang with it
+        let attach = ft != 0 && ft != me && answers(front) && AttachThreadInput(me, ft, 1) != 0;
         BringWindowToTop(h);
         SetForegroundWindow(h);
         if attach {

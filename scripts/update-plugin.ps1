@@ -21,7 +21,7 @@ $deadline = (Get-Date).AddMinutes(5)
 do {
     Start-Sleep 2
     $new = if (Test-Path $log) { @(Get-Content $log -Encoding UTF8 | Select-Object -Skip $before) } else { @() }
-} until (($new -match "^\[\d+\] ${name}: ") -or (Get-Date) -gt $deadline)
+} until (($new -match "^\[[^\]]+\] ${name}: ") -or (Get-Date) -gt $deadline)
 Remove-Item $lnk -ErrorAction SilentlyContinue
-if (-not ($new -match "^\[\d+\] ${name}: ")) { Write-Warning "no result in $log after 5 minutes (UAC declined?)" }
+if (-not ($new -match "^\[[^\]]+\] ${name}: ")) { Write-Warning "no result in $log after 5 minutes (UAC declined?)" }
 $new | Select-Object -Last 4

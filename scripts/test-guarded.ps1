@@ -35,6 +35,10 @@ Check ((Winy $new 'uninstall', 'rust-search', 'wintools', '--yes') -eq 0) "both 
 Check (-not (Debugger notepad.exe) -and -not (Debugger calc.exe) -and -not (Debugger SearchHost.exe)) 'nothing of Windows is replaced any more'
 Check ((Links) -eq 0) "shortcuts that stay behind: $(Links)"
 Check (-not ((Get-Item 'HKLM:\SOFTWARE\Classes\.json\OpenWithProgids' -ErrorAction SilentlyContinue).Property -contains 'WinyText')) 'nor is anything offered under Open with'
+$log = @(Get-Content "$env:ProgramData\plugin-launcher\install.log" -Encoding UTF8)
+Check (@($log | Where-Object { $_ -notmatch '^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] \S' }).Count -eq 0) "every line of the log has its time: $(($log | Select-Object -First 3) -join ' / ')"
+Check ([bool]($log -match '\] == Winy v[\d.]+, Windows \d+, antivirus: \S')) 'it begins with the versions and the antivirus'
+Check (-not ($log -match 'CategoryInfo|At line:')) 'no pieces of scripts in it'
 Write-Host '== shortcuts of the other programs'
 $start = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs"; $clock = [Diagnostics.Stopwatch]::StartNew()
 Check ((Winy $new 'install', 'rust-settings', 'rtaskmgr-win32', '--yes') -eq 0) "Settings and Task Manager are installed: $said"

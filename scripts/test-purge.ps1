@@ -13,6 +13,7 @@ $p = Start-Process $new -ArgumentList 'install', 'purge', '--yes' -PassThru -Win
 if (-not $p.WaitForExit(900000)) { $p.Kill(); throw 'the removal did not end in 15 minutes' }
 Write-Host "::notice title=how long::$([int]$clock.Elapsed.TotalSeconds) s; $before; after: kept $((Kept) -join ', '); installed $((Installed) -join ', ')"
 $log = @(Get-Content "$env:ProgramData\plugin-launcher\install.log" -Encoding UTF8)
+Write-Host "::notice title=the first line of the log::$(@($log -match '== Winy')[0]); Windows itself: $(@(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue | ForEach-Object { "$($_.displayName) $($_.productState)" }) -join ', ')"
 $failed = @($log | Where-Object { $_ -match 'FAILED' })
 Check ($p.ExitCode -eq 0) "exit code $($p.ExitCode)"
 Check ($failed.Count -eq 0) "called a failure: $(($failed | Select-Object -First 8) -join ' / ')"

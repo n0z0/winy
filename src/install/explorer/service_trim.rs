@@ -124,7 +124,11 @@ pub(super) fn give_back_services() {
 
 pub(super) fn apply_service_trim() {
     for (name, start) in RX_SVCS.into_iter().filter(|(name, _)| !NO_LONGER_TRIMMED.contains(name)) {
-        soft(name, apply_service_setting(name, start));
+        match apply_service_setting(name, start) {
+            // Windows keeps this one to itself on many PCs: nothing is missing without it, so it is no warning
+            Err(e) if name == "DoSvc" && e.contains("(os error 5)") => log("rust-explorer: DoSvc stays as Windows has it, that is fine"),
+            r => soft(name, r),
+        }
     }
     soft(SPLIT_VALUE, backup_and_set((SPLIT_KEY, SPLIT_VALUE), (RX_STATE, SPLIT_VALUE),
         0x4000000, trim_read, trim_write).map(|_| ()));

@@ -97,7 +97,7 @@ fn log_file() -> PathBuf {
 /// What "Copy" puts on the clipboard: enough to report a problem.
 fn report() -> String {
     let result = MSG.lock().unwrap().0.clone();
-    format!("Winy {}, Windows {}\r\n{}\r\n{}\r\n", update::current(), winy_common::windows_build(), live_lines().join("\r\n"), result)
+    format!("Winy {}, Windows {}, antivirus: {}\r\n{}\r\n{}\r\n", update::current(), winy_common::windows_build(), antivirus(), live_lines().join("\r\n"), result)
 }
 
 pub(crate) unsafe fn copy_report(hwnd: HWND) {

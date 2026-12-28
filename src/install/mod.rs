@@ -133,6 +133,16 @@ pub(crate) fn checkpoint() -> Result<(), String> {
     rx.recv_timeout(std::time::Duration::from_secs(120)).unwrap_or_else(|_| Err("Checkpoint-Computer: > 120 s".into()))
 }
 
+fn rolled_back_text() -> &'static str {
+    t!("автоматический откат завершён", "automatic rollback completed", ja: "自動ロールバックが完了しました", pt: "reversão automática concluída", zh: "自动回滚已完成", es: "reversión automática completada", de: "automatisches Zurücksetzen abgeschlossen", fr: "la restauration automatique est terminée", tr: "otomatik geri yüklersin diye halletik", tw: "自動復原已完成", uk: "автоматичний відкат завершено")
+}
+
+/// The last thing the log tells of this component is that it failed and was taken back: the window picks it again.
+pub(crate) fn failed_before(name: &str) -> bool {
+    let log = fs::read(program_data().join(r"plugin-launcher\install.log")).unwrap_or_default();
+    crate::selection::ended_with(&String::from_utf8_lossy(&log), name, rolled_back_text())
+}
+
 // Shared by the window and the command line, so both do exactly the same thing.
 pub(crate) fn install_plugin(i: usize) -> Result<String, String> {
     let p = &PLUGINS[i];
@@ -152,7 +162,7 @@ pub(crate) fn install_plugin(i: usize) -> Result<String, String> {
             return Err(e);
         }
         let rollback = match uninst() {
-            Ok(()) => t!("автоматический откат завершён", "automatic rollback completed", ja: "自動ロールバックが完了しました", pt: "reversão automática concluída", zh: "自动回滚已完成", es: "reversión automática completada", de: "automatisches Zurücksetzen abgeschlossen", fr: "la restauration automatique est terminée", tr: "otomatik geri yüklersin diye halletik", tw: "自動復原已完成", uk: "автоматичний відкат завершено").to_string(),
+            Ok(()) => rolled_back_text().to_string(),
             Err(u) => tf!("ошибка автоматического отката: {u}", "automatic rollback failed: {u}", ja: "自動ロールバックに失敗しました: {u}", pt: "a reversão automática falhou: {u}", zh: "自动回滚失败：{u}", es: "falló la reversión automática: {u}", de: "automatisches Zurücksetzen fehlgeschlagen: {u}", fr: "échec de la restauration automatique : {u}", tr: "otomatik yüklersin diye yapacaktık hata aldık: {u}", tw: "自動復原失敗：{u}", uk: "помилка автоматичного відкату: {u}"),
         };
         log(&format!("{}: {rollback}", p.name));

@@ -176,6 +176,7 @@ pub(crate) unsafe fn click(hwnd: HWND, id: usize) {
                     SELECTED[o].store(v, Relaxed);
                 }
                 DRAGGED.set(memory);
+                AGAIN.set(false); // the line under the windows is about the new choice
             }
             repaint();
         }

@@ -26,6 +26,7 @@ pub(crate) const ON_ACCENT: u32 = rgb(255, 255, 255); // text and ticks on the a
 thread_local! {
     pub(crate) static PAGE: Cell<u8> = const { Cell::new(0) }; // 0 choosing, 2 working, 3 done
     pub(crate) static DRAGGED: Cell<Dragged> = const { Cell::new(None) }; // see selection::drag
+    pub(crate) static AGAIN: Cell<bool> = const { Cell::new(false) }; // picked are, among others, components that failed the last time
     pub(crate) static REMOVING_ALL: Cell<bool> = const { Cell::new(false) }; // the job is "remove Winy"
     pub(crate) static UPD_ONLY: Cell<bool> = const { Cell::new(false) }; // the desktop picks components to update, nothing is added or removed (#539)
 }
@@ -100,11 +101,15 @@ pub(crate) fn advice_word(i: usize) -> &'static str {
 /// tools that replace nothing are picked already.
 pub(crate) fn reset_selection() {
     UPD_ONLY.set(false);
+    AGAIN.set(false);
     DRAGGED.set(None);
     PICK.iter().for_each(|p| p.store(false, Relaxed));
     let fresh = fresh();
     for i in rows() {
-        SELECTED[i].store(preselected(PLUGINS[i].name, INSTALLED[i].load(Relaxed), fresh), Relaxed);
+        let (name, installed) = (PLUGINS[i].name, INSTALLED[i].load(Relaxed));
+        let failed = !installed && name != "purge" && failed_before(name);
+        AGAIN.set(AGAIN.get() || failed);
+        SELECTED[i].store(preselected(name, installed, fresh, failed), Relaxed);
     }
 }
 

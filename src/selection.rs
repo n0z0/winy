@@ -109,9 +109,15 @@ pub(crate) fn advice(name: &str) -> Advice {
     }
 }
 
-/// What the window has picked when it opens: what is installed, and on a system without Winy the ones to start with.
-pub(crate) fn preselected(name: &str, installed: bool, fresh: bool) -> bool {
-    installed || (fresh && starter(name))
+/// Whether the newest line of install.log (`[time] component: text`) about this component says `text`.
+pub(crate) fn ended_with(log: &str, name: &str, text: &str) -> bool {
+    log.lines().rev().find_map(|l| l.split_once("] ")?.1.strip_prefix(name)?.strip_prefix(": ")).is_some_and(|t| t.trim() == text)
+}
+
+/// What the window has picked when it opens: what is installed, on a system without Winy the ones to start with, and what was
+/// wanted before and `failed`. Never "Remove apps": that one is picked by hand each time.
+pub(crate) fn preselected(name: &str, installed: bool, fresh: bool, failed: bool) -> bool {
+    installed || (fresh && starter(name)) || (failed && name != "purge")
 }
 
 #[cfg(test)]
@@ -172,13 +178,24 @@ mod tests {
     #[test]
     fn window_starts_as_the_system_is_and_a_fresh_one_with_harmless_tools() {
         for name in ["rust-search", "rtaskmgr-win32", "topbar", RUST_EXPLORER, "debloat", "purge", "future-plugin"] {
-            assert!(!preselected(name, false, true), "{name}");
-            assert!(preselected(name, true, false), "{name}");
+            assert!(!preselected(name, false, true, false), "{name}");
+            assert!(preselected(name, true, false, false), "{name}");
         }
         for name in ["wiztree", "photoview", "rust-settings", "winy-drop"] {
-            assert!(preselected(name, false, true), "{name}");
-            assert!(!preselected(name, false, false), "{name}"); // removed on purpose earlier: not picked again
+            assert!(preselected(name, false, true, false), "{name}");
+            assert!(!preselected(name, false, false, false), "{name}"); // removed on purpose earlier: not picked again
+            assert!(preselected(name, false, false, true), "{name}"); // wanted, and it did not work
         }
+    }
+
+    #[test]
+    fn what_failed_the_last_time_is_known_from_the_log() {
+        let log = "[1] debloat: installed \n[2] rust-search: ERROR reg add x: ERROR: Access is denied.\n[3] rust-search: back\n[4] wintools: back\n[5] wintools: installed \nno time\n[6] topbar: back\n[7] topbar: removed ";
+        assert!(ended_with(log, "rust-search", "back"));
+        for name in ["wintools", "topbar", "debloat", "rust", "purge"] {
+            assert!(!ended_with(log, name, "back"), "{name}");
+        }
+        assert!(!preselected("purge", false, false, true)); // for good: picked by hand each time
     }
 
     #[test]

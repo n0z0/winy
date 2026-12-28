@@ -86,6 +86,7 @@ jobs:
           - { name: removing Edge from Windows 11, run: scripts\test-edge.ps1 -Returned, os: windows-11-arm }
           - { name: folders as tabs, run: scripts\test-tabs.ps1 }
           - { name: folders as tabs in Windows 11, run: scripts\test-tabs.ps1, os: windows-11-arm }
+          - { name: removing the apps of Windows 11, run: scripts\test-purge.ps1, os: windows-11-arm }
           - { name: go back to an earlier version, run: scripts\test-reissue.ps1 }
     runs-on: ${{ matrix.os || 'windows-latest' }}
     timeout-minutes: 20

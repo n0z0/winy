@@ -222,7 +222,12 @@ function Install-Winy {
             }
             if (-not $Check) { Protect-Privacy $installed }
             if (-not $Components) {
-                Say (T "Untuk menambah atau menghapus komponen, buka: $installed" "To add or remove components, open: $installed")
+                if ($Check -or $Restart) {
+                    Say (T "Untuk menambah atau menghapus komponen, buka: $installed" "To add or remove components, open: $installed")
+                    return
+                }
+                Say (T 'Membuka Winy. Untuk memasang yang belum ada, atau mengulang yang gagal: pilih Yes, klik komponennya, lalu tekan tombol di kanan bawah.' 'Opening Winy. To install what is missing, or to repeat what failed: choose Yes, click the component, then press the button at the lower right.')
+                try { Start-Winy $installed } catch { Say (T 'Jendelanya tidak dibuka. Winy ada di menu Start.' 'The window was not opened. Winy is in the Start menu.') }
                 return
             }
             if ($Check) { return }

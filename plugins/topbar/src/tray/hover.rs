@@ -157,6 +157,7 @@ pub(crate) unsafe fn refresh() {
 
 // A legacy client can show its own preview even without opting into V4.
 unsafe fn preview_at(pid: u32, pt: POINT) -> bool {
+    if pid == std::process::id() { return false; } // a mark of ours (camera, notices, lending): beside it is only the bar itself
     let gap = sc(42);
     [(0,-gap),(0,gap),(-gap,0),(gap,0)].into_iter().any(|(dx,dy)| {
         let w = WindowFromPoint(POINT {x:pt.x+dx,y:pt.y+dy});

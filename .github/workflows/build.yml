@@ -83,6 +83,7 @@ jobs:
           - { name: office documents and uploads, run: scripts\test-upload.ps1 }
           - { name: an antivirus in the way, run: scripts\test-guarded.ps1 }
           - { name: a Winy that cannot download its update, run: scripts\test-stuck.ps1 }
+          - { name: what the marks on the bar say, run: scripts\test-hover.ps1 }
           - { name: finding the office folder, run: scripts\test-office-folder.ps1 }
           - { name: the extension for Edge and Chrome, run: scripts\test-extension.ps1 }
           - { name: removing Edge, run: scripts\test-edge.ps1 }

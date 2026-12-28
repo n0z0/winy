@@ -37,7 +37,7 @@ pub(crate) fn start(hwnd: HWND, which: usize, job: impl FnOnce() -> Result<Strin
     thread::spawn(move || {
         *MSG.lock().unwrap() = match job() {
             Ok(m) => (m, true),
-            Err(e) => (tf!("Ошибка: {e}", "Error: {e}", ja: "エラー: {e}", pt: "Erro: {e}", zh: "错误：{e}", es: "Error: {e}", de: "Fehler: {e}", fr: "Erreur : {e}", tr: "Hata: {e}", tw: "錯誤：{e}", uk: "Помилка: {e}"), false),
+            Err(e) => (tf!("Ошибка: {e}", "Error: {e}", ja: "エラー: {e}", pt: "Erro: {e}", zh: "错误：{e}", es: "Error: {e}", de: "Fehler: {e}", fr: "Erreur : {e}", tr: "Hata: {e}", tw: "錯誤：{e}", uk: "Помилка: {e}", id: "Galat: {e}"), false),
         };
         refresh();
         BUSY.store(false, Relaxed);
@@ -54,7 +54,7 @@ pub(crate) fn switch_windows_search(hwnd: HWND) {
     thread::spawn(move || {
         *MSG.lock().unwrap() = match set_keep_windows_search(!keep_windows_search()) {
             Ok(()) => (String::new(), true),
-            Err(e) => (tf!("Ошибка: {e}", "Error: {e}", ja: "エラー: {e}", pt: "Erro: {e}", zh: "错误：{e}", es: "Error: {e}", de: "Fehler: {e}", fr: "Erreur : {e}", tr: "Hata: {e}", tw: "錯誤：{e}", uk: "Помилка: {e}"), false),
+            Err(e) => (tf!("Ошибка: {e}", "Error: {e}", ja: "エラー: {e}", pt: "Erro: {e}", zh: "错误：{e}", es: "Error: {e}", de: "Fehler: {e}", fr: "Erreur : {e}", tr: "Hata: {e}", tw: "錯誤：{e}", uk: "Помилка: {e}", id: "Galat: {e}"), false),
         };
         BUSY.store(false, Relaxed);
         unsafe { InvalidateRect(h as HWND, null(), 0) };
@@ -102,16 +102,16 @@ pub(crate) fn apply_steps(h: isize, steps: Vec<(usize, bool)>, update: bool) -> 
     STEPS.lock().unwrap().clear();
     let mut done = vec![];
     if !added.is_empty() {
-        done.push(format!("{} {}", if update { t!("Обновлено:", "Updated:", ja: "更新:", pt: "Atualizados:", zh: "已更新：", es: "Actualizado:", de: "Aktualisiert:", fr: "Mis à jour :", tr: "Güncellendi:", tw: "已更新：", uk: "Оновлено:") } else { t!("Установлено:", "Installed:", ja: "インストール:", pt: "Instalados:", zh: "已安装：", es: "Instalado:", de: "Installiert:", fr: "Installé :", tr: "Yüklendi:", tw: "已安裝：", uk: "Установлено:") }, added.join(", ")));
+        done.push(format!("{} {}", if update { t!("Обновлено:", "Updated:", ja: "更新:", pt: "Atualizados:", zh: "已更新：", es: "Actualizado:", de: "Aktualisiert:", fr: "Mis à jour :", tr: "Güncellendi:", tw: "已更新：", uk: "Оновлено:", id: "Diperbarui:") } else { t!("Установлено:", "Installed:", ja: "インストール:", pt: "Instalados:", zh: "已安装：", es: "Instalado:", de: "Installiert:", fr: "Installé :", tr: "Yüklendi:", tw: "已安裝：", uk: "Установлено:", id: "Dipasang:") }, added.join(", ")));
     }
     if !removed.is_empty() {
-        done.push(format!("{} {}", t!("Удалено:", "Removed:", ja: "削除:", pt: "Removidos:", zh: "已移除：", es: "Quitado:", de: "Entfernt:", fr: "Supprimé :", tr: "Kaldırıldı:", tw: "已移除：", uk: "Видалено:"), removed.join(", ")));
+        done.push(format!("{} {}", t!("Удалено:", "Removed:", ja: "削除:", pt: "Removidos:", zh: "已移除：", es: "Quitado:", de: "Entfernt:", fr: "Supprimé :", tr: "Kaldırıldı:", tw: "已移除：", uk: "Видалено:", id: "Dihapus:"), removed.join(", ")));
     }
     let done = done.join(". ");
     if !failed.is_empty() {
         return Err(format!("{}.{}", failed.join("; "), if done.is_empty() { String::new() } else { format!(" {done}.") }));
     }
-    let note = if warned { t!(" Есть предупреждения: нажмите «Подробности».", " There are warnings: press Details.", ja: " 警告があります: [詳細] を押してください。", pt: " Há avisos: clique em Detalhes.", zh: " 有警告：请点击“详细信息”。", es: " Hay advertencias: pulsa Detalles.", de: " Es gibt Warnungen: Klicken Sie auf Details.", fr: " Il y a des avertissements : cliquez sur Détails.", tr: " Uyarılar var: Ayrıntılar'a basın.", tw: " 有警告：請按「詳細資料」。", uk: " Є попередження: натисніть «Подробиці».") } else { "" };
+    let note = if warned { t!(" Есть предупреждения: нажмите «Подробности».", " There are warnings: press Details.", ja: " 警告があります: [詳細] を押してください。", pt: " Há avisos: clique em Detalhes.", zh: " 有警告：请点击“详细信息”。", es: " Hay advertencias: pulsa Detalles.", de: " Es gibt Warnungen: Klicken Sie auf Details.", fr: " Il y a des avertissements : cliquez sur Détails.", tr: " Uyarılar var: Ayrıntılar'a basın.", tw: " 有警告：請按「詳細資料」。", uk: " Є попередження: натисніть «Подробиці».", id: " Ada peringatan: tekan Detail.") } else { "" };
     Ok(format!("{done}.{note}"))
 }
 

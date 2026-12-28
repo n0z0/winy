@@ -24,7 +24,7 @@ pub(crate) fn back_box() -> Box4 {
 /// The language drop-down left of the buttons.
 pub(crate) fn lang_box() -> Box4 {
     let b = back_box();
-    [b[0] - 10.0 - 134.0, BTN_Y + 4.0, b[0] - 10.0, BTN_Y + BTN_H - 4.0]
+    [b[0] - 10.0 - 158.0, BTN_Y + 4.0, b[0] - 10.0, BTN_Y + BTN_H - 4.0]
 }
 
 /// "Remove Winy": plain red text at the bottom left, or after "Try for 15 minutes" when both are shown.

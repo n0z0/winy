@@ -72,7 +72,7 @@ fn warning(hours: u64) -> String {
         tr: "Önemli bir güvenlik düzeltmesi yüklendi. Açık Winy programları yaklaşık {hours} saat içinde yeniden başlatılacak. Lütfen çalışmanızı kaydedin.",
         tw: "已安裝重要的安全性修正。開啟中的 Winy 程式將在約 {hours} 小時後重新啟動。請儲存您的工作。",
         ko: "중요한 보안 수정이 설치되었습니다. 열려 있는 Winy 프로그램은 약 {hours}시간 후 다시 시작됩니다. 작업을 저장하세요.",
-        uk: "Встановлено важливе виправлення безпеки. Відкриті програми Winy буде перезапущено приблизно за {hours} год. Збережіть свою роботу."
+        uk: "Встановлено важливе виправлення безпеки. Відкриті програми Winy буде перезапущено приблизно за {hours} год. Збережіть свою роботу.", id: "Perbaikan keamanan penting sudah terpasang. Program Winy yang terbuka akan dimulai ulang sekitar {hours} jam lagi. Simpan pekerjaan Anda."
     )
 }
 

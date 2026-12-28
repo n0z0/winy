@@ -86,7 +86,7 @@ pub(crate) fn tell_purge(order: &str) {
 
 /// Runs `purge.exe --apply` and passes on what it says while it works. It gives every app a time limit itself.
 pub(crate) fn purge_apps(exe: &Path) -> Result<(), String> {
-    live_now(t!("Поиск приложений для удаления", "Looking for the apps to remove", ja: "削除するアプリを探しています", pt: "Procurando os apps a remover", zh: "正在查找要移除的应用", es: "Buscando las aplicaciones que se quitarán", de: "Zu entfernende Apps werden gesucht", fr: "Recherche des applications à supprimer", tr: "Kaldırılacak uygulamalar aranıyor", tw: "正在尋找要移除的應用程式", uk: "Пошук програм для видалення"));
+    live_now(t!("Поиск приложений для удаления", "Looking for the apps to remove", ja: "削除するアプリを探しています", pt: "Procurando os apps a remover", zh: "正在查找要移除的应用", es: "Buscando las aplicaciones que se quitarán", de: "Zu entfernende Apps werden gesucht", fr: "Recherche des applications à supprimer", tr: "Kaldırılacak uygulamalar aranıyor", tw: "正在尋找要移除的應用程式", uk: "Пошук програм для видалення", id: "Mencari aplikasi yang akan dihapus"));
     let mut child = Command::new(exe).args(["--apply", "--progress"]).creation_flags(0x0800_0000).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("purge.exe: {e}"))?;
     *PURGE.lock().unwrap() = child.stdin.take();
     if let Some(pipe) = child.stdout.take() {
@@ -95,7 +95,7 @@ pub(crate) fn purge_apps(exe: &Path) -> Result<(), String> {
             let line = String::from_utf8_lossy(&raw).trim_end().to_string();
             raw.clear();
             match progress::app_step(&line) {
-                Some((k, n, app)) => live_now(&tf!("Удаление приложения {k} из {n}: {app}", "Removing app {k} of {n}: {app}", ja: "アプリを削除中 {k}/{n}: {app}", pt: "Removendo o app {k} de {n}: {app}", zh: "正在移除第 {k} 个应用（共 {n} 个）：{app}", es: "Quitando la aplicación {k} de {n}: {app}", de: "App {k} von {n} wird entfernt: {app}", fr: "Suppression de l’application {k} sur {n} : {app}", tr: "Uygulama kaldırılıyor {k}/{n}: {app}", tw: "正在移除第 {k} 個應用程式（共 {n} 個）：{app}", uk: "Видалення програми {k} з {n}: {app}")),
+                Some((k, n, app)) => live_now(&tf!("Удаление приложения {k} из {n}: {app}", "Removing app {k} of {n}: {app}", ja: "アプリを削除中 {k}/{n}: {app}", pt: "Removendo o app {k} de {n}: {app}", zh: "正在移除第 {k} 个应用（共 {n} 个）：{app}", es: "Quitando la aplicación {k} de {n}: {app}", de: "App {k} von {n} wird entfernt: {app}", fr: "Suppression de l’application {k} sur {n} : {app}", tr: "Uygulama kaldırılıyor {k}/{n}: {app}", tw: "正在移除第 {k} 個應用程式（共 {n} 個）：{app}", uk: "Видалення програми {k} з {n}: {app}", id: "Menghapus aplikasi {k} dari {n}: {app}")),
                 None if line.trim().is_empty() => {}
                 None => log(&format!("purge: {}", line.trim_end())),
             }

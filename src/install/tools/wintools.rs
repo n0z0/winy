@@ -21,7 +21,7 @@ fn wt_redirect() {
     for name in WT_REPLACES {
         let key = ifeo(name);
         if reg_str(&key, "Debugger").is_some() && !wt_redirected(&key) {
-            soft(name, Err(tf!("уже заменён другой программой, не трогаю", "already replaced by another program, left alone", es: "ya reemplazado por otro programa, se deja como está", tw: "已由其他程式取代，保持不變", uk: "уже замінено іншою програмою, не чіпаю")));
+            soft(name, Err(tf!("уже заменён другой программой, не трогаю", "already replaced by another program, left alone", es: "ya reemplazado por otro programa, se deja como está", tw: "已由其他程式取代，保持不變", uk: "уже замінено іншою програмою, не чіпаю", id: "sudah diganti program lain, dibiarkan apa adanya")));
             continue;
         }
         soft(&tf!("{name} из Windows не заменён, программа Winy есть в меню Пуск", "{name} of Windows is not replaced, Winy's own is in the Start menu", ja: "Windows の {name} は置き換えられていません。Winy のプログラムはスタート メニューにあります", pt: "{name} do Windows não foi substituído, o da Winy está no menu Iniciar", zh: "Windows 的 {name} 未被替换，Winy 的程序在“开始”菜单中", es: "{name} de Windows no se reemplazó, el de Winy está en el menú Inicio", de: "{name} von Windows ist nicht ersetzt, das Programm von Winy steht im Startmenü", fr: "{name} de Windows n’est pas remplacé, celui de Winy est dans le menu Démarrer", tr: "Windows'un {name} programı değiştirilmedi, Winy'ninki Başlat menüsünde", tw: "Windows 的 {name} 未被取代，Winy 的程式在「開始」功能表中", ko: "Windows의 {name}은(는) 바뀌지 않았고, Winy 프로그램은 시작 메뉴에 있습니다", uk: "{name} з Windows не замінено, програма Winy є в меню Пуск", id: "{name} bawaan Windows belum diganti, milik Winy ada di menu Start"), wt_redirect_one(&key, &exe));

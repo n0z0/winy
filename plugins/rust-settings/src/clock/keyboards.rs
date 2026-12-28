@@ -84,7 +84,7 @@ pub(super) fn rows() -> Vec<Row> {
     list.into_iter()
         .map(|id| match only {
             true => Row::Info(name(&id), String::new()), // the last one stays: without any nothing could be typed
-            false => Row::Item(name(&id), t!("Удалить", "Remove", ja: "削除", pt: "Remover", zh: "移除", es: "Quitar", de: "Entfernen", fr: "Retirer", tr: "Kaldır", tw: "移除", uk: "Видалити", cs: "Odebrat", ko: "제거").into(), Cmd::RemoveKeyboard(id)),
+            false => Row::Item(name(&id), t!("Удалить", "Remove", ja: "削除", pt: "Remover", zh: "移除", es: "Quitar", de: "Entfernen", fr: "Retirer", tr: "Kaldır", tw: "移除", uk: "Видалити", cs: "Odebrat", ko: "제거", id: "Hapus").into(), Cmd::RemoveKeyboard(id)),
         })
         .collect()
 }

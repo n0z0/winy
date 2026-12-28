@@ -31,7 +31,7 @@ pub const STORE_NOTEPAD_MENU: &str = "{CA6CC9F1-867A-481E-951E-A28C5E4F01EA}";
 
 /// What stands in its place, in Windows' menu and in the one of Winy Explorer.
 pub fn edit_label() -> &'static str {
-    crate::t!("Изменить в Winypad", "Edit in Winypad", ja: "Winypad で編集", pt: "Editar no Winypad", zh: "用 Winypad 编辑", es: "Editar en Winypad", de: "In Winypad bearbeiten", fr: "Modifier dans Winypad", tr: "Winypad'de düzenle", tw: "用 Winypad 編輯", uk: "Редагувати у Winypad", cs: "Upravit ve Winypad", ko: "Winypad에서 편집")
+    crate::t!("Изменить в Winypad", "Edit in Winypad", ja: "Winypad で編集", pt: "Editar no Winypad", zh: "用 Winypad 编辑", es: "Editar en Winypad", de: "In Winypad bearbeiten", fr: "Modifier dans Winypad", tr: "Winypad'de düzenle", tw: "用 Winypad 編輯", uk: "Редагувати у Winypad", cs: "Upravit ve Winypad", ko: "Winypad에서 편집", id: "Edit di Winypad")
 }
 
 /// Whether the right-click menu offers Winypad for a file: not for what is plainly no text. Told by the name alone, since

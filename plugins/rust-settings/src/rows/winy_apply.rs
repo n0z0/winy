@@ -59,10 +59,10 @@ pub(crate) fn run_winy_apply(version: String) {
         *g = Some(WrCheck {
             busy: true,
             is_error: false,
-            prog_label: Some(tf!("Обновление Winy до {version}…", "Updating Winy to {version}…", ja: "Winy を {version} に更新中…", pt: "Atualizando o Winy para {version}…", zh: "正在将 Winy 更新到 {version}…", es: "Actualizando Winy a {version}…", de: "Winy wird auf {version} aktualisiert…", fr: "Mise à jour de Winy vers {version}…", tr: "Winy {version} sürümüne güncelleniyor…", tw: "正在將 Winy 更新至 {version}…", ko: "Winy를 {version}(으)로 업데이트 중…", uk: "Оновлення Winy до {version}…")),
+            prog_label: Some(tf!("Обновление Winy до {version}…", "Updating Winy to {version}…", ja: "Winy を {version} に更新中…", pt: "Atualizando o Winy para {version}…", zh: "正在将 Winy 更新到 {version}…", es: "Actualizando Winy a {version}…", de: "Winy wird auf {version} aktualisiert…", fr: "Mise à jour de Winy vers {version}…", tr: "Winy {version} sürümüne güncelleniyor…", tw: "正在將 Winy 更新至 {version}…", ko: "Winy를 {version}(으)로 업데이트 중…", uk: "Оновлення Winy до {version}…", id: "Memperbarui Winy ke {version}…")),
             prog_pct: 5,
             latest: Some(version.clone()),
-            note: tf!("Обновление до {version}…", "Updating to {version}…", ja: "{version} に更新中…", pt: "Atualizando para {version}…", zh: "正在更新到 {version}…", es: "Actualizando a {version}…", de: "Wird auf {version} aktualisiert…", fr: "Mise à jour vers {version}…", tr: "{version} sürümüne güncelleniyor…", tw: "正在更新至 {version}…", ko: "{version}(으)로 업데이트 중…", uk: "Оновлення до {version}…"),
+            note: tf!("Обновление до {version}…", "Updating to {version}…", ja: "{version} に更新中…", pt: "Atualizando para {version}…", zh: "正在更新到 {version}…", es: "Actualizando a {version}…", de: "Wird auf {version} aktualisiert…", fr: "Mise à jour vers {version}…", tr: "{version} sürümüne güncelleniyor…", tw: "正在更新至 {version}…", ko: "{version}(으)로 업데이트 중…", uk: "Оновлення до {version}…", id: "Memperbarui ke {version}…"),
         });
     }
     ping();
@@ -82,7 +82,7 @@ pub(crate) fn run_winy_apply(version: String) {
             }
             if let Some(c) = g.as_mut() {
                 c.prog_pct = pct;
-                c.prog_label = Some(tf!("Обновление Winy до {v_anim}…", "Updating Winy to {v_anim}…", ja: "Winy を {v_anim} に更新中…", pt: "Atualizando o Winy para {v_anim}…", zh: "正在将 Winy 更新到 {v_anim}…", es: "Actualizando Winy a {v_anim}…", de: "Winy wird auf {v_anim} aktualisiert…", fr: "Mise à jour de Winy vers {v_anim}…", tr: "Winy {v_anim} sürümüne güncelleniyor…", tw: "正在將 Winy 更新至 {v_anim}…", ko: "Winy를 {v_anim}(으)로 업데이트 중…", uk: "Оновлення Winy до {v_anim}…"));
+                c.prog_label = Some(tf!("Обновление Winy до {v_anim}…", "Updating Winy to {v_anim}…", ja: "Winy を {v_anim} に更新中…", pt: "Atualizando o Winy para {v_anim}…", zh: "正在将 Winy 更新到 {v_anim}…", es: "Actualizando Winy a {v_anim}…", de: "Winy wird auf {v_anim} aktualisiert…", fr: "Mise à jour de Winy vers {v_anim}…", tr: "Winy {v_anim} sürümüne güncelleniyor…", tw: "正在將 Winy 更新至 {v_anim}…", ko: "Winy를 {v_anim}(으)로 업데이트 중…", uk: "Оновлення Winy до {v_anim}…", id: "Memperbarui Winy ke {v_anim}…"));
             }
             drop(g);
             ping();
@@ -137,10 +137,10 @@ pub(crate) fn run_winy_apply(version: String) {
                 fr: "Activez la mise à jour automatique pour mettre à jour depuis cette ancienne version de Winy.",
                 tr: "Bu eski Winy sürümünden güncellemek için Otomatik güncellemeyi etkinleştirin.",
                 tw: "請啟用自動更新以從此舊版 Winy 完成更新。",
-                ko: "이전 Winy 버전에서 업데이트하려면 자동 업데이트를 켜세요.", uk: "Увімкніть автооновлення, щоб оновитися з цієї старішої версії Winy."
+                ko: "이전 Winy 버전에서 업데이트하려면 자동 업데이트를 켜세요.", uk: "Увімкніть автооновлення, щоб оновитися з цієї старішої версії Winy.", id: "Aktifkan pembaruan otomatis untuk memasang pembaruan ini dari rilis Winy lama yang terpasang."
             ).into()
         } else {
-            t!("Ошибка обновления. Попробуйте снова позже.", "Update failed. Please try again later.", ja: "更新に失敗しました。しばらくしてから再試行してください。", pt: "Falha na atualização. Tente novamente mais tarde.", zh: "更新失败，请稍后重试。", es: "Error al actualizar. Inténtalo más tarde.", de: "Update fehlgeschlagen. Bitte später erneut versuchen.", fr: "Échec de la mise à jour. Réessayez plus tard.", tr: "Güncelleme başarısız. Lütfen daha sonra tekrar deneyin.", tw: "更新失敗，請稍後再試。", ko: "업데이트에 실패했습니다. 잠시 후 다시 시도하세요.", uk: "Помилка оновлення. Спробуйте пізніше.").into()
+            t!("Ошибка обновления. Попробуйте снова позже.", "Update failed. Please try again later.", ja: "更新に失敗しました。しばらくしてから再試行してください。", pt: "Falha na atualização. Tente novamente mais tarde.", zh: "更新失败，请稍后重试。", es: "Error al actualizar. Inténtalo más tarde.", de: "Update fehlgeschlagen. Bitte später erneut versuchen.", fr: "Échec de la mise à jour. Réessayez plus tard.", tr: "Güncelleme başarısız. Lütfen daha sonra tekrar deneyin.", tw: "更新失敗，請稍後再試。", ko: "업데이트에 실패했습니다. 잠시 후 다시 시도하세요.", uk: "Помилка оновлення. Спробуйте пізніше.", id: "Pembaruan gagal. Coba lagi nanti.").into()
         };
 
         let next = match code {
@@ -150,7 +150,7 @@ pub(crate) fn run_winy_apply(version: String) {
                 prog_label: None,
                 prog_pct: 0,
                 latest: Some(version),
-                note: t!("Обновление отменено.", "Update canceled.", ja: "更新がキャンセルされました。", pt: "Atualização cancelada.", zh: "已取消更新。", es: "Actualización cancelada.", de: "Update abgebrochen.", fr: "Mise à jour annulée.", tr: "Güncelleme iptal edildi.", tw: "已取消更新。", ko: "업데이트가 취소되었습니다.", uk: "Оновлення скасовано.").into(),
+                note: t!("Обновление отменено.", "Update canceled.", ja: "更新がキャンセルされました。", pt: "Atualização cancelada.", zh: "已取消更新。", es: "Actualización cancelada.", de: "Update abgebrochen.", fr: "Mise à jour annulée.", tr: "Güncelleme iptal edildi.", tw: "已取消更新。", ko: "업데이트가 취소되었습니다.", uk: "Оновлення скасовано.", id: "Pembaruan dibatalkan.").into(),
             },
             Err(ElevatedErr::Missing) => WrCheck {
                 busy: false,
@@ -158,7 +158,7 @@ pub(crate) fn run_winy_apply(version: String) {
                 prog_label: None,
                 prog_pct: 0,
                 latest: Some(version),
-                note: t!("Winy.exe не найден (возможно, удалён антивирусом).", "Winy.exe not found (it may have been quarantined by antivirus).", ja: "Winy.exe が見つかりません (ウイルス対策に隔離された可能性があります)。", pt: "Winy.exe não encontrado (pode ter sido removido pelo antivírus).", zh: "未找到 Winy.exe（可能已被杀毒软件隔离）。", es: "No se encontró Winy.exe (puede haber sido bloqueado por el antivirus).", de: "Winy.exe nicht gefunden (möglicherweise vom Antivirus entfernt).", fr: "Winy.exe introuvable (peut-être mis en quarantaine par l’antivirus).", tr: "Winy.exe bulunamadı (antivirüs tarafından karantinaya alınmış olabilir).", tw: "找不到 Winy.exe（可能已被防毒軟體隔離）。", ko: "Winy.exe를 찾을 수 없습니다 (백신에 의해 격리되었을 수 있습니다).", uk: "Winy.exe не знайдено (можливо, видалений антивірусом).").into(),
+                note: t!("Winy.exe не найден (возможно, удалён антивирусом).", "Winy.exe not found (it may have been quarantined by antivirus).", ja: "Winy.exe が見つかりません (ウイルス対策に隔離された可能性があります)。", pt: "Winy.exe não encontrado (pode ter sido removido pelo antivírus).", zh: "未找到 Winy.exe（可能已被杀毒软件隔离）。", es: "No se encontró Winy.exe (puede haber sido bloqueado por el antivirus).", de: "Winy.exe nicht gefunden (möglicherweise vom Antivirus entfernt).", fr: "Winy.exe introuvable (peut-être mis en quarantaine par l’antivirus).", tr: "Winy.exe bulunamadı (antivirüs tarafından karantinaya alınmış olabilir).", tw: "找不到 Winy.exe（可能已被防毒軟體隔離）。", ko: "Winy.exe를 찾을 수 없습니다 (백신에 의해 격리되었을 수 있습니다).", uk: "Winy.exe не знайдено (можливо, видалений антивірусом).", id: "Winy.exe tidak ditemukan (mungkin dikarantina antivirus).").into(),
             },
             Err(ElevatedErr::Blocked) => WrCheck {
                 busy: false,
@@ -166,7 +166,7 @@ pub(crate) fn run_winy_apply(version: String) {
                 prog_label: None,
                 prog_pct: 0,
                 latest: Some(version),
-                note: t!("Обновление заблокировано антивирусом.", "Update blocked by antivirus.", ja: "更新がウイルス対策ソフトによってブロックされました。", pt: "Atualização bloqueada pelo antivírus.", zh: "更新被杀毒软件阻止。", es: "Actualización bloqueada por el antivirus.", de: "Update vom Antivirus blockiert.", fr: "Mise à jour bloquée par l’antivirus.", tr: "Güncelleme antivirüs tarafından engellendi.", tw: "更新遭防毒軟體封鎖。", ko: "백신 프로그램에 의해 업데이트가 차단되었습니다.", uk: "Оновлення заблоковано антивірусом.").into(),
+                note: t!("Обновление заблокировано антивирусом.", "Update blocked by antivirus.", ja: "更新がウイルス対策ソフトによってブロックされました。", pt: "Atualização bloqueada pelo antivírus.", zh: "更新被杀毒软件阻止。", es: "Actualización bloqueada por el antivirus.", de: "Update vom Antivirus blockiert.", fr: "Mise à jour bloquée par l’antivirus.", tr: "Güncelleme antivirüs tarafından engellendi.", tw: "更新遭防毒軟體封鎖。", ko: "백신 프로그램에 의해 업데이트가 차단되었습니다.", uk: "Оновлення заблоковано антивірусом.", id: "Pembaruan diblokir antivirus.").into(),
             },
             Ok(0) if reached_target => WrCheck {
                 busy: false,
@@ -174,7 +174,7 @@ pub(crate) fn run_winy_apply(version: String) {
                 prog_label: None,
                 prog_pct: 100,
                 latest: None,
-                note: t!("Обновление завершено", "Update complete", ja: "更新が完了しました", pt: "Atualização concluída", zh: "更新完成", es: "Actualización completada", de: "Update abgeschlossen", fr: "Mise à jour terminée", tr: "Güncelleme tamamlandı", tw: "更新完成", ko: "업데이트 완료", uk: "Оновлення завершено").into(),
+                note: t!("Обновление завершено", "Update complete", ja: "更新が完了しました", pt: "Atualização concluída", zh: "更新完成", es: "Actualización completada", de: "Update abgeschlossen", fr: "Mise à jour terminée", tr: "Güncelleme tamamlandı", tw: "更新完成", ko: "업데이트 완료", uk: "Оновлення завершено", id: "Pembaruan selesai").into(),
             },
             Ok(_) | Err(ElevatedErr::Failed) => WrCheck {
                 busy: false,
@@ -197,7 +197,7 @@ pub(crate) fn run_winy_restart(id: Option<&'static str>) {
         if g.as_ref().is_some_and(|c| c.busy) {
             return;
         }
-        let msg: String = t!("Перезапуск приложений…", "Restarting apps…", ja: "アプリを再起動中…", pt: "Reiniciando apps…", zh: "正在重启应用…", es: "Reiniciando aplicaciones…", de: "Apps werden neu gestartet…", fr: "Redémarrage des applications…", tr: "Uygulamalar yeniden başlatılıyor…", tw: "正在重新啟動應用程式…", ko: "앱 다시 시작 중…", uk: "Перезапуск програм…").into();
+        let msg: String = t!("Перезапуск приложений…", "Restarting apps…", ja: "アプリを再起動中…", pt: "Reiniciando apps…", zh: "正在重启应用…", es: "Reiniciando aplicaciones…", de: "Apps werden neu gestartet…", fr: "Redémarrage des applications…", tr: "Uygulamalar yeniden başlatılıyor…", tw: "正在重新啟動應用程式…", ko: "앱 다시 시작 중…", uk: "Перезапуск програм…", id: "Memulai ulang aplikasi…").into();
         *g = Some(WrCheck {
             busy: true,
             is_error: false,
@@ -236,7 +236,7 @@ pub(crate) fn run_winy_restart(id: Option<&'static str>) {
                 prog_label: None,
                 prog_pct: 0,
                 latest: None,
-                note: t!("Перезапуск отменён.", "Restart canceled.", ja: "再起動がキャンセルされました。", pt: "Reinício cancelado.", zh: "已取消重启。", es: "Reinicio cancelado.", de: "Neustart abgebrochen.", fr: "Redémarrage annulé.", tr: "Yeniden başlatma iptal edildi.", tw: "已取消重新啟動。", ko: "다시 시작이 취소되었습니다.", uk: "Перезапуск скасовано.").into(),
+                note: t!("Перезапуск отменён.", "Restart canceled.", ja: "再起動がキャンセルされました。", pt: "Reinício cancelado.", zh: "已取消重启。", es: "Reinicio cancelado.", de: "Neustart abgebrochen.", fr: "Redémarrage annulé.", tr: "Yeniden başlatma iptal edildi.", tw: "已取消重新啟動。", ko: "다시 시작이 취소되었습니다.", uk: "Перезапуск скасовано.", id: "Mulai ulang dibatalkan.").into(),
             },
             Ok(0) if !target_still_stale => WrCheck {
                 busy: false,
@@ -244,7 +244,7 @@ pub(crate) fn run_winy_restart(id: Option<&'static str>) {
                 prog_label: None,
                 prog_pct: 100,
                 latest: None,
-                note: t!("Готово — обновлённые приложения перезапущены.", "Done — updated apps restarted.", ja: "完了 — 更新されたアプリを再起動しました。", pt: "Concluído — apps atualizados reiniciados.", zh: "完成 — 已重启更新后的应用。", es: "Listo — aplicaciones actualizadas reiniciadas.", de: "Fertig — aktualisierte Apps wurden neu gestartet.", fr: "Terminé — applications mises à jour redémarrées.", tr: "Tamamlandı — güncellenen uygulamalar yeniden başlatıldı.", tw: "完成 — 已重新啟動更新後的應用程式。", ko: "완료 — 업데이트된 앱을 다시 시작했습니다.", uk: "Готово — оновлені програми перезапущено.").into(),
+                note: t!("Готово — обновлённые приложения перезапущены.", "Done — updated apps restarted.", ja: "完了 — 更新されたアプリを再起動しました。", pt: "Concluído — apps atualizados reiniciados.", zh: "完成 — 已重启更新后的应用。", es: "Listo — aplicaciones actualizadas reiniciadas.", de: "Fertig — aktualisierte Apps wurden neu gestartet.", fr: "Terminé — applications mises à jour redémarrées.", tr: "Tamamlandı — güncellenen uygulamalar yeniden başlatıldı.", tw: "完成 — 已重新啟動更新後的應用程式。", ko: "완료 — 업데이트된 앱을 다시 시작했습니다.", uk: "Готово — оновлені програми перезапущено.", id: "Selesai: aplikasi yang diperbarui sudah dimulai ulang.").into(),
             },
             _ => WrCheck {
                 busy: false,
@@ -252,7 +252,7 @@ pub(crate) fn run_winy_restart(id: Option<&'static str>) {
                 prog_label: None,
                 prog_pct: 0,
                 latest: None,
-                note: t!("Не удалось перезапустить все приложения.", "Could not restart all apps.", ja: "一部のアプリを再起動できませんでした。", pt: "Não foi possível reiniciar todos os apps.", zh: "无法重启所有应用。", es: "No se pudieron reiniciar todas las aplicaciones.", de: "Nicht alle Apps konnten neu gestartet werden.", fr: "Impossible de redémarrer toutes les applications.", tr: "Tüm uygulamalar yeniden başlatılamadı.", tw: "無法重新啟動所有應用程式。", ko: "일부 앱을 다시 시작하지 못했습니다.", uk: "Не вдалося перезапустити всі програми.").into(),
+                note: t!("Не удалось перезапустить все приложения.", "Could not restart all apps.", ja: "一部のアプリを再起動できませんでした。", pt: "Não foi possível reiniciar todos os apps.", zh: "无法重启所有应用。", es: "No se pudieron reiniciar todas las aplicaciones.", de: "Nicht alle Apps konnten neu gestartet werden.", fr: "Impossible de redémarrer toutes les applications.", tr: "Tüm uygulamalar yeniden başlatılamadı.", tw: "無法重新啟動所有應用程式。", ko: "일부 앱을 다시 시작하지 못했습니다.", uk: "Не вдалося перезапустити всі програми.", id: "Tidak semua aplikasi bisa dimulai ulang.").into(),
             },
         };
         *WR_CHECK.lock().unwrap() = Some(next);
@@ -270,9 +270,9 @@ pub(crate) fn run_winy(args: &'static str) {
     std::thread::spawn(move || {
         let code = run_elevated_hidden(&exe, args);
         let notice = match code {
-            Err(_) => Some(t!("Команда не запущена или отменена.", "The command was canceled or could not start.", tw: "已取消操作或無法啟動 Winy。", uk: "Команду не запущено або скасовано.", es: "El comando se canceló o no pudo iniciarse.")),
+            Err(_) => Some(t!("Команда не запущена или отменена.", "The command was canceled or could not start.", tw: "已取消操作或無法啟動 Winy。", uk: "Команду не запущено або скасовано.", es: "El comando se canceló o no pudo iniciarse.", id: "Perintahnya dibatalkan atau tidak bisa dimulai.")),
             Ok(0) => None,
-            Ok(_) if toggle => Some(t!("Не удалось изменить все параметры обновления. Проверьте задачу Winy-update.", "The update preference or scheduled task could not be changed. Check Winy-update.", tw: "更新設定或排程工作未能變更，請檢查 Winy-update 排程。", uk: "Не вдалося змінити всі параметри оновлення. Перевірте завдання Winy-update.", es: "No se pudo cambiar la preferencia de actualización ni la tarea programada. Comprueba Winy-update.")),
+            Ok(_) if toggle => Some(t!("Не удалось изменить все параметры обновления. Проверьте задачу Winy-update.", "The update preference or scheduled task could not be changed. Check Winy-update.", tw: "更新設定或排程工作未能變更，請檢查 Winy-update 排程。", uk: "Не вдалося змінити всі параметри оновлення. Перевірте завдання Winy-update.", es: "No se pudo cambiar la preferencia de actualización ni la tarea programada. Comprueba Winy-update.", id: "Pilihan pembaruan atau tugas terjadwalnya tidak bisa diubah. Periksa Winy-update.")),
             Ok(_) => None,
         };
         if let Some(msg) = notice {

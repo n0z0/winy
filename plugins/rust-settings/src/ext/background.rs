@@ -36,7 +36,7 @@ pub fn rows(list: &[App]) -> Vec<Row> {
         out.push(Row::Info(t!("Сначала перенесите из Edge пароли и избранное", "Move your passwords and favorites out of Edge first", ja: "先に Edge のパスワードとお気に入りを移してください", pt: "Antes, tire do Edge suas senhas e favoritos", zh: "请先从 Edge 转移密码和收藏夹", es: "Antes saque de Edge sus contraseñas y favoritos", de: "Holen Sie zuerst Ihre Passwörter und Favoriten aus Edge", fr: "Sortez d’abord vos mots de passe et favoris d’Edge", tr: "Önce parolalarınızı ve sık kullanılanlarınızı Edge’den taşıyın", tw: "請先從 Edge 移出密碼和我的最愛", ko: "먼저 Edge에서 암호와 즐겨찾기를 옮기세요", uk: "Спочатку перенесіть з Edge паролі та вибране", id: "Pindahkan dulu sandi dan bookmark dari Edge").into(), String::new()));
     }
     if !out.is_empty() {
-        out.insert(0, Row::Header(t!("Работают в фоне без вашей просьбы", "Running in the background without being asked", ja: "頼んでいないのにバックグラウンドで動くアプリ", pt: "Rodam em segundo plano sem você pedir", zh: "未经请求就在后台运行", es: "Funcionan en segundo plano sin que lo pidas", de: "Laufen ungefragt im Hintergrund", fr: "Tournent en arrière-plan sans qu’on le demande", tr: "İstenmeden arka planda çalışanlar", tw: "未經要求就在背景執行", ko: "요청하지 않아도 백그라운드에서 실행되는 앱", uk: "Працюють у фоні без вашого прохання").into()));
+        out.insert(0, Row::Header(t!("Работают в фоне без вашей просьбы", "Running in the background without being asked", ja: "頼んでいないのにバックグラウンドで動くアプリ", pt: "Rodam em segundo plano sem você pedir", zh: "未经请求就在后台运行", es: "Funcionan en segundo plano sin que lo pidas", de: "Laufen ungefragt im Hintergrund", fr: "Tournent en arrière-plan sans qu’on le demande", tr: "İstenmeden arka planda çalışanlar", tw: "未經要求就在背景執行", ko: "요청하지 않아도 백그라운드에서 실행되는 앱", uk: "Працюють у фоні без вашого прохання", id: "Berjalan di latar belakang tanpa diminta").into()));
     }
     if edge::away() {
         // it may be back for up to an hour: then it can be allowed to stay
@@ -46,14 +46,14 @@ pub fn rows(list: &[App]) -> Vec<Row> {
 }
 
 fn row(name: &'static str, command: String) -> Row {
-    Row::Item(name.into(), t!("Удалить", "Remove", ja: "削除", pt: "Remover", zh: "移除", es: "Quitar", de: "Entfernen", fr: "Retirer", tr: "Kaldır", tw: "移除", ko: "제거", uk: "Видалити").into(), Cmd::RemoveBackground(name, command))
+    Row::Item(name.into(), t!("Удалить", "Remove", ja: "削除", pt: "Remover", zh: "移除", es: "Quitar", de: "Entfernen", fr: "Retirer", tr: "Kaldır", tw: "移除", ko: "제거", uk: "Видалити", id: "Hapus").into(), Cmd::RemoveBackground(name, command))
 }
 
 pub fn remove(name: &'static str, command: String) {
     if BUSY.swap(true, SeqCst) {
         return;
     }
-    note(tf!("Удаляется: {}…", "Removing {}…", ja: "{} を削除しています…", pt: "Removendo {}…", zh: "正在移除 {}…", es: "Quitando {}…", de: "{} wird entfernt …", fr: "Suppression de {}…", tr: "{} kaldırılıyor…", tw: "正在移除 {}…", ko: "{} 제거 중…", uk: "Видаляється: {}…", name));
+    note(tf!("Удаляется: {}…", "Removing {}…", ja: "{} を削除しています…", pt: "Removendo {}…", zh: "正在移除 {}…", es: "Quitando {}…", de: "{} wird entfernt …", fr: "Suppression de {}…", tr: "{} kaldırılıyor…", tw: "正在移除 {}…", ko: "{} 제거 중…", uk: "Видаляється: {}…", id: "Menghapus {}…", name));
     std::thread::spawn(move || {
         let said = match name {
             ONEDRIVE => remove_onedrive(&command),
@@ -67,11 +67,11 @@ pub fn remove(name: &'static str, command: String) {
 }
 
 fn failed(name: &str) -> String {
-    tf!("Не удалось удалить: {}", "{} could not be removed", ja: "{} を削除できませんでした", pt: "Não foi possível remover {}", zh: "无法移除 {}", es: "No se pudo quitar {}", de: "{} konnte nicht entfernt werden", fr: "Impossible de supprimer {}", tr: "{} kaldırılamadı", tw: "無法移除 {}", ko: "{}을(를) 제거하지 못했습니다", uk: "Не вдалося видалити: {}", name)
+    tf!("Не удалось удалить: {}", "{} could not be removed", ja: "{} を削除できませんでした", pt: "Não foi possível remover {}", zh: "无法移除 {}", es: "No se pudo quitar {}", de: "{} konnte nicht entfernt werden", fr: "Impossible de supprimer {}", tr: "{} kaldırılamadı", tw: "無法移除 {}", ko: "{}을(를) 제거하지 못했습니다", uk: "Не вдалося видалити: {}", id: "{} tidak bisa dihapus", name)
 }
 
 fn removed(name: &str) -> String {
-    tf!("Удалено: {}", "{} is removed", ja: "{} を削除しました", pt: "{} foi removido", zh: "已移除 {}", es: "Se quitó {}", de: "{} ist entfernt", fr: "{} est supprimé", tr: "{} kaldırıldı", tw: "已移除 {}", ko: "{}을(를) 제거했습니다", uk: "Видалено: {}", name)
+    tf!("Удалено: {}", "{} is removed", ja: "{} を削除しました", pt: "{} foi removido", zh: "已移除 {}", es: "Se quitó {}", de: "{} ist entfernt", fr: "{} est supprimé", tr: "{} kaldırıldı", tw: "已移除 {}", ko: "{}을(를) 제거했습니다", uk: "Видалено: {}", id: "{} sudah dihapus", name)
 }
 
 /// For the whole PC, so Winy.exe does it with administrator rights.
@@ -152,15 +152,15 @@ fn folders() -> Vec<String> {
 fn remove_onedrive(command: &str) -> String {
     let folders = folders();
     if folders.iter().any(|f| holds_known_folders(f)) {
-        return t!("OneDrive хранит ваш рабочий стол или документы. Сначала отключите резервное копирование в его параметрах.", "OneDrive holds your Desktop or Documents. Turn off its backup in its settings first.", ja: "OneDrive がデスクトップやドキュメントを保管しています。先に OneDrive の設定でバックアップをオフにしてください。", pt: "O OneDrive guarda sua Área de Trabalho ou seus Documentos. Desative antes o backup nas configurações dele.", zh: "OneDrive 保存着你的桌面或文档。请先在其设置中关闭备份。", es: "OneDrive guarda tu Escritorio o tus Documentos. Desactiva antes la copia de seguridad en su configuración.", de: "OneDrive enthält Ihren Desktop oder Ihre Dokumente. Schalten Sie zuerst dort die Sicherung aus.", fr: "OneDrive contient votre Bureau ou vos Documents. Désactivez d’abord la sauvegarde dans ses paramètres.", tr: "OneDrive Masaüstünüzü veya Belgelerinizi tutuyor. Önce ayarlarından yedeklemeyi kapatın.", tw: "OneDrive 保存著您的桌面或文件。請先在其設定中關閉備份。", ko: "OneDrive에 바탕 화면이나 문서가 있습니다. 먼저 OneDrive 설정에서 백업을 끄세요.", uk: "OneDrive зберігає ваш робочий стіл або документи. Спершу вимкніть резервне копіювання в його параметрах.").into();
+        return t!("OneDrive хранит ваш рабочий стол или документы. Сначала отключите резервное копирование в его параметрах.", "OneDrive holds your Desktop or Documents. Turn off its backup in its settings first.", ja: "OneDrive がデスクトップやドキュメントを保管しています。先に OneDrive の設定でバックアップをオフにしてください。", pt: "O OneDrive guarda sua Área de Trabalho ou seus Documentos. Desative antes o backup nas configurações dele.", zh: "OneDrive 保存着你的桌面或文档。请先在其设置中关闭备份。", es: "OneDrive guarda tu Escritorio o tus Documentos. Desactiva antes la copia de seguridad en su configuración.", de: "OneDrive enthält Ihren Desktop oder Ihre Dokumente. Schalten Sie zuerst dort die Sicherung aus.", fr: "OneDrive contient votre Bureau ou vos Documents. Désactivez d’abord la sauvegarde dans ses paramètres.", tr: "OneDrive Masaüstünüzü veya Belgelerinizi tutuyor. Önce ayarlarından yedeklemeyi kapatın.", tw: "OneDrive 保存著您的桌面或文件。請先在其設定中關閉備份。", ko: "OneDrive에 바탕 화면이나 문서가 있습니다. 먼저 OneDrive 설정에서 백업을 끄세요.", uk: "OneDrive зберігає ваш робочий стіл або документи. Спершу вимкніть резервне копіювання в його параметрах.", id: "OneDrive menyimpan Desktop atau Dokumen Anda. Matikan dulu pencadangannya di pengaturan OneDrive.").into();
     }
     if folders.iter().any(|f| only_in_cloud(&PathBuf::from(f))) {
-        return t!("Часть файлов есть только в облаке OneDrive. Сначала сохраните их на этом компьютере.", "Some files are only in OneDrive's cloud. Keep them on this PC first.", ja: "一部のファイルは OneDrive のクラウドにしかありません。先にこの PC に保存してください。", pt: "Alguns arquivos estão só na nuvem do OneDrive. Guarde-os antes neste PC.", zh: "部分文件只存在于 OneDrive 云端。请先将它们保留在此电脑上。", es: "Algunos archivos están solo en la nube de OneDrive. Guárdalos antes en este PC.", de: "Einige Dateien liegen nur in der OneDrive-Cloud. Behalten Sie sie zuerst auf diesem PC.", fr: "Certains fichiers ne sont que dans le nuage OneDrive. Conservez-les d’abord sur ce PC.", tr: "Bazı dosyalar yalnızca OneDrive bulutunda. Önce bu bilgisayarda saklayın.", tw: "部分檔案只存在於 OneDrive 雲端。請先將它們保留在此電腦上。", ko: "일부 파일은 OneDrive 클라우드에만 있습니다. 먼저 이 PC에 보관하세요.", uk: "Деякі файли є лише в хмарі OneDrive. Спершу збережіть їх на цьому комп’ютері.").into();
+        return t!("Часть файлов есть только в облаке OneDrive. Сначала сохраните их на этом компьютере.", "Some files are only in OneDrive's cloud. Keep them on this PC first.", ja: "一部のファイルは OneDrive のクラウドにしかありません。先にこの PC に保存してください。", pt: "Alguns arquivos estão só na nuvem do OneDrive. Guarde-os antes neste PC.", zh: "部分文件只存在于 OneDrive 云端。请先将它们保留在此电脑上。", es: "Algunos archivos están solo en la nube de OneDrive. Guárdalos antes en este PC.", de: "Einige Dateien liegen nur in der OneDrive-Cloud. Behalten Sie sie zuerst auf diesem PC.", fr: "Certains fichiers ne sont que dans le nuage OneDrive. Conservez-les d’abord sur ce PC.", tr: "Bazı dosyalar yalnızca OneDrive bulutunda. Önce bu bilgisayarda saklayın.", tw: "部分檔案只存在於 OneDrive 雲端。請先將它們保留在此電腦上。", ko: "일부 파일은 OneDrive 클라우드에만 있습니다. 먼저 이 PC에 보관하세요.", uk: "Деякі файли є лише в хмарі OneDrive. Спершу збережіть їх на цьому комп’ютері.", id: "Sebagian berkas hanya ada di cloud OneDrive. Simpan dulu di PC ini.").into();
     }
     if !apps::uninstall(command) {
         return failed(ONEDRIVE);
     }
-    t!("OneDrive удаляется. Файлы остаются в своей папке.", "OneDrive is being removed. Your files stay in their folder.", ja: "OneDrive を削除しています。ファイルは元のフォルダーに残ります。", pt: "O OneDrive está sendo removido. Seus arquivos ficam na pasta.", zh: "正在移除 OneDrive。文件会留在原文件夹中。", es: "Se está quitando OneDrive. Tus archivos se quedan en su carpeta.", de: "OneDrive wird entfernt. Ihre Dateien bleiben in ihrem Ordner.", fr: "OneDrive est en cours de suppression. Vos fichiers restent dans leur dossier.", tr: "OneDrive kaldırılıyor. Dosyalarınız klasöründe kalır.", tw: "正在移除 OneDrive。檔案會留在原資料夾中。", ko: "OneDrive를 제거하는 중입니다. 파일은 폴더에 그대로 남습니다.", uk: "OneDrive видаляється. Файли залишаються у своїй папці.").into()
+    t!("OneDrive удаляется. Файлы остаются в своей папке.", "OneDrive is being removed. Your files stay in their folder.", ja: "OneDrive を削除しています。ファイルは元のフォルダーに残ります。", pt: "O OneDrive está sendo removido. Seus arquivos ficam na pasta.", zh: "正在移除 OneDrive。文件会留在原文件夹中。", es: "Se está quitando OneDrive. Tus archivos se quedan en su carpeta.", de: "OneDrive wird entfernt. Ihre Dateien bleiben in ihrem Ordner.", fr: "OneDrive est en cours de suppression. Vos fichiers restent dans leur dossier.", tr: "OneDrive kaldırılıyor. Dosyalarınız klasöründe kalır.", tw: "正在移除 OneDrive。檔案會留在原資料夾中。", ko: "OneDrive를 제거하는 중입니다. 파일은 폴더에 그대로 남습니다.", uk: "OneDrive видаляється. Файли залишаються у своїй папці.", id: "OneDrive sedang dihapus. Berkas Anda tetap di foldernya.").into()
 }
 
 #[cfg(test)]

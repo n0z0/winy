@@ -52,9 +52,9 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
         }
         ui.text(&title, [tl, d[1] + 22.0, d[2] - 24.0, d[1] + 50.0], 16.0, 600, TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         ui.text(&text, [d[0] + 24.0, d[1] + 60.0, d[2] - 24.0, cancel[1] - 14.0], 12.5, 400, DIM, DT_LEFT | DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS);
-        button(&ui, cancel, t!("Отмена", "Cancel", ja: "キャンセル", pt: "Cancelar", zh: "取消", es: "Cancelar", de: "Abbrechen", fr: "Annuler", tr: "İptal", tw: "取消", uk: "Скасувати"), 1, hot(ID_CANCEL));
+        button(&ui, cancel, t!("Отмена", "Cancel", ja: "キャンセル", pt: "Cancelar", zh: "取消", es: "Cancelar", de: "Abbrechen", fr: "Annuler", tr: "İptal", tw: "取消", uk: "Скасувати", id: "Batal"), 1, hot(ID_CANCEL));
         if rest {
-            button(&ui, rest_box(w), t!("Установить без удаления приложений", "Install without removing apps", ja: "アプリを削除せずにインストール", pt: "Instalar sem remover apps", zh: "安装但不移除应用", es: "Instalar sin quitar aplicaciones", de: "Installieren ohne Apps zu entfernen", fr: "Installer sans supprimer d’apps", tr: "Uygulama kaldırmadan yükle", tw: "安裝但不移除應用程式", uk: "Встановити без видалення програм"), 0, hot(ID_REST));
+            button(&ui, rest_box(w), t!("Установить без удаления приложений", "Install without removing apps", ja: "アプリを削除せずにインストール", pt: "Instalar sem remover apps", zh: "安装但不移除应用", es: "Instalar sin quitar aplicaciones", de: "Installieren ohne Apps zu entfernen", fr: "Installer sans supprimer d’apps", tr: "Uygulama kaldırmadan yükle", tw: "安裝但不移除應用程式", uk: "Встановити без видалення програм", id: "Pasang tanpa menghapus aplikasi"), 0, hot(ID_REST));
         }
         button(&ui, okb, &ok_label, if danger { 2 } else { 0 }, hot(ID_OK));
     }
@@ -65,20 +65,20 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
         let (d, _, closeb) = settings_boxes(w);
         ui.round(d, 4.0, PANEL, BORDER);
         ui.shape([d[0], d[1], d[2], d[1] + 3.0], 0.0, argb(ACCENT, 255));
-        ui.text(&tf!("Настройки: {}", "{} settings", ja: "{} の設定", pt: "Configurações de {}", zh: "{} 设置", es: "Configuración de {}", de: "{}-Einstellungen", fr: "Paramètres de {}", tr: "{} ayarları", tw: "{} 設定", uk: "Налаштування: {}", PLUGINS[i].title.get()), [d[0] + 24.0, d[1] + 22.0, d[2] - 24.0, d[1] + 50.0], 16.0, 600, TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        ui.text(&tf!("Настройки: {}", "{} settings", ja: "{} の設定", pt: "Configurações de {}", zh: "{} 设置", es: "Configuración de {}", de: "{}-Einstellungen", fr: "Paramètres de {}", tr: "{} ayarları", tw: "{} 設定", uk: "Налаштування: {}", id: "Pengaturan {}", PLUGINS[i].title.get()), [d[0] + 24.0, d[1] + 22.0, d[2] - 24.0, d[1] + 50.0], 16.0, 600, TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         let group = [d[0] + 24.0, d[1] + 72.0, d[2] - 24.0, d[1] + 72.0 + 64.0];
         let inner = rgb(56, 56, 56);
         ui.round(group, 3.0, inner, inner);
         let (sw, t) = (switch_box(w), group[1]);
         let (label, sub, on) = if PLUGINS[i].name == "rust-search" {
-            (t!("Оставить поиск Windows включённым", "Keep Windows Search on", ja: "Windows 検索を有効のままにする", pt: "Manter a pesquisa do Windows ativa", zh: "保持 Windows 搜索启用", es: "Mantener activa la búsqueda de Windows", de: "Windows-Suche eingeschaltet lassen", fr: "Garder la recherche Windows active", tr: "Windows aramasını açık tut", tw: "保持 Windows 搜尋啟用", ko: "Windows 검색을 켜 둔 채로 사용", uk: "Залишити пошук Windows увімкненим"), t!("Работает рядом с поиском Winy, а не заменяется им", "It works next to Winy's search instead of being replaced", ja: "置き換えずに、Winy の検索と並べて使えます", pt: "Funciona ao lado da pesquisa da Winy em vez de ser substituída", zh: "与 Winy 搜索并存，而不是被取代", es: "Funciona junto a la búsqueda de Winy en vez de ser reemplazada", de: "Sie läuft neben der Winy-Suche, statt ersetzt zu werden", fr: "Elle fonctionne à côté de celle de Winy au lieu d’être remplacée", tr: "Winy aramasının yerine geçmesi yerine onunla birlikte çalışır", tw: "與 Winy 搜尋並存，而不是被取代", ko: "Winy 검색으로 바뀌지 않고 함께 작동합니다", uk: "Працює поруч із пошуком Winy, а не замінюється ним"), keep_windows_search())
+            (t!("Оставить поиск Windows включённым", "Keep Windows Search on", ja: "Windows 検索を有効のままにする", pt: "Manter a pesquisa do Windows ativa", zh: "保持 Windows 搜索启用", es: "Mantener activa la búsqueda de Windows", de: "Windows-Suche eingeschaltet lassen", fr: "Garder la recherche Windows active", tr: "Windows aramasını açık tut", tw: "保持 Windows 搜尋啟用", ko: "Windows 검색을 켜 둔 채로 사용", uk: "Залишити пошук Windows увімкненим", id: "Biarkan Windows Search aktif"), t!("Работает рядом с поиском Winy, а не заменяется им", "It works next to Winy's search instead of being replaced", ja: "置き換えずに、Winy の検索と並べて使えます", pt: "Funciona ao lado da pesquisa da Winy em vez de ser substituída", zh: "与 Winy 搜索并存，而不是被取代", es: "Funciona junto a la búsqueda de Winy en vez de ser reemplazada", de: "Sie läuft neben der Winy-Suche, statt ersetzt zu werden", fr: "Elle fonctionne à côté de celle de Winy au lieu d’être remplacée", tr: "Winy aramasının yerine geçmesi yerine onunla birlikte çalışır", tw: "與 Winy 搜尋並存，而不是被取代", ko: "Winy 검색으로 바뀌지 않고 함께 작동합니다", uk: "Працює поруч із пошуком Winy, а не замінюється ним", id: "Berjalan di samping pencarian Winy, tidak digantikan"), keep_windows_search())
         } else {
-            (t!("Скрыть значок OneDrive", "Hide the OneDrive icon", ja: "OneDrive アイコンを隠す", pt: "Ocultar o ícone do OneDrive", zh: "隐藏 OneDrive 图标", es: "Ocultar el ícono de OneDrive", de: "OneDrive-Symbol ausblenden", fr: "Masquer l’icône OneDrive", tr: "OneDrive simgesini gizle", tw: "隱藏 OneDrive 圖示", uk: "Приховати значок OneDrive"), t!("Синхронизация продолжает работать", "Sync keeps working", ja: "同期は引き続き動作します", pt: "A sincronização continua funcionando", zh: "同步功能仍可正常使用", es: "La sincronización sigue funcionando", de: "Die Synchronisierung läuft weiter", fr: "La synchronisation continue de fonctionner", tr: "Eşitleme çalışmaya devam eder", tw: "同步處理功能仍可正常運作", uk: "Синхронізація продовжує працювати"), od_hidden())
+            (t!("Скрыть значок OneDrive", "Hide the OneDrive icon", ja: "OneDrive アイコンを隠す", pt: "Ocultar o ícone do OneDrive", zh: "隐藏 OneDrive 图标", es: "Ocultar el ícono de OneDrive", de: "OneDrive-Symbol ausblenden", fr: "Masquer l’icône OneDrive", tr: "OneDrive simgesini gizle", tw: "隱藏 OneDrive 圖示", uk: "Приховати значок OneDrive", id: "Sembunyikan ikon OneDrive"), t!("Синхронизация продолжает работать", "Sync keeps working", ja: "同期は引き続き動作します", pt: "A sincronização continua funcionando", zh: "同步功能仍可正常使用", es: "La sincronización sigue funcionando", de: "Die Synchronisierung läuft weiter", fr: "La synchronisation continue de fonctionner", tr: "Eşitleme çalışmaya devam eder", tw: "同步處理功能仍可正常運作", uk: "Синхронізація продовжує працювати", id: "Sinkronisasi tetap berjalan"), od_hidden())
         };
         ui.text(label, [group[0] + 16.0, t + 12.0, sw[0] - 12.0, t + 32.0], 14.0, 500, TEXT, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         ui.text(sub, [group[0] + 16.0, t + 32.0, sw[0] - 12.0, t + 52.0], 12.0, 400, DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         switch(&ui, sw, on, BUSY.load(Relaxed));
-        button(&ui, closeb, t!("Готово", "Done", ja: "完了", pt: "Concluído", zh: "完成", es: "Listo", de: "Fertig", fr: "Terminé", tr: "Tamamlandı", tw: "完成", uk: "Готово"), 0, hot(ID_CANCEL));
+        button(&ui, closeb, t!("Готово", "Done", ja: "完了", pt: "Concluído", zh: "完成", es: "Listo", de: "Fertig", fr: "Terminé", tr: "Tamamlandı", tw: "完成", uk: "Готово", id: "Selesai"), 0, hot(ID_CANCEL));
     }
 
     // one after the other: what failed comes before the question
@@ -103,23 +103,23 @@ pub(crate) unsafe fn footer(ui: &Ui, s: &State, hover: Option<usize>) {
 
     ui.text(&format!("Winy {}", update::current()), [PAD, UP_T, PAD + 130.0, UP_T + LINK_H], 12.0, 400, lerp(DIM, HEAD, 0.15), left);
     if let Some(v) = update::NEWER.lock().unwrap().clone() {
-        ui.text(&tf!("Новая версия {} ›", "New version {} ›", ja: "新しいバージョン {} ›", pt: "Nova versão {} ›", zh: "新版本 {} ›", es: "Nueva versión {} ›", de: "Neue Version {} ›", fr: "Nouvelle version {} ›", tr: "Yeni sürüm {} kapıda ›", tw: "新版本 {} ›", uk: "Нова версія {} ›", v), update_box(), 12.0, 600, link(ID_UPDATE), left);
+        ui.text(&tf!("Новая версия {} ›", "New version {} ›", ja: "新しいバージョン {} ›", pt: "Nova versão {} ›", zh: "新版本 {} ›", es: "Nueva versión {} ›", de: "Neue Version {} ›", fr: "Nouvelle version {} ›", tr: "Yeni sürüm {} kapıda ›", tw: "新版本 {} ›", uk: "Нова версія {} ›", id: "Versi baru {} ›", v), update_box(), 12.0, 600, link(ID_UPDATE), left);
     } else if update::CHECKED_OK.load(Relaxed) {
-        ui.text(t!("Последняя версия", "Latest version", ja: "最新バージョンです", pt: "Versão mais recente", zh: "已是最新版本", es: "Última versión", de: "Neueste Version", fr: "Dernière version", tr: "En son sürüm", tw: "已是最新版本", uk: "Остання версія", ko: "최신 버전"), update_box(), 12.0, 400, SOFT, left);
+        ui.text(t!("Последняя версия", "Latest version", ja: "最新バージョンです", pt: "Versão mais recente", zh: "已是最新版本", es: "Última versión", de: "Neueste Version", fr: "Dernière version", tr: "En son sürüm", tw: "已是最新版本", uk: "Остання версія", ko: "최신 버전", id: "Versi terbaru"), update_box(), 12.0, 400, SOFT, left);
     }
     match s.page {
         0 if s.upd => {}
         0 => {
             if any_installed() {
-                ui.text(t!("Удалить Winy", "Remove Winy", ja: "Winy を削除", pt: "Remover a Winy", zh: "移除 Winy", es: "Quitar Winy", de: "Winy entfernen", fr: "Désinstaller Winy", tr: "Winy'u kaldır", tw: "移除 Winy", ko: "Winy 제거", uk: "Видалити Winy"), rollback_box(), 13.0, 400, if hot(ID_ROLLBACK) { TEXT } else { rgb(255, 138, 128) }, left);
+                ui.text(t!("Удалить Winy", "Remove Winy", ja: "Winy を削除", pt: "Remover a Winy", zh: "移除 Winy", es: "Quitar Winy", de: "Winy entfernen", fr: "Désinstaller Winy", tr: "Winy'u kaldır", tw: "移除 Winy", ko: "Winy 제거", uk: "Видалити Winy", id: "Hapus Winy"), rollback_box(), 13.0, 400, if hot(ID_ROLLBACK) { TEXT } else { rgb(255, 138, 128) }, left);
             }
             if fresh() {
-                ui.text(t!("Попробовать 15 минут без установки", "Try for 15 minutes without installing", ja: "インストールせずに 15 分間試す", pt: "Testar por 15 minutos sem instalar", zh: "免安装试用 15 分钟", es: "Probar 15 minutos sin instalar", de: "15 Minuten ohne Installation testen", fr: "Essayer pendant 15 minutes sans installer", tr: "Yüklemeden 15 dakika dene", tw: "免安裝試用 15 分鐘", ko: "설치 없이 15분 동안 사용해 보기", uk: "Спробувати 15 хвилин без встановлення"), try_box(), 13.0, 600, link(ID_TRY), left);
+                ui.text(t!("Попробовать 15 минут без установки", "Try for 15 minutes without installing", ja: "インストールせずに 15 分間試す", pt: "Testar por 15 minutos sem instalar", zh: "免安装试用 15 分钟", es: "Probar 15 minutos sin instalar", de: "15 Minuten ohne Installation testen", fr: "Essayer pendant 15 minutes sans installer", tr: "Yüklemeden 15 dakika dene", tw: "免安裝試用 15 分鐘", ko: "설치 없이 15분 동안 사용해 보기", uk: "Спробувати 15 хвилин без встановлення", id: "Coba 15 menit tanpa memasang"), try_box(), 13.0, 600, link(ID_TRY), left);
             } else if winy_common::shortcuts::tool_exe().is_some() {
-                ui.text(t!("Горячие клавиши…", "Shortcuts…", ja: "ショートカット…", pt: "Atalhos…", zh: "快捷键设置…", es: "Accesos directos.", tw: "快速鍵…", uk: "Гарячі клавіші…"), shortcuts_box(), 13.0, 600, link(ID_SHORTCUTS), left);
+                ui.text(t!("Горячие клавиши…", "Shortcuts…", ja: "ショートカット…", pt: "Atalhos…", zh: "快捷键设置…", es: "Accesos directos.", tw: "快速鍵…", uk: "Гарячі клавіші…", id: "Tombol pintas…"), shortcuts_box(), 13.0, 600, link(ID_SHORTCUTS), left);
             }
         }
-        3 if show_default_link() => ui.text(t!("Сделать Winypad программой по умолчанию…", "Make Winypad the default app…", ja: "Winypad を既定のアプリにする…", pt: "Definir o Winypad como padrão…", zh: "将 Winypad 设为默认应用…", es: "Hacer de Winypad la app predeterminada…", de: "Winypad als Standard-App festlegen…", fr: "Faire de Winypad l’app par défaut…", tr: "Winypad'i varsayılan uygulama yap…", tw: "將 Winypad 設為預設應用程式…", uk: "Зробити Winypad програмою за замовчуванням…"), wide_link_box(), 13.0, 600, link(ID_DEFAULT_APPS), left),
+        3 if show_default_link() => ui.text(t!("Сделать Winypad программой по умолчанию…", "Make Winypad the default app…", ja: "Winypad を既定のアプリにする…", pt: "Definir o Winypad como padrão…", zh: "将 Winypad 设为默认应用…", es: "Hacer de Winypad la app predeterminada…", de: "Winypad als Standard-App festlegen…", fr: "Faire de Winypad l’app par défaut…", tr: "Winypad'i varsayılan uygulama yap…", tw: "將 Winypad 設為預設應用程式…", uk: "Зробити Winypad програмою за замовчуванням…", id: "Jadikan Winypad aplikasi bawaan…"), wide_link_box(), 13.0, 600, link(ID_DEFAULT_APPS), left),
         _ => {}
     }
 

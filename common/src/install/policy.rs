@@ -23,6 +23,6 @@ pub fn updates_required_text() -> &'static str {
         tr: "Kuruluşunuz güncellemeleri zorunlu tutuyor: kapatılamaz",
         tw: "您的組織要求自動更新，無法關閉",
         ko: "조직에서 업데이트를 필수로 설정했습니다. 끌 수 없습니다",
-        uk: "Оновлення ввімкнула ваша організація: вимкнути їх не можна"
+        uk: "Оновлення ввімкнула ваша організація: вимкнути їх не можна", id: "Organisasi Anda mewajibkan pembaruan: tidak bisa dimatikan"
     )
 }

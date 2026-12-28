@@ -78,8 +78,12 @@ fn block_windows_search(j: &Journal) -> Result<(), String> {
         WARN.lock().unwrap().push(t!("службы Windows Search (WSearch) нет в этой системе: шаг пропущен", "the Windows Search service (WSearch) does not exist on this system: step skipped", ja: "Windows Search サービス (WSearch) がこのシステムに存在しません: 手順をスキップしました", pt: "o serviço Pesquisa do Windows (WSearch) não existe neste sistema: etapa ignorada", zh: "此系统上不存在 Windows Search 服务（WSearch）：已跳过该步骤", es: "el servicio Búsqueda de Windows (WSearch) no existe en este sistema: paso omitido", de: "Der Windows-Suchdienst (WSearch) existiert auf diesem System nicht: Schritt übersprungen", fr: "le service Windows Search (WSearch) n’existe pas sur ce système : étape ignorée", tr: "Bu sistemde Windows Arama hizmeti (WSearch) mevcut değil: adım atlandı", tw: "此系統上不存在 Windows Search 服務（WSearch）：已略過此步驟", uk: "служби Windows Search (WSearch) немає в цій системі: крок пропущено").into());
     }
     // SearchHost.exe (the Start/Win+S search UI) is not a service, so it gets the same IFEO trick as taskmgr: Windows runs `cmd /c exit` instead.
-    j.set_reg(SH_KEY, "Debugger", "REG_SZ", "cmd.exe /c exit")?;
-    let _ = run("taskkill", &["/f", "/im", "SearchHost.exe"]);
+    // Some PCs refuse exactly this value to an administrator: then only the search window of Windows stays.
+    let blocked = j.set_reg(SH_KEY, "Debugger", "REG_SZ", "cmd.exe /c exit");
+    if blocked.is_ok() {
+        let _ = run("taskkill", &["/f", "/im", "SearchHost.exe"]);
+    }
+    soft(t!("окно поиска Windows осталось: Win+S открывает его, поиск Winy работает рядом", "the search window of Windows stays: Win+S opens it, Winy's search works next to it", ja: "Windows の検索ウィンドウは残ります。Win+S で開き、Winy の検索はその横で動作します", pt: "a janela de pesquisa do Windows continua: Win+S a abre, a da Winy funciona ao lado", zh: "Windows 的搜索窗口仍保留：按 Win+S 打开，Winy 搜索与它并存", es: "la ventana de búsqueda de Windows sigue: Win+S la abre, la de Winy funciona al lado", de: "das Suchfenster von Windows bleibt: Win+S öffnet es, die Suche von Winy arbeitet daneben", fr: "la fenêtre de recherche de Windows reste : Win+S l’ouvre, celle de Winy fonctionne à côté", tr: "Windows arama penceresi kaldı: Win+S onu açar, Winy araması yanında çalışır", tw: "Windows 的搜尋視窗仍保留：按 Win+S 開啟，Winy 搜尋與它並存", ko: "Windows 검색 창은 남아 있습니다. Win+S로 열리며 Winy 검색이 함께 작동합니다", uk: "вікно пошуку Windows лишилося: Win+S відкриває його, пошук Winy працює поруч", id: "Jendela pencarian Windows masih ada: Win+S membukanya, pencarian Winy berjalan di sampingnya"), blocked);
     // cosmetic, and UCPD may deny it (#299)
     soft("SearchboxTaskbarMode", j.set_reg(SB_KEY, "SearchboxTaskbarMode", "REG_DWORD", "0"));
     Ok(())
@@ -119,8 +123,7 @@ pub(crate) fn install() -> Result<(), String> {
         // every file opened from search would run elevated too.
         let _ = winy_common::launch::program(&dst.to_string_lossy());
         if !keep {
-            // our search works without this: a security program that guards the setting must not cost the whole component
-            soft(t!("поиск Windows остался включённым, поиск Winy работает рядом с ним", "Windows Search stays on, Winy's search works next to it", ja: "Windows 検索は有効のままです。Winy の検索はその横で動作します", pt: "a Pesquisa do Windows continua ativa, a da Winy funciona ao lado dela", zh: "Windows 搜索仍然启用，Winy 搜索与它并存", es: "la búsqueda de Windows sigue activa, la de Winy funciona junto a ella", de: "die Windows-Suche bleibt an, die Suche von Winy arbeitet daneben", fr: "la recherche Windows reste activée, celle de Winy fonctionne à côté", tr: "Windows Arama açık kaldı, Winy araması onun yanında çalışıyor", tw: "Windows 搜尋仍然啟用，Winy 搜尋與它並存", ko: "Windows 검색은 켜진 채로 있고 Winy 검색이 함께 작동합니다", uk: "пошук Windows лишився ввімкненим, пошук Winy працює поруч", id: "Pencarian Windows tetap menyala, pencarian Winy berjalan di sampingnya"), block_windows_search(&j));
+            block_windows_search(&j)?;
         }
         Ok(())
     })

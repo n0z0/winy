@@ -14,18 +14,20 @@ function Guard($name, [bool]$on) {
     if ($on) { $acl.AddAccessRule($rule) } else { $null = $acl.RemoveAccessRule($rule) }
     $k.SetAccessControl($acl); $k.Close()
 }
-'notepad.exe', 'SearchHost.exe' | ForEach-Object { Guard $_ $true }
+'calc.exe', 'SearchHost.exe' | ForEach-Object { Guard $_ $true } # the two that one PC refused, while it allowed notepad.exe
 Check ((Winy $new 'install', 'wintools', '--yes') -eq 0) "Notepad, Calculator and the others are installed: $said"
 Check (Test-Path "$pf\wintools\wintools.exe") 'the program is there'
-Check (-not (Debugger notepad.exe)) 'notepad.exe of Windows was not replaced'
-Check ("$(Debugger calc.exe)" -match 'wintools') "calc.exe was: $(Debugger calc.exe)"
-Check ((Install-Log 25) -match 'notepad\.exe of Windows is not replaced') 'the log says which one'
+Check (-not (Debugger calc.exe)) 'calc.exe of Windows was not replaced'
+Check ("$(Debugger notepad.exe)" -match 'wintools') "notepad.exe was: $(Debugger notepad.exe)"
+Check ((Install-Log 25) -match 'calc\.exe of Windows is not replaced') 'the log says which one'
 Check ((Winy $new 'install', 'rust-search', '--yes') -eq 0) "file search is installed: $said"
 Check ((Test-Path "$pf\winy-search\winy-search.exe") -and -not (Debugger SearchHost.exe)) 'next to the search of Windows'
-Check ((Install-Log 25) -match 'Windows Search stays on') 'the log says so'
-'notepad.exe', 'SearchHost.exe' | ForEach-Object { Guard $_ $false }
+Check ((Install-Log 25) -match 'the search window of Windows stays') 'the log says so'
+$service = Get-Service WSearch -ErrorAction SilentlyContinue
+Check (-not $service -or $service.StartType -eq 'Disabled') "the indexing service of Windows is off: $($service.StartType)"
+'calc.exe', 'SearchHost.exe' | ForEach-Object { Guard $_ $false }
 foreach ($n in 'wintools', 'rust-search') { Check ((Winy $new 'update', $n, '--yes') -eq 0) "$n again, when nothing guards it: $said" }
-Check ("$(Debugger notepad.exe)" -match 'wintools') "now notepad.exe is replaced: $(Debugger notepad.exe)"
+Check (("$(Debugger calc.exe)" -match 'wintools') -and (Debugger SearchHost.exe)) "now both are replaced: $(Debugger calc.exe), $(Debugger SearchHost.exe)"
 Check ((Winy $new 'uninstall', 'rust-search', 'wintools', '--yes') -eq 0) "both are removed: $said"
 Check (-not (Debugger notepad.exe) -and -not (Debugger calc.exe) -and -not (Debugger SearchHost.exe)) 'nothing of Windows is replaced any more'
 Finish 'a guarded PC'

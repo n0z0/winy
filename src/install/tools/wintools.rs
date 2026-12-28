@@ -38,7 +38,6 @@ fn wt_redirect_one(key: &str, exe: &str) -> Result<(), String> {
     Ok(())
 }
 
-
 fn wt_restore() -> Result<(), String> {
     for name in WT_REPLACES {
         let key = ifeo(name);

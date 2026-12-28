@@ -38,10 +38,11 @@ public static class E {
   [StructLayout(LayoutKind.Sequential)] struct M { public IntPtr h; public uint m; public IntPtr w, l; public uint t; public int x, y, z; }
   [DllImport("user32.dll")] static extern int GetMessageW(out M m, IntPtr h, uint a, uint b);
   [DllImport("user32.dll")] static extern IntPtr DispatchMessageW(ref M m);
-  static Proc keep;
+  static Proc keep; static int deafAnswer; // the class keeps its first procedure: the answer may change
   // a window as Winy Explorer's that says it has the folder and never gets to it
-  public static void Deaf(int answer) { var t = new Thread(() => { keep = (h, m, w, l) => m == 0x4A ? (IntPtr)answer : DefWindowProcW(h, m, w, l);
-    var c = new C { proc = keep, name = "RustExplorer" }; RegisterClassW(ref c); CreateWindowExW(8, "RustExplorer", "deaf", 0x10CF0000, 500, 400, 300, 200, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+  public static void Deaf(int answer) { deafAnswer = answer; var t = new Thread(() => {
+    if (keep == null) { keep = (h, m, w, l) => m == 0x4A ? (IntPtr)deafAnswer : DefWindowProcW(h, m, w, l); var c = new C { proc = keep, name = "RustExplorer" }; RegisterClassW(ref c); }
+    CreateWindowExW(8, "RustExplorer", "deaf", 0x10CF0000, 500, 400, 300, 200, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
     M g; while (GetMessageW(out g, IntPtr.Zero, 0, 0) > 0) DispatchMessageW(ref g); }); t.IsBackground = true; t.Start(); }
   public static string Title(IntPtr h) { var s = new StringBuilder(400); GetWindowText(h, s, 400); return s.ToString(); }
   public static void RightClick(int x, int y) { SetCursorPos(x, y); Thread.Sleep(200); mouse_event(8, 0, 0, 0, IntPtr.Zero); Thread.Sleep(80); mouse_event(16, 0, 0, 0, IntPtr.Zero); }

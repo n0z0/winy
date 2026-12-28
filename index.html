@@ -90,7 +90,7 @@ footer{margin-top:72px;border-top:1px solid var(--line);padding:26px 0 44px;colo
     <dl>
       <div><dt>Mode Pinjam</dt><dd>Klik tanda orang di taskbar Winy, lalu pilih <b>Pinjam</b> di layar masuk. Peminjam bisa memakai internet, mencetak, dan mengunduh, tetapi tidak bisa membuka dokumen kantor. Untuk kembali, pilih akun Anda sendiri.</dd></div>
       <div><dt>Folder Kantor</dt><dd>Di Firefox, dokumen dari folder itu dan salinannya tidak bisa diunggah ke situs lain. Situs kantor Anda bisa diizinkan.</dd></div>
-      <div><dt>Menyalakan</dt><dd>Pasang <b>Taskbar</b>, lalu buka Settings, Security, <b>Pinjamkan laptop ini</b>. Setelah itu buka ulang Firefox.</dd></div>
+      <div><dt>Menyalakan</dt><dd>Pasang <b>Taskbar</b>, lalu buka Pengaturan, Keamanan, <b>Pinjamkan laptop ini</b>. Setelah itu buka ulang Firefox.</dd></div>
       <div><dt>Yang belum dijaga</dt><dd>Unggahan lewat Chrome dan Edge: di sana Winy baru memperingatkan untuk situs seperti Scribd. Teks yang ditempel, berkas yang sudah diubah atau dijadikan ZIP, dan folder di flashdisk exFAT atau FAT32 juga belum.</dd></div>
     </dl>
     <p style="margin-top:22px">Nama folder, nama berkas, dan isinya tidak dikirim ke mana pun. <a href="https://github.com/n0z0/winy/blob/main/docs/lending.md">Cara kerja dan batasan lengkapnya</a>.</p>
@@ -138,25 +138,26 @@ footer{margin-top:72px;border-top:1px solid var(--line);padding:26px 0 44px;colo
     <p>Buka PowerShell, tempel perintah ini, lalu tekan Enter:</p>
     <div class="cmd"><code id="cmd">irm https://n0z0.if.co.id/winy/install.ps1 | iex</code><button type="button" id="copy">Salin</button></div>
     <p>Perintah ini mengunduh rilis terbaru, memeriksa tanda tangan dan SHA-256, mengurangi telemetri Windows, lalu membuka Winy. Pilih <b>Yes</b> saat Windows meminta izin administrator. Isi skripnya bisa <a href="https://github.com/n0z0/winy/blob/main/install.ps1">dibaca di GitHub</a>.</p>
-    <p><b>Untuk update,</b> jalankan perintah yang sama lagi. Aplikasi Winy boleh tetap terbuka; setelah selesai Anda ditanya apakah mau me-restart-nya.</p>
+    <p><b>Untuk update,</b> jalankan perintah yang sama lagi. Kalau Winy yang terpasang gagal mengunduh sendiri, perintah ini yang mengunduh dan memasangkan versi barunya. Aplikasi Winy boleh tetap terbuka; setelah selesai Anda ditanya apakah mau me-restart-nya.</p>
     <h3 style="margin:26px 0 8px">Tanpa PowerShell</h3>
     <ol>
       <li>Unduh <b>Winy.exe</b> dari <a href="https://github.com/n0z0/winy/releases/latest">halaman rilis</a>.</li>
       <li>Jalankan sebagai administrator.</li>
-      <li>Pilih komponen (lihat panduan di bawah), lalu tekan <b>Install</b>. Untuk mencoba dulu, pilih mode percobaan 15 menit tanpa memasang.</li>
+      <li>Pilih komponen (lihat panduan di bawah), lalu tekan <b>Pasang</b> (<i>Install</i>). Untuk mencoba dulu, pilih mode percobaan 15 menit tanpa memasang.</li>
     </ol>
     <h3 style="margin:26px 0 8px">Komponen mana yang dipilih?</h3>
+    <p>Nama dalam kurung muncul kalau Winy berbahasa Inggris. Bahasanya bisa diganti di bawah jendela Winy.</p>
     <p>Jangan pilih semuanya sekaligus. Mulai dari yang disarankan, lalu tambah belakangan dengan membuka lagi <code>Winy.exe</code>.</p>
     <dl>
-      <div><dt>Mulai dengan ini</dt><dd><b>Disk analysis</b>, <b>Photo viewer</b>, <b>Settings</b>, dan <b>Winy Drop</b> (kirim file ke PC lain atau HP di jaringan yang sama; di HP pakai aplikasi gratis LocalSend). Semuanya sudah terpilih di pemasangan baru dan tidak mengganti komponen Windows; hanya Win+I yang membuka Settings milik Winy.</dd></div>
-      <div><dt>Biarkan aktif</dt><dd><b>Turn off the junk</b> mengurangi telemetri. Perintah PowerShell sudah memasangnya.</dd></div>
-      <div><dt>Opsional</dt><dd><b>File manager</b> dan <b>Shortcuts</b> hanya menambah program. <b>Taskbar</b>, <b>Task Manager</b>, dan <b>File search</b> mengganti bagian Windows dan bisa dikembalikan. Dengan File search, pencarian di Start, Explorer, dan Outlook berhenti bekerja.</dd></div>
-      <div><dt>Pengguna mahir</dt><dd><b>Explorer replacement</b> mengganti desktop dan Explorer. <b>Notepad, Calculator &amp; co.</b> masih baru dan belum banyak diuji.</dd></div>
-      <div><dt>Hindari</dt><dd><b>Remove apps</b> menghapus aplikasi bawaan secara permanen.</dd></div>
+      <div><dt>Mulai dengan ini</dt><dd><b>Analisis disk</b> (Disk analysis), <b>Penampil foto</b> (Photo viewer), <b>Pengaturan</b> (Settings), dan <b>Winy Drop</b> (kirim file ke PC lain atau HP di jaringan yang sama; di HP pakai aplikasi gratis LocalSend). Semuanya sudah terpilih di pemasangan baru dan tidak mengganti komponen Windows; hanya Win+I yang membuka Pengaturan milik Winy.</dd></div>
+      <div><dt>Biarkan aktif</dt><dd><b>Matikan yang tidak perlu</b> (Turn off the junk) mengurangi telemetri. Perintah PowerShell sudah memasangnya.</dd></div>
+      <div><dt>Opsional</dt><dd><b>Pengelola berkas</b> (File manager) dan <b>Tombol pintas</b> (Shortcuts) hanya menambah program. <b>Taskbar</b>, <b>Manajer Tugas</b> (Task Manager), dan <b>Pencarian berkas</b> (File search) mengganti bagian Windows dan bisa dikembalikan. Dengan Pencarian berkas, pencarian di Start, Explorer, dan Outlook berhenti bekerja.</dd></div>
+      <div><dt>Pengguna mahir</dt><dd><b>Pengganti Explorer</b> (Explorer replacement) mengganti desktop dan Explorer. <b>Notepad, Kalkulator, dkk.</b> (Notepad, Calculator &amp; co.) masih baru dan belum banyak diuji.</dd></div>
+      <div><dt>Hindari</dt><dd><b>Hapus aplikasi</b> (Remove apps) menghapus aplikasi bawaan secara permanen.</dd></div>
     </dl>
     <h3 style="margin:26px 0 8px">Kalau pemasangan terlihat macet</h3>
-    <p>Jendela Winy menampilkan apa yang sedang dikerjakan dan sudah berapa lama. Tekan <b>Details</b> untuk melihat semua langkahnya, lalu <b>Copy</b> kalau ingin melaporkannya. Saat Remove apps berjalan, ada tombol <b>Skip this app</b> dan <b>Stop removing apps</b>; aplikasi yang tidak selesai dalam 3 menit dilewati otomatis. Sisa yang belum terhapus dicoba lagi sendiri di latar belakang, termasuk setelah PC di-restart.</p>
-    <p style="margin-top:16px">Untuk menghapusnya, jalankan lagi dan pilih <b>Remove Winy</b>, atau lewat Aplikasi terinstal di Windows.</p>
+    <p>Jendela Winy menampilkan apa yang sedang dikerjakan dan sudah berapa lama. Tekan <b>Detail</b> untuk melihat semua langkahnya, lalu <b>Salin</b> kalau ingin melaporkannya. Saat Hapus aplikasi berjalan, ada tombol <b>Lewati aplikasi ini</b> dan <b>Berhenti menghapus</b>; aplikasi yang tidak selesai dalam 3 menit dilewati otomatis. Sisa yang belum terhapus dicoba lagi sendiri di latar belakang, termasuk setelah PC di-restart.</p>
+    <p style="margin-top:16px">Untuk menghapusnya, jalankan lagi dan pilih <b>Hapus Winy</b> (Remove Winy), atau lewat Aplikasi terinstal di Windows.</p>
   </section>
 
   <section id="privasi">
@@ -180,7 +181,7 @@ footer{margin-top:72px;border-top:1px solid var(--line);padding:26px 0 44px;colo
       <div><dt>Sumber update</dt><dd>Hanya dari rilis <a href="https://github.com/n0z0/winy/releases">n0z0/winy</a>. Setiap update dicek tanda tangan ed25519 dan SHA-256 sebelum dipasang.</dd></div>
       <div><dt>Update otomatis</dt><dd>Aktif secara default, dicek setiap jam. Matikan dengan <code>Winy.exe autoupdate off</code> di folder <code>%ProgramFiles%\Winy</code>.</dd></div>
       <div><dt>Laptop kantor</dt><dd>Kantor bisa mewajibkan update, sehingga karyawan tidak bisa menundanya. <a href="https://github.com/n0z0/winy/blob/main/docs/company.md">Cara mengaturnya</a>.</dd></div>
-      <div><dt>Sudah update atau belum?</dt><dd>Jendela kecil di kanan bawah muncul saat update berjalan dan saat selesai. Kapan saja, klik kanan di bagian kosong panel: baris <b>Winy</b> menunjukkan versi dan statusnya.</dd></div>
+      <div><dt>Sudah update atau belum?</dt><dd>Jendela kecil di kanan bawah muncul saat update berjalan dan saat selesai. Kapan saja, klik kanan di bagian kosong panel: baris <b>Winy</b> menunjukkan versi dan statusnya. Atau tekan Win+I dan pilih <b>Pembaruan Winy</b> (Winy Updates): di situ ada versi terpasang dan tombol untuk mengecek.</dd></div>
       <div><dt>Data dari Winy</dt><dd>Winy sendiri tidak punya telemetri. Kapan Winy memakai jaringan tercatat di <a href="https://github.com/n0z0/winy/blob/main/CODE_SIGNING.md#privacy">halaman privasi</a>.</dd></div>
       <div><dt>Pindah dari versi lama</dt><dd>Hapus versi 0.8.10 atau yang lebih lama dulu sebelum memasang Winy. Keduanya mengubah bagian Windows yang sama.</dd></div>
     </dl>

@@ -66,6 +66,12 @@ pub fn parse_manifest_version(text: &str) -> Option<String> {
     None
 }
 
+/// Exit codes of curl after which another try can work: no answer from the DNS, no connection, or one that broke off. Its own
+/// `--retry` leaves these out, and the option that adds them is unknown to the curl.exe of older Windows.
+pub fn curl_try_again(exit: Option<i32>) -> bool {
+    matches!(exit, Some(6 | 7 | 18 | 35 | 52 | 56))
+}
+
 /// Turns raw curl / HTTP / network / updater errors into concise, user-friendly messages.
 pub fn friendly_update_error(raw: &str) -> String {
     let lower = raw.to_ascii_lowercase();
@@ -217,11 +223,18 @@ pub fn check_latest_unelevated(installed_ver: &str) -> Result<Option<String>, St
     }
     let url = format!("{RELEASE_BASE}/latest/download/manifest.txt");
     let curl = PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())).join(r"System32\curl.exe");
-    let out = std::process::Command::new(curl)
-        .args(["-sSL", "--retry", "1", "--max-time", "15", "-w", "\n__HTTP__%{http_code}", &url])
-        .creation_flags(0x0800_0000)
-        .output()
-        .map_err(|e| friendly_update_error(&e.to_string()))?;
+    let ask = || {
+        std::process::Command::new(&curl)
+            .args(["-sSL", "--retry", "1", "--max-time", "15", "-w", "\n__HTTP__%{http_code}", &url])
+            .creation_flags(0x0800_0000)
+            .output()
+            .map_err(|e| friendly_update_error(&e.to_string()))
+    };
+    let mut out = ask()?;
+    if curl_try_again(out.status.code()) {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        out = ask()?;
+    }
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     let (body, code) = match stdout.rsplit_once("\n__HTTP__") {

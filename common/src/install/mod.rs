@@ -26,6 +26,7 @@ pub use stale::{
     stale_components,
 };
 pub use updates::{
+    curl_try_again,
     RELEASE_BASE, RELEASES_FIT_CPU, check_latest_unelevated, friendly_update_error,
     is_fullscreen_or_busy, no_release_for_cpu, parse_apply_uri, parse_manifest_version, parse_ver,
 };
@@ -259,6 +260,8 @@ mod tests {
         assert!(friendly_update_error("curl: (6) Could not resolve host: github.com").contains("интернет"));
         assert!(friendly_update_error("curl: (28) Operation timed out").contains("ожидания"));
         assert!(friendly_update_error("curl: (7) Failed to connect").contains("подключиться"));
+        assert!(curl_try_again(Some(7)) && curl_try_again(Some(35)), "a connection that broke off");
+        assert!(!curl_try_again(Some(0)) && !curl_try_again(Some(22)) && !curl_try_again(Some(28)) && !curl_try_again(None));
         let blocked = friendly_update_error(r"C:\Program Files\topbar\topbar.exe: (os error 5)");
         assert!(blocked.contains("антивирус") && friendly_update_error(&blocked) == blocked, "{blocked}");
         assert!(!friendly_update_error("x (os error 55)").contains("антивирус"));

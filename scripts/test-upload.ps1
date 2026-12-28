@@ -31,6 +31,11 @@ public static class T {
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   public static string Front() { var s = new StringBuilder(300); GetWindowText(GetForegroundWindow(), s, 300); return s.ToString(); }
+  [StructLayout(LayoutKind.Sequential)] struct G { public int size, flags; public IntPtr active, focus, capture, menu, move, caret; public int l, t, r, b; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref G g);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  // what gets the typing in the window in front
+  public static string Focus() { var g = new G(); g.size = Marshal.SizeOf(g); if (!GetGUIThreadInfo(0, ref g)) return ""; var s = new StringBuilder(80); GetClassName(g.focus, s, 80); return s.ToString(); }
   public static void Click(int x, int y) { SetCursorPos(x, y); Thread.Sleep(150); mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(80); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
   public static void Pull(int x, int y) { SetCursorPos(50, 40); Thread.Sleep(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(300);
     for (int i = 1; i <= 20; i++) { SetCursorPos(50 + (x - 50) * i / 20, 40 + (y - 40) * i / 20); mouse_event(1, 1, 0, 0, IntPtr.Zero); Thread.Sleep(40); } Thread.Sleep(400); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
@@ -72,10 +77,12 @@ function Pick($file) {
     # the first dialog of a new machine can take long: typing before it is there would be lost
     $t = [Diagnostics.Stopwatch]::StartNew()
     do { Start-Sleep -Milliseconds 200; $dialog = [T]::Front() } while (($dialog -eq '' -or $dialog -match 'probe page|Firefox') -and $t.Elapsed.TotalSeconds -lt 30)
+    # its title is there before the field for the name takes the keys
+    while (($focus = [T]::Focus()) -ne 'Edit' -and $t.Elapsed.TotalSeconds -lt 45) { Start-Sleep -Milliseconds 200 }
     $opened = $t.ElapsedMilliseconds; Start-Sleep 1
     [Windows.Forms.SendKeys]::SendWait($file); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); $t.Restart()
     $r = ''; do { Start-Sleep -Milliseconds 200; $r = "$r $([T]::Take())".Trim() } while ($r -notmatch 'GOT' -and $t.Elapsed.TotalSeconds -lt 8)
-    $times.Add("$(Split-Path -Leaf $file): '$dialog' after $opened ms, answer after $($t.ElapsedMilliseconds) ms: $r")
+    $times.Add("$(Split-Path -Leaf $file): '$dialog' after $opened ms, typed into '$focus', answer after $($t.ElapsedMilliseconds) ms: $r")
     Write-Host "    $($times[$times.Count - 1])"; $r
 }
 function Drop($file) {

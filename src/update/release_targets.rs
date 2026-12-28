@@ -102,20 +102,27 @@ impl ReleaseTransport for CurlTransport {
         if let Some(v) = version {
             tell(i18n::install::Phase::Download, v, "");
         }
-        let get = || {
+        let get = |url: &str| {
             Command::new(i18n::launch::system_program("curl.exe"))
-                .args(["-sSL", "--retry", "2", "--max-time", "600", "-w", "%{http_code}", "-o", &dst.to_string_lossy(), url])
+                .args(["-sSL", "--retry", "2", "--connect-timeout", "20", "--max-time", "600", "-w", "%{http_code}", "-o", &dst.to_string_lossy(), url])
                 .creation_flags(0x0800_0000)
                 .output()
                 .map_err(|e| i18n::install::friendly_update_error(&e.to_string()))
         };
-        let mut o = get()?;
+        let mut o = get(url)?;
         for wait in [3, 10] {
             if !i18n::install::curl_try_again(o.status.code()) {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_secs(wait)); // a phone's connection comes and goes
-            o = get()?;
+            o = get(url)?;
+        }
+        if i18n::install::curl_unreachable(o.status.code()) {
+            // its own failure is not told: the first one is the reason
+            if let Some(copy) = i18n::install::release_copy(url).and_then(|u| get(&u).ok()).filter(|c| c.status.success() && c.stdout == b"200") {
+                log("autoupdate: GitHub was not reached, taken from the copy on the site");
+                o = copy;
+            }
         }
         let code = String::from_utf8_lossy(&o.stdout).trim().parse::<u16>().unwrap_or(0);
         let stderr = String::from_utf8_lossy(&o.stderr);

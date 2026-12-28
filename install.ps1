@@ -29,6 +29,7 @@ function Install-Winy {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue' # the progress bar makes downloads in 5.1 many times slower
     $releases = 'https://github.com/n0z0/winy/releases'
+    $copy = 'https://n0z0.if.co.id/winy/release' # the newest release once more, for a PC that does not reach the first; checked in the same way
     $publicKey = '24ee2e3a70b20559d5a93332a82c6ca09c1b9eefdda1b7fa1b62acc6bee326e0' # update-key.pub, also built into Winy.exe
     $indonesian = (Get-UICulture).TwoLetterISOLanguageName -eq 'id'
     function T($id, $en) { if ($indonesian) { $id } else { $en } }
@@ -39,7 +40,11 @@ function Install-Winy {
         for ($try = 1; ; $try++) {
             try { Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing; return }
             catch {
-                if ($try -ge 3) { throw (T "Gagal mengunduh $url : $($_.Exception.Message)" "Could not download $url : $($_.Exception.Message)") }
+                $why = $_.Exception.Message
+                if ($try -ge 3) {
+                    if ("$url".StartsWith($releases)) { try { Invoke-WebRequest -Uri "$copy/$("$url".Split('/')[-1])" -OutFile $out -UseBasicParsing; return } catch { Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue } }
+                    throw (T "Gagal mengunduh $url : $why" "Could not download $url : $why")
+                }
                 Start-Sleep -Seconds 2
             }
         }

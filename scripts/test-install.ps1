@@ -40,7 +40,7 @@ if ($env:PROCESSOR_ARCHITECTURE -eq 'AMD64') {
     $server = Start-Process python -ArgumentList '-m', 'http.server', $port, '--bind', '127.0.0.1', '--directory', $dir -PassThru -RedirectStandardError "$dir/server.log" -RedirectStandardOutput "$dir/server.out"
     try {
         $copy = "$dir/install.ps1"
-        [IO.File]::WriteAllText($copy, [IO.File]::ReadAllText("$root/install.ps1").Replace("'https://github.com/n0z0/winy/releases'", "'http://127.0.0.1:$port'"))
+        [IO.File]::WriteAllText($copy, [IO.File]::ReadAllText("$root/install.ps1").Replace("'https://github.com/n0z0/winy/releases'", "'http://127.0.0.1:$port'").Replace("'https://n0z0.if.co.id/winy/release'", "'http://127.0.0.1:$port/copy'"))
         for ($i = 0; $i -lt 40; $i++) { try { $null = Invoke-WebRequest "http://127.0.0.1:$port/" -UseBasicParsing; break } catch { Start-Sleep -Milliseconds 250 } }
         function Put([byte[]]$manifest, $signature, [byte[]]$program) {
             foreach ($d in $release, $latest) {
@@ -69,6 +69,12 @@ if ($env:PROCESSOR_ARCHITECTURE -eq 'AMD64') {
         $said = Try-It; Check ($said -notmatch $ready -and $said -match 'signature|Tanda tangan') 'stops: another program with a manifest to match'
         Put $text $sig $bad
         $said = Try-It; Check ($said -notmatch $ready -and $said -match 'SHA-256') 'stops: another program with the real manifest'
+        # the server of the releases is not reached: the copy on the site, checked in the same way
+        New-Item -ItemType Directory "$dir/copy" | Out-Null; Copy-Item "$release/manifest.txt", "$release/manifest.sig", "$release/Winy.exe" "$dir/copy"
+        $text2 = [IO.File]::ReadAllText($copy).Replace("'http://127.0.0.1:$port'", "'http://127.0.0.1:1'"); [IO.File]::WriteAllText($copy, $text2)
+        $said = Try-It; Check ($said -notmatch $ready -and $said -match 'SHA-256') 'stops: another program in the copy'
+        [IO.File]::WriteAllBytes("$dir/copy/Winy.exe", $exe)
+        $said = Try-It; Check ($said -match $ready) 'goes on: a sound copy, without the server of the releases'
     } finally { Stop-Process $server -Force -ErrorAction SilentlyContinue }
 }
 Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue

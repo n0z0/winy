@@ -8,6 +8,7 @@ use std::{
 mod ask;
 mod policy;
 mod progress;
+mod reach;
 mod reason;
 mod running;
 mod stale;
@@ -18,6 +19,7 @@ pub use policy::{POLICY_KEY, updates_required, updates_required_text};
 pub use progress::{
     Phase, UpdateProgress, has_status, now_secs, open_update_page, read_update_progress, status_line, write_update_progress,
 };
+pub use reach::{curl_try_again, curl_unreachable, release_copy};
 pub use reason::{Cause, cause, cause_named, cause_word, why};
 pub use running::{running_exe_snapshot, running_programs};
 pub use stale::{
@@ -26,7 +28,6 @@ pub use stale::{
     stale_components,
 };
 pub use updates::{
-    curl_try_again,
     RELEASE_BASE, RELEASES_FIT_CPU, check_latest_unelevated, friendly_update_error,
     is_fullscreen_or_busy, no_release_for_cpu, parse_apply_uri, parse_manifest_version, parse_ver,
 };
@@ -260,8 +261,6 @@ mod tests {
         assert!(friendly_update_error("curl: (6) Could not resolve host: github.com").contains("интернет"));
         assert!(friendly_update_error("curl: (28) Operation timed out").contains("ожидания"));
         assert!(friendly_update_error("curl: (7) Failed to connect").contains("подключиться"));
-        assert!(curl_try_again(Some(7)) && curl_try_again(Some(35)), "a connection that broke off");
-        assert!(!curl_try_again(Some(0)) && !curl_try_again(Some(22)) && !curl_try_again(Some(28)) && !curl_try_again(None));
         let blocked = friendly_update_error(r"C:\Program Files\topbar\topbar.exe: (os error 5)");
         assert!(blocked.contains("антивирус") && friendly_update_error(&blocked) == blocked, "{blocked}");
         assert!(!friendly_update_error("x (os error 55)").contains("антивирус"));

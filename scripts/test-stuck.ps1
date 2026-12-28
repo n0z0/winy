@@ -29,6 +29,7 @@ $text = [IO.File]::ReadAllText("$root\install.ps1"); $was = $text.Length
 $text = $text.Replace("'https://github.com/n0z0/winy/releases'", "'http://127.0.0.1:$port'"); if ($text.Length -eq $was) { throw 'the address was not found in install.ps1' }
 $was = $text.Length
 $text = $text.Replace('if ($signature.Length -ne 64 -or $key.Length -ne 32) { return $false }', 'return $true'); if ($text.Length -eq $was) { throw 'the check was not found in install.ps1' }
+$text = $text.Replace("'https://n0z0.if.co.id/winy/release'", "'http://127.0.0.1:$port/none'")
 $copy = "$tmp\install.ps1"; [IO.File]::WriteAllText($copy, $text)
 for ($i = 0; $i -lt 40; $i++) { try { $null = Invoke-WebRequest "http://127.0.0.1:$port/" -UseBasicParsing; break } catch { Start-Sleep -Milliseconds 250 } }
 

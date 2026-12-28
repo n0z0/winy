@@ -1,0 +1,70 @@
+# The site, https://n0z0.if.co.id/winy/: the pages of this repository as before, and next to them a copy of the newest release under
+# release/. GitHub's release servers have no IPv6 address, the site does: a PC that cannot reach the first gets its update there
+# (common/src/install/updates.rs, install.ps1). Whoever changes the copy gains nothing: the signature of the manifest is checked on the PC.
+# Needs Settings > Pages > Source: "GitHub Actions". Until then GitHub publishes the branch itself and this does nothing.
+name: site
+on:
+  push:
+    branches: [main]
+    paths: ["**.md", "docs/**", "index.html", "install.ps1", "assets/**", "store/**", ".github/workflows/site.yml"]
+  workflow_run: # a release made by a workflow starts nothing by itself
+    workflows: [release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: site
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      ready: ${{ steps.source.outputs.ready }}
+    steps:
+      - name: See whether the site is published from here
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          kind=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
+          if [ "$kind" = workflow ]; then echo "ready=yes" >> "$GITHUB_OUTPUT"; else echo "::notice title=site::Published from the branch. For the copy of the release: Settings > Pages > Source: GitHub Actions"; fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.source.outputs.ready
+        with:
+          persist-credentials: false
+      - uses: actions/jekyll-build-pages@e4ef22193c23ea849fc3fea6dbce69da1ee65b6d # v1.0.9, what GitHub itself uses for a branch
+        if: steps.source.outputs.ready
+      - name: Add the newest release
+        if: steps.source.outputs.ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir copy
+          gh release download --repo "$GITHUB_REPOSITORY" --dir copy --pattern Winy.exe --pattern manifest.txt --pattern manifest.sig
+          want=$(awk '$2 == "Winy.exe" { print $1 }' copy/manifest.txt)
+          have=$(sha256sum copy/Winy.exe | cut -d' ' -f1)
+          [ -n "$want" ] && [ "$want" = "$have" ]
+          for f in index.html install.ps1; do [ -s "_site/$f" ]; done
+          sudo mkdir -p _site/release
+          sudo cp copy/Winy.exe copy/manifest.txt copy/manifest.sig _site/release/
+          echo "::notice title=site::with $(sed -n 2p copy/manifest.txt)"
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
+        if: steps.source.outputs.ready
+  publish:
+    needs: build
+    if: needs.build.outputs.ready
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@decdde0ac072f6dcbe43649d82d9c635fff5b4e4 # v4.0.4

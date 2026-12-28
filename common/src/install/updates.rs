@@ -1,5 +1,5 @@
 //! Release version parsing, friendly update error formatting, and unelevated GitHub check.
-use super::write_update_state;
+use super::{curl_try_again, curl_unreachable, release_copy, write_update_state};
 use crate::t;
 use std::path::PathBuf;
 
@@ -64,12 +64,6 @@ pub fn parse_manifest_version(text: &str) -> Option<String> {
         }
     }
     None
-}
-
-/// Exit codes of curl after which another try can work: no answer from the DNS, no connection, or one that broke off. Its own
-/// `--retry` leaves these out, and the option that adds them is unknown to the curl.exe of older Windows.
-pub fn curl_try_again(exit: Option<i32>) -> bool {
-    matches!(exit, Some(6 | 7 | 18 | 35 | 52 | 56))
 }
 
 /// Turns raw curl / HTTP / network / updater errors into concise, user-friendly messages.
@@ -223,17 +217,23 @@ pub fn check_latest_unelevated(installed_ver: &str) -> Result<Option<String>, St
     }
     let url = format!("{RELEASE_BASE}/latest/download/manifest.txt");
     let curl = PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())).join(r"System32\curl.exe");
-    let ask = || {
+    let ask = |url: &str| {
         std::process::Command::new(&curl)
-            .args(["-sSL", "--retry", "1", "--max-time", "15", "-w", "\n__HTTP__%{http_code}", &url])
+            .args(["-sSL", "--retry", "1", "--max-time", "15", "-w", "\n__HTTP__%{http_code}", url])
             .creation_flags(0x0800_0000)
             .output()
             .map_err(|e| friendly_update_error(&e.to_string()))
     };
-    let mut out = ask()?;
+    let mut out = ask(&url)?;
     if curl_try_again(out.status.code()) {
         std::thread::sleep(std::time::Duration::from_secs(2));
-        out = ask()?;
+        out = ask(&url)?;
+    }
+    if curl_unreachable(out.status.code()) {
+        // its own failure is not told: the first one is the reason
+        if let Some(copy) = release_copy(&url).and_then(|u| ask(&u).ok()).filter(|c| c.stdout.ends_with(b"__HTTP__200")) {
+            out = copy;
+        }
     }
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);

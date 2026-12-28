@@ -40,6 +40,7 @@ Winy has no telemetry, analytics or accounts. It connects to the network only as
 | The installer window opens, or you check for updates | GitHub (this repository's releases) | to see whether a newer version exists |
 | Every hour, once a component is installed | GitHub (this repository's releases) | automatic updates. Turn off with `Winy.exe autoupdate off`, unless your organization [requires them](docs/company.md) |
 | Windows reports that there is no internet, while the Winy bar runs | TCP connection to `1.1.1.1` or `8.8.8.8`, port 443, no data sent | to check the network icon against reality |
+| GitHub's releases cannot be reached | Winy's site on GitHub Pages (`n0z0.if.co.id`) | a copy of the same signed release |
 | You open the mod store or install a mod | GitHub (`raw.githubusercontent.com`) | the mod list and mod files |
 | You use the app store | GitHub for the app list and block list; the download address given in the app's manifest | to show and install community apps |
 | A mod that you installed asks for data | only the hosts named in the mod's `net:` permission | whatever the mod does |

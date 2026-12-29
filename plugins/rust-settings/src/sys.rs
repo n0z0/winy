@@ -110,6 +110,23 @@ fn native_file(owner: HWND, filter: &str) -> Option<String> {
     (unsafe { GetOpenFileNameW(&mut ofn) } != 0).then(|| String::from_utf16_lossy(&file[..file.iter().position(|&c| c == 0).unwrap_or(0)]))
 }
 
+/// Asks where to save a file called `name`; `ext` is added when the name typed has none.
+pub fn save_file(owner: HWND, name: &str, ext: &str) -> Option<String> {
+    use windows_sys::Win32::UI::Controls::Dialogs::{GetSaveFileNameW, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW};
+    let mut file = [0u16; 1024];
+    file.iter_mut().zip(name.encode_utf16().take(200)).for_each(|(to, c)| *to = c);
+    let (filter, ext): (Vec<u16>, _) = (format!("*.{ext}\0*.{ext}\0\0").encode_utf16().collect(), wide(ext));
+    let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
+    ofn.lStructSize = size_of::<OPENFILENAMEW>() as u32;
+    ofn.hwndOwner = owner;
+    ofn.lpstrFilter = filter.as_ptr();
+    ofn.lpstrFile = file.as_mut_ptr();
+    ofn.nMaxFile = file.len() as u32;
+    ofn.lpstrDefExt = ext.as_ptr();
+    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    (unsafe { GetSaveFileNameW(&mut ofn) } != 0).then(|| String::from_utf16_lossy(&file[..file.iter().position(|&c| c == 0).unwrap_or(0)]))
+}
+
 /// Lets the user pick a picture and sets it as the wallpaper. Err(()) when cancelled or refused.
 pub fn pick_wallpaper(owner: HWND) -> Result<(), ()> {
     let mut file = wide(&pick_file(owner, &format!("{}\0*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp", winy_common::t!("Изображения", "Images", zh: "图片", tw: "圖片", ja: "画像", pt: "Imagens", cs: "Obrázky", es: "Imágenes", de: "Bilder", fr: "Images", tr: "Resimler", ko: "이미지", uk: "Зображення", id: "Gambar"))).ok_or(())?);

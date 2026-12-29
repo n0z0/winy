@@ -213,6 +213,8 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                     Cmd::AutorunAll => security::autorun_all(),
                     Cmd::Notice(at, _) => security::notice(at),
                     Cmd::NoticeFile(path) => security::notice_file(&path),
+                    Cmd::NoticeAsk(at) => security::notice_ask(hwnd, at),
+                    Cmd::NoticeSave => security::notices_save(hwnd),
                     Cmd::NoticesClear => security::notices_clear(),
                     Cmd::Contact(name, _) => security::contact(&name),
                     Cmd::ContactsOpen => security::open_contacts(),

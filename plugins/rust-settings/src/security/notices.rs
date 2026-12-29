@@ -1,6 +1,6 @@
 //! "What Winy noticed": the list behind the notices on the bar (`common::notices`). One line each, by day; a click opens the
 //! details: who made the program, where its file is, what it runs, and what can be done about it.
-use super::{autoruns::{runs_command, source, tail}, *};
+use super::{ask, autoruns::{runs_command, source, tail}, *};
 use std::collections::HashSet;
 use winy_common::{autoruns::Source, notices::{self, Kind, Notice}, signature::Trust};
 
@@ -25,7 +25,7 @@ pub(super) fn summary() -> (String, bool) {
     }
 }
 
-fn what(k: Kind) -> &'static str {
+pub(super) fn what(k: Kind) -> &'static str {
     match k {
         Kind::Autorun => t!("Теперь запускается само", "Now starts by itself", ja: "自動で起動するようになりました", pt: "Agora inicia sozinho", zh: "现在会自行启动", es: "Ahora se inicia solo", de: "Startet jetzt von selbst", fr: "Démarre maintenant tout seul", tr: "Artık kendiliğinden başlıyor", tw: "現在會自行啟動", ko: "이제 스스로 시작됨", uk: "Тепер запускається саме", id: "Sekarang berjalan sendiri"),
         Kind::Camera => t!("Впервые включила камеру", "Used the camera for the first time", ja: "カメラを初めて使用", pt: "Usou a câmera pela primeira vez", zh: "首次使用摄像头", es: "Usó la cámara por primera vez", de: "Hat zum ersten Mal die Kamera benutzt", fr: "A utilisé la caméra pour la première fois", tr: "Kamerayı ilk kez kullandı", tw: "首次使用攝影機", ko: "카메라를 처음 사용함", uk: "Уперше ввімкнула камеру", id: "Memakai kamera untuk pertama kali"),
@@ -52,7 +52,7 @@ pub(super) fn by(code: &str) -> (String, Tone) {
     }
 }
 
-fn how(code: &str) -> Option<&'static str> {
+pub(super) fn how(code: &str) -> Option<&'static str> {
     [Source::Run, Source::Once, Source::Folder, Source::Logon, Source::Service, Source::Task, Source::Timed].into_iter().find(|s| format!("{s:?}") == code).map(source)
 }
 
@@ -74,25 +74,49 @@ fn day_name(date: &str, today: &str, yesterday: &str) -> String {
     format!("{near}, {date}")
 }
 
+pub(super) fn made_by() -> &'static str {
+    t!("Кто сделал", "Made by", ja: "作成者", pt: "Feito por", zh: "制作者", es: "Creado por", de: "Hersteller", fr: "Créé par", tr: "Yapan", tw: "製作者", ko: "만든 곳", uk: "Хто зробив", id: "Dibuat oleh")
+}
+
+pub(super) fn file_label() -> &'static str {
+    t!("Файл", "File", ja: "ファイル", pt: "Arquivo", zh: "文件", es: "Archivo", de: "Datei", fr: "Fichier", tr: "Dosya", tw: "檔案", ko: "파일", uk: "Файл", id: "Berkas")
+}
+
+pub(super) fn address_label() -> &'static str {
+    t!("Адрес", "Address", ja: "接続先", pt: "Endereço", zh: "地址", es: "Dirección", de: "Adresse", fr: "Adresse", tr: "Adres", tw: "位址", ko: "주소", uk: "Адреса", id: "Alamat")
+}
+
+pub(super) fn command_label() -> &'static str {
+    t!("Команда", "Command", ja: "コマンド", pt: "Comando", zh: "命令", es: "Comando", de: "Befehl", fr: "Commande", tr: "Komut", tw: "命令", ko: "명령", uk: "Команда", id: "Perintah")
+}
+
+/// The program of Windows it is named after. A valid signature settles it: the name then belongs to the maker who signed.
+pub(super) fn imitated(n: &Notice) -> Option<&'static str> {
+    notices::lookalike(&n.file).filter(|_| n.by != "winy" && !n.by.starts_with('+'))
+}
+
+pub(super) fn imitates(real: &str) -> String {
+    tf!("Похоже на {real} из Windows, но это не она", "Looks like {real} of Windows, but is not", ja: "Windows の {real} に似ていますが別物です", pt: "Parece o {real} do Windows, mas não é", zh: "像 Windows 的 {real}，但不是", es: "Parece {real} de Windows, pero no lo es", de: "Ähnelt {real} von Windows, ist es aber nicht", fr: "Ressemble à {real} de Windows, mais ne l’est pas", tr: "Windows’un {real} dosyasına benziyor, ama değil", tw: "像 Windows 的 {real}，但不是", ko: "Windows의 {real}과 비슷하지만 다릅니다", uk: "Схоже на {real} з Windows, але це не вона", id: "Mirip {real} milik Windows, tetapi bukan")
+}
+
 fn details(out: &mut Vec<Row>, n: &Notice) {
     out.push(Row::Info(what(n.kind).into(), how(&n.how).unwrap_or_default().into()));
     if n.kind == Kind::Upload {
         return;
     }
     let (who, tone) = by(&n.by);
-    out.push(Row::State(t!("Кто сделал", "Made by", ja: "作成者", pt: "Feito por", zh: "制作者", es: "Creado por", de: "Hersteller", fr: "Créé par", tr: "Yapan", tw: "製作者", ko: "만든 곳", uk: "Хто зробив", id: "Dibuat oleh").into(), who, tone));
-    // a valid signature settles it: the name then belongs to the maker who signed
-    if let Some(real) = notices::lookalike(&n.file).filter(|_| n.by != "winy" && !n.by.starts_with('+')) {
-        out.push(Row::State(tf!("Похоже на {real} из Windows, но это не она", "Looks like {real} of Windows, but is not", ja: "Windows の {real} に似ていますが別物です", pt: "Parece o {real} do Windows, mas não é", zh: "像 Windows 的 {real}，但不是", es: "Parece {real} de Windows, pero no lo es", de: "Ähnelt {real} von Windows, ist es aber nicht", fr: "Ressemble à {real} de Windows, mais ne l’est pas", tr: "Windows’un {real} dosyasına benziyor, ama değil", tw: "像 Windows 的 {real}，但不是", ko: "Windows의 {real}과 비슷하지만 다릅니다", uk: "Схоже на {real} з Windows, але це не вона", id: "Mirip {real} milik Windows, tetapi bukan"), t!("Стоит проверить", "Worth a check", ja: "要確認", pt: "Vale verificar", zh: "值得检查", es: "Conviene comprobar", de: "Prüfen", fr: "À vérifier", tr: "Kontrol edin", tw: "值得檢查", ko: "확인 필요", uk: "Варто перевірити", id: "Perlu diperiksa").into(), Tone::Todo));
+    out.push(Row::State(made_by().into(), who, tone));
+    if let Some(real) = imitated(n) {
+        out.push(Row::State(imitates(real), t!("Стоит проверить", "Worth a check", ja: "要確認", pt: "Vale verificar", zh: "值得检查", es: "Conviene comprobar", de: "Prüfen", fr: "À vérifier", tr: "Kontrol edin", tw: "值得檢查", ko: "확인 필요", uk: "Варто перевірити", id: "Perlu diperiksa").into(), Tone::Todo));
     }
     if !n.file.is_empty() {
-        out.push(Row::Info(t!("Файл", "File", ja: "ファイル", pt: "Arquivo", zh: "文件", es: "Archivo", de: "Datei", fr: "Fichier", tr: "Dosya", tw: "檔案", ko: "파일", uk: "Файл", id: "Berkas").into(), tail(&n.file, 66)));
+        out.push(Row::Info(file_label().into(), tail(&n.file, 66)));
     }
     if n.kind == Kind::Usage {
-        out.push(Row::Info(t!("Адрес", "Address", ja: "接続先", pt: "Endereço", zh: "地址", es: "Dirección", de: "Adresse", fr: "Adresse", tr: "Adres", tw: "位址", ko: "주소", uk: "Адреса", id: "Alamat").into(), n.command.clone()));
+        out.push(Row::Info(address_label().into(), n.command.clone()));
         out.push(Row::Item(format!("{}…", super::contacts::title()), String::new(), Cmd::ContactsOpen));
     } else if !n.command.is_empty() && !n.command.trim_matches('"').eq_ignore_ascii_case(&n.file) {
-        out.push(Row::Info(t!("Команда", "Command", ja: "コマンド", pt: "Comando", zh: "命令", es: "Comando", de: "Befehl", fr: "Commande", tr: "Komut", tw: "命令", ko: "명령", uk: "Команда", id: "Perintah").into(), tail(&n.command, 66)));
+        out.push(Row::Info(command_label().into(), tail(&n.command, 66)));
     }
     if !n.file.is_empty() {
         out.push(Row::Item(t!("Показать файл в папке…", "Show the file in its folder…", ja: "フォルダーでファイルを表示…", pt: "Mostrar o arquivo na pasta…", zh: "在文件夹中显示文件…", es: "Mostrar el archivo en su carpeta…", de: "Datei im Ordner anzeigen…", fr: "Afficher le fichier dans son dossier…", tr: "Dosyayı klasöründe göster…", tw: "在資料夾中顯示檔案…", ko: "폴더에서 파일 표시…", uk: "Показати файл у папці…", id: "Tampilkan berkas di foldernya…").into(), String::new(), Cmd::NoticeFile(n.file.clone())));
@@ -100,6 +124,7 @@ fn details(out: &mut Vec<Row>, n: &Notice) {
     if n.kind == Kind::Autorun {
         out.push(Row::Item(t!("Отключить в диспетчере задач…", "Switch it off in Task Manager…", ja: "タスク マネージャーで無効にする…", pt: "Desativar no Gerenciador de Tarefas…", zh: "在任务管理器中禁用…", es: "Desactivarlo en el Administrador de tareas…", de: "Im Task-Manager deaktivieren…", fr: "Désactiver dans le Gestionnaire des tâches…", tr: "Görev Yöneticisi’nde devre dışı bırak…", tw: "在工作管理員中停用…", ko: "작업 관리자에서 끄기…", uk: "Вимкнути в диспетчері завдань…", id: "Matikan di Manajer Tugas…").into(), String::new(), Cmd::AutorunManage));
     }
+    out.push(Row::Item(ask::copy_label().into(), String::new(), Cmd::NoticeAsk(Some(n.at))));
 }
 
 /// The details belong to the line above them.
@@ -125,6 +150,10 @@ pub(super) fn rows() -> Vec<Row> {
     let mut out = vec![];
     if all.is_empty() {
         out.push(Row::Info(t!("Пока ничего. Новое появится здесь и останется, даже если уведомление уже исчезло", "Nothing yet. What comes up is kept here, also after the notice is gone", ja: "まだ何もありません。通知が消えた後もここに残ります", pt: "Nada ainda. O que surgir fica aqui, mesmo depois que o aviso some", zh: "暂无内容。新的情况会保留在这里，即使通知已消失", es: "Nada todavía. Lo que aparezca queda aquí, aunque el aviso ya no esté", de: "Noch nichts. Neues bleibt hier stehen, auch wenn der Hinweis schon weg ist", fr: "Rien pour l’instant. Ce qui survient reste ici, même après la disparition de l’avis", tr: "Henüz bir şey yok. Yeni olanlar, bildirim kaybolsa da burada kalır", tw: "目前沒有內容。新的情況會保留在這裡，即使通知已消失", ko: "아직 없습니다. 알림이 사라진 뒤에도 여기에 남습니다", uk: "Поки нічого. Нове з’явиться тут і залишиться, навіть якщо сповіщення вже зникло", id: "Belum ada. Yang muncul disimpan di sini, juga setelah pemberitahuannya hilang").into(), String::new()));
+    }
+    if !all.is_empty() {
+        out.push(Row::Item(ask::copy_all_label().into(), String::new(), Cmd::NoticeAsk(None)));
+        out.push(Row::Item(ask::save_label().into(), String::new(), Cmd::NoticeSave));
     }
     let (today, yesterday) = notices::days();
     let mut day = "";
@@ -198,6 +227,7 @@ mod tests {
         assert_eq!(states(&rows("+NVIDIA Corporation")), 1, "signed: the name is the maker's own");
         assert!(rows("unsigned").iter().any(|r| matches!(r, Row::Item(_, _, Cmd::NoticeFile(f)) if f == r"C:\x\nvchost.exe")));
         assert!(rows("unsigned").iter().any(|r| matches!(r, Row::Item(_, _, Cmd::AutorunManage))));
+        assert!(rows("unsigned").iter().any(|r| matches!(r, Row::Item(_, _, Cmd::NoticeAsk(Some(0))))));
     }
 
     #[test]

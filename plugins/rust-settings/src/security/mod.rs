@@ -211,6 +211,7 @@ mod lend;
 mod ops;
 mod paint;
 mod rows;
+mod ask;
 mod autoruns;
 mod contacts;
 mod notices;
@@ -226,6 +227,7 @@ pub(super) use defender::{add_exclusion, defender, open_uri, remove_exclusion, r
 pub(super) use ops::run_cli;
 pub(super) use paint::{paint_home, subtitle};
 pub(super) use rows::{on_label, rows};
+pub(super) use ask::{notice_ask, notices_save};
 pub(super) use autoruns::{autorun_all, autorun_manage, autorun_warn};
 pub(super) use contacts::{contact, contacts_clear, contacts_keep};
 pub(super) use lend::{lend_add, lend_off, lend_pick, lend_remove, office_add, office_remove};

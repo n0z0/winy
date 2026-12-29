@@ -1,7 +1,7 @@
 //! Start menu search filtering, Windows recent history, and keyboard/Enter target selection.
 
 use super::*;
-use winy_common::apps::score_pre;
+use winy_common::apps::{aka, score_pre};
 use super::catalog::grouped;
 use super::favorites::pin_alive;
 use super::layout::pick_recent;
@@ -167,10 +167,10 @@ fn filtered_all() -> (Vec<usize>, Seg) {
             .filter(|(_, a)| !a.is_group)
             .filter_map(|(i, a)| {
                 // a Chinese name's pinyin (full and initials) matches after its own letters
-                let s = score_pre(&a.lower, &a.initials, &q, q_chars)
+                let s = aka::score(&a.lower, &a.initials, a.aka, &q, q_chars)
                     .or_else(|| a.pinyin.iter().filter_map(|(full, ini)| score_pre(full, ini, &q, q_chars)).min().map(|s| s + 4))
                     .or_else(|| if same_layout { None } else { score_pre(&a.lower, &a.initials, &fq, fq_chars).map(|s| s + 4) })?;
-                let u = usage_map.get(&a.lower).copied().unwrap_or(0);
+                let u = aka::launches(a.aka, &q, usage_map.get(&a.lower).copied().unwrap_or(0));
                 Some((winy_common::apps::rank_level(s), u32::MAX - u, s, i))
             })
             .collect());

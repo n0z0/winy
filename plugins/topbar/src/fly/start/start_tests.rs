@@ -41,6 +41,21 @@ fn recent_path_match_folds_like_to_lowercase() {
     }
 }
 
+/// Start leaves Windows' Notepad out while Winypad is installed: its name has to lead to Winypad.
+#[test]
+fn what_start_leaves_out_is_found_as_the_tool_of_winy() {
+    use winy_common::apps::aka;
+    assert!(super::catalog::replaced_by_wintools(r"shell:AppsFolder\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"));
+    let score = |name: &str, q: &str| {
+        let a = AppEntry::new(name.into(), vec![], false);
+        aka::score(&a.lower, &a.initials, a.aka, q, q.chars().count())
+    };
+    for (name, q) in [("Winypad", "notepad"), ("Winy Kalkulator", "calculator"), ("Winy Editor Registri", "regedit"), ("Winy Pemutar Media", "media player")] {
+        assert_eq!(score(name, q), Some(0), "{name}: {q}");
+    }
+    assert_eq!(score("Paint", "notepad"), None);
+}
+
 #[cfg(test)]
 mod windows_recent_tests {
     use super::filter::{push_windows_recent, select_windows_recent};

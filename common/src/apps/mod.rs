@@ -20,13 +20,15 @@ pub struct App {
     pub row: String,
     lower: String,
     initials: String,
+    aka: &'static [&'static str], // [`aka::of`]
 }
 
 impl App {
     fn with_row(name: String, row: String) -> Self {
         let lower = name.to_lowercase();
         let initials = initials(&lower);
-        Self { name, row, lower, initials }
+        let aka = aka::of(&lower);
+        Self { name, row, lower, initials, aka }
     }
 
     /// An Apps folder entry, by its display name and app id.
@@ -140,8 +142,8 @@ impl<'a> Query<'a> {
 
 /// [`score_pre`] for the whole query; a query of several words that does not match as a whole still matches (as 3) when
 /// every word does on its own ("code visual").
-fn score_query(lower: &str, initials: &str, q: &Query) -> Option<u8> {
-    score_pre(lower, initials, &q.whole, q.whole_chars)
+fn score_query(lower: &str, initials: &str, aka: &[&str], q: &Query) -> Option<u8> {
+    aka::score(lower, initials, aka, &q.whole, q.whole_chars)
         .or_else(|| (q.terms.len() > 1 && q.terms.iter().all(|&(t, n)| score_pre(lower, initials, t, n).is_some())).then_some(3))
 }
 
@@ -167,7 +169,8 @@ pub fn join(shortcuts: impl IntoIterator<Item = String>, folder: impl IntoIterat
 /// apps in `apps` that match by name, initials included ("vsc", "vs code"), which the file name search misses. An app
 /// whose row or name a shortcut in `found` already has is left out, and so is a second shortcut of the same name (the
 /// all-users and the user's Start Menu can both have one). Shortcuts in other accounts' Start Menus stay in `found` as
-/// plain files. Order: match quality, then shorter names.
+/// plain files. Order: match quality, then shorter names. A tool of Winy is found by the name of the program it replaces too,
+/// and that program is left out then, as Start does ([`aka`]).
 pub fn app_rows(found: &mut Vec<String>, apps: &[App], q: &str) -> Vec<String> {
     app_rows_in(found, apps, q, &own_start_menus(), |_| 0)
 }
@@ -187,6 +190,7 @@ fn app_rows_in(found: &mut Vec<String>, apps: &[App], q: &str, menus: &[String],
         return vec![];
     }
     let mut rows: Vec<(u8, Reverse<u32>, u8, usize, String, String)> = vec![]; // (level, launches, score, name length, lower name, row)
+    let mut replaced: Vec<&str> = vec![];
     let mut i = 0;
     while i < found.len() {
         if !is_own_start_menu_app(&found[i], menus) {
@@ -196,17 +200,23 @@ fn app_rows_in(found: &mut Vec<String>, apps: &[App], q: &str, menus: &[String],
         let p = found.remove(i);
         let file = p.rsplit('\\').next().unwrap_or(&p);
         let stem = file.get(..file.len().saturating_sub(4)).unwrap_or(file).to_lowercase();
-        let s = score_query(&stem, &initials(&stem), &query).unwrap_or(3); // the service matched it: at least "inside"
-        rows.push((rank_level(s), Reverse(uses(&stem)), s, stem.chars().count(), stem, p));
+        let aka = aka::of(&stem);
+        replaced.extend(aka);
+        let s = score_query(&stem, &initials(&stem), aka, &query).unwrap_or(3); // the service matched it: at least "inside"
+        rows.push((rank_level(s), Reverse(aka::launches(aka, &query.whole, uses(&stem))), s, stem.chars().count(), stem, p));
     }
     let mut extra: Vec<(u8, Reverse<u32>, u8, usize, String, String)> = apps
         .iter()
         .filter(|a| !rows.iter().any(|r| r.4 == a.lower || r.5.eq_ignore_ascii_case(&a.row)))
         .filter_map(|a| {
-            let s = score_query(&a.lower, &a.initials, &query)?;
-            Some((rank_level(s), Reverse(uses(&a.lower)), s, a.lower.chars().count(), a.lower.clone(), a.row.clone()))
+            let s = score_query(&a.lower, &a.initials, a.aka, &query)?;
+            replaced.extend(a.aka);
+            let n = aka::launches(a.aka, &query.whole, uses(&a.lower));
+            Some((rank_level(s), Reverse(n), s, a.lower.chars().count(), a.lower.clone(), a.row.clone()))
         })
         .collect();
+    rows.retain(|r| !replaced.contains(&r.4.as_str()));
+    extra.retain(|r| !replaced.contains(&r.4.as_str()));
     extra.sort();
     extra.dedup_by(|a, b| a.4 == b.4); // one row per name: the Apps folder can list a name twice
     extra.truncate(MAX_APP_ROWS);
@@ -244,6 +254,7 @@ pub(crate) fn start_menu_bases() -> Vec<std::path::PathBuf> {
 #[cfg(feature = "apps")]
 mod shell;
 
+pub mod aka;
 mod gone;
 pub use gone::is_gone;
 
@@ -370,6 +381,26 @@ mod tests {
             r"shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App".to_string(),
             r"shell:AppsFolder\MSTeams_8wekyb3d8bbwe!MSTeams".to_string(),
         ]);
+    }
+
+    #[test]
+    fn winypad_is_found_by_the_name_of_notepad_and_takes_its_place() {
+        let lnk = r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Winypad.lnk";
+        let plus = r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad++.lnk";
+        let store = || ("Notepad".to_string(), "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App".to_string());
+        let apps = join([lnk.to_string(), plus.to_string()], [store()]);
+        let used = |n: &str| match n { "notepad++" => 90, "notepad" => 500, _ => 0 };
+        let rows = |found: &[&str], q: &str| app_rows_in(&mut found.iter().map(|p| p.to_string()).collect(), &apps, q, &alice(), used);
+        // the whole name: Winypad, however often another is started; the file search finds Notepad++ only
+        assert_eq!(rows(&[plus], "notepad"), [lnk, plus]);
+        assert_eq!(rows(&[plus], "Notepad "), [lnk, plus]);
+        assert_eq!(rows(&[plus], "note"), [plus, lnk], "a part of it: the launches decide, as ever");
+        assert_eq!(rows(&[lnk], "winypad"), [lnk]);
+        assert_eq!(rows(&[], "winipad"), [lnk]);
+        assert_eq!(rows(&[plus], "notepad++"), [plus]);
+        // without Winypad, Notepad stays
+        let apps = join([], [store()]);
+        assert_eq!(app_rows(&mut vec![], &apps, "notepad"), [apps[0].row.clone()]);
     }
 
     #[test]

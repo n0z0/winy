@@ -9,6 +9,7 @@ pub(super) struct AppEntry {
     pub(super) lower: String,
     pub(super) initials: String,
     pub(super) pinyin: Vec<(String, String)>, // (full pinyin, initials) per reading of a name with Han characters: 音乐 -> yinle/yl, yinyue/yy
+    pub(super) aka: &'static [&'static str], // what else a tool of Winy is called: Winypad is found as "notepad" too
     pub(super) path: Vec<u16>,
     pub(super) path_str: String,
     path_folded: Option<String>, // path_str.to_lowercase() when it is not all ASCII, made once: Start's Recent compares it on every layout
@@ -68,7 +69,8 @@ impl AppEntry {
         let is_store = path_str.starts_with("shell:");
         let is_group = path_str.starts_with(GROUP);
         let group = catalog::group_of(&path_str).map(str::to_string);
-        Self { name, lower, initials, pinyin, path, path_str, path_folded, is_store, is_group, loose, group }
+        let aka = winy_common::apps::aka::of(&lower);
+        Self { name, lower, initials, pinyin, aka, path, path_str, path_folded, is_store, is_group, loose, group }
     }
 
     /// Whether this entry's path is `folded`, a path lower-cased with `to_lowercase`, without allocating.

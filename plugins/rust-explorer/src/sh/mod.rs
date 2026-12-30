@@ -11,6 +11,7 @@ mod rename_sink;
 mod clip;
 #[allow(clippy::duplicate_mod)]
 mod menu_util;
+mod menu_wait;
 #[allow(clippy::duplicate_mod)]
 mod menu;
 mod drop_util;

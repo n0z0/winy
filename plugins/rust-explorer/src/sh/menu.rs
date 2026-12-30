@@ -1,6 +1,7 @@
 use std::{ffi::c_void, path::PathBuf};
 use windows::{core::*, Win32::{Foundation::*, System::Ole::*, UI::{Shell::*, WindowsAndMessaging::*}}};
 use super::{is_portable, clip::{selection_ui, ui}, menu_util::{CMIC_MASK_ASYNCOK, CMIC_MASK_NOASYNC, QUERY_TIMEOUT_MS, MenuMessages, SHELL_MENU_BUSY, MENU_HOST_REG, MenuMessagesGuard, strip_system_zip, hide_shell_pins, MenuChoice, command_verb, shell_verb_is_read_only, invoke_shell_verb, menu_host_proc}};
+use super::menu_wait::wait_menu_event;
 #[cfg(test)]
 use super::menu_util::is_plain_command;
 
@@ -48,42 +49,8 @@ unsafe fn show_inline(hwnd: HWND, paths: &[PathBuf], extra: &[(u32, &str)], pt: 
     }
 }
 
-fn wait_menu_event(done_ev: windows_sys::Win32::Foundation::HANDLE, ready: &std::sync::atomic::AtomicBool, cancelled: &std::sync::atomic::AtomicBool, timeout_ms: u64) -> bool {
-    use std::sync::atomic::Ordering::Relaxed;
-    use windows_sys::Win32::UI::WindowsAndMessaging::*;
-    let started = std::time::Instant::now();
-    loop {
-        let is_ready = ready.load(Relaxed);
-        let wait_ms = if is_ready {
-            100u32
-        } else {
-            let elapsed = started.elapsed().as_millis() as u64;
-            if elapsed >= timeout_ms {
-                cancelled.store(true, Relaxed);
-                return false;
-            }
-            (timeout_ms - elapsed).min(50) as u32
-        };
-        let r = unsafe { MsgWaitForMultipleObjects(1, &done_ev, 0, wait_ms, QS_PAINT | QS_TIMER | QS_SENDMESSAGE | QS_KEY) };
-        if r == 0 { return true; } // WAIT_OBJECT_0: worker finished
-        unsafe {
-            let mut msg: MSG = std::mem::zeroed();
-            // Keep the main window painting and responsive to DWM/SendMessage while QueryContextMenu runs off-thread.
-            while PeekMessageW(&mut msg, std::ptr::null_mut(), WM_PAINT, WM_PAINT, PM_REMOVE) != 0 { DispatchMessageW(&msg); }
-            while PeekMessageW(&mut msg, std::ptr::null_mut(), WM_TIMER, WM_TIMER, PM_REMOVE) != 0 { DispatchMessageW(&msg); }
-            while PeekMessageW(&mut msg, std::ptr::null_mut(), WM_KEYDOWN, WM_KEYDOWN, PM_REMOVE) != 0 {
-                if msg.wParam == 0x1B && !ready.load(Relaxed) {
-                    cancelled.store(true, Relaxed);
-                    return false;
-                }
-            }
-            let _ = PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
-        }
-    }
-}
-
 pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option<windows_sys::Win32::Foundation::POINT>, undoable: bool) -> Result<MenuChoice> {
-    use std::sync::{Arc, atomic::{AtomicBool, Ordering::Relaxed}, mpsc};
+    use std::sync::{Arc, atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed}, mpsc};
     use windows_sys::Win32::System::Threading::{CreateEventW, SetEvent};
     if SHELL_MENU_BUSY.swap(true, Relaxed) { return Ok(MenuChoice::Dismissed); }
     struct BusyGuard;
@@ -122,7 +89,8 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
         let extra_owned: Vec<(u32, String)> = extra.iter().map(|&(id, s)| (id, s.to_string())).collect();
         let ready = Arc::new(AtomicBool::new(false));
         let cancelled = Arc::new(AtomicBool::new(false));
-        let (ready_w, cancel_w) = (Arc::clone(&ready), Arc::clone(&cancelled));
+        let menu_host = Arc::new(AtomicIsize::new(0));
+        let (ready_w, cancel_w, host_w) = (Arc::clone(&ready), Arc::clone(&cancelled), Arc::clone(&menu_host));
         let (tx, rx) = mpsc::channel::<Result<MenuChoice>>();
 
         let spawned = std::thread::Builder::new().name("rx-shell-menu".into()).spawn(move || {
@@ -182,6 +150,7 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
             let msg = if crate::menu::themed_shell_active() { cm.cast::<IContextMenu3>().ok().map(MenuMessages::Themed) } else { None };
             let _guard = MenuMessagesGuard::set(msg.or_else(|| cm.cast::<IContextMenu2>().ok().map(MenuMessages::Native)));
 
+            host_w.store(host_raw as isize, Relaxed);
             ready_w.store(true, Relaxed);
             let _ = SetForegroundWindow(host);
             let id = TrackPopupMenuEx(menu, TPM_RETURNCMD.0 | TPM_RIGHTBUTTON.0, pt.x, pt.y, host, None).0;
@@ -229,7 +198,7 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
         if spawned.is_err() {
             return show_inline(hwnd, paths, extra, pt, shift, themed, undoable);
         }
-        let finished = wait_menu_event(ev.raw(), &ready, &cancelled, QUERY_TIMEOUT_MS);
+        let finished = wait_menu_event(ev.raw(), &ready, &cancelled, &menu_host, QUERY_TIMEOUT_MS);
         if !finished { return Err(E_ABORT.into()); }
         rx.recv().unwrap_or(Ok(MenuChoice::Dismissed))
     }
@@ -337,7 +306,7 @@ mod menu_hang_tests {
             let ev = windows_sys::Win32::System::Threading::CreateEventW(std::ptr::null(), 1, 0, std::ptr::null());
             let ready = Arc::new(AtomicBool::new(false));
             let cancelled = Arc::new(AtomicBool::new(false));
-            assert!(!wait_menu_event(ev, &ready, &cancelled, 60));
+            assert!(!wait_menu_event(ev, &ready, &cancelled, &std::sync::atomic::AtomicIsize::new(0), 60));
             assert!(cancelled.load(Relaxed));
             windows_sys::Win32::Foundation::CloseHandle(ev);
         }

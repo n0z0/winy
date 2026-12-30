@@ -43,6 +43,7 @@ Use it with `#[macro_use] extern crate winy_common;` at the crate root.
 | `vulkan.rs` | `crashed()`: a Vulkan driver crashed one of our programs before, so rust-glass draws without Vulkan (#1727); notes such a crash in `%LOCALAPPDATA%\Winy\vulkan-crash.txt` |
 | `mods.rs` | `.txt` mods (see `mods/README.md`) |
 | `screens.rs` | the four screen modes of Win+P: read, set, names |
+| `removable/` (`mod`, `users`) | USB disks and cards that can be taken out: the list, taking one out, and which programs still use it |
 | `brightness.rs` | brightness of the built-in panel |
 | `mem.rs`, `eco.rs`, `audio.rs`, `utf16.rs` | memory lists, efficiency mode, Core Audio (feature `audio`), UTF-16 rules |
 | `dwrite/` | shared DirectWrite + Direct2D text rendering and measurement onto GDI DCs (`mod.rs`, `engine.rs`, `render.rs`, feature `dwrite`), with GDI fallback; `draw_runs` for many texts in one pass |

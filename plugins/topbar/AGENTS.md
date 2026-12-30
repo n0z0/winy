@@ -23,7 +23,7 @@ The taskbar replacement. `main.rs` declares modules, Win+X tables, and `main`, w
 | `days.rs` | Days off, moved working days and day names of the calendar flyout, from the user's `%APPDATA%\topbar-days.txt` (format: `docs/calendar-days.md`) |
 | `dim/` | optional idle taskbar dimming (`mod.rs`, `state.rs`): smoothstep fade after mouse leaves, reveal on hover/keys/flyouts/menus, paused under fullscreen |
 | `discord.rs` | Discord's unread count, read from its window title ("(3) Discord \| Friends"). Under Explorer the app's own ove |
-| `eject.rs` | "Safely remove hardware": the USB disks and cards, taken out through `CM_Request_Device_Eject`. |
+| `eject.rs` | "Safely remove hardware" (`common::removable`): the list, and the mark in the tray while a USB disk or a card is there. |
 | `emoji.rs` | Win+. / Win+; (#581), also next to Explorer: borderless Windows 11 Fluent emoji & symbol picker. Captures the foregr |
 | `emoji_data.rs` | Generated from Unicode emoji-test.txt (fully-qualified, base emojis). |
 | `events.rs` | window events and the keyboard hook helpers. |

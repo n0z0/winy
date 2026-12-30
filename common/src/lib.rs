@@ -57,6 +57,7 @@ pub mod radios;
 pub mod reg;
 pub mod content;
 pub mod extract;
+pub mod removable;
 pub mod renamed;
 pub mod screens;
 pub mod search;

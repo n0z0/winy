@@ -1,5 +1,6 @@
 //! Left navigation pane context menu and Quick access pin persistence helpers.
 use super::{cmd_label, copy_path_label, more_label, open_cmd, open_label, open_tab_label, open_term, path_text, properties_label, term_label, wt};
+use super::eject::{MENU_EJECT, eject, eject_label, eject_of};
 use crate::*;
 
 pub(crate) fn edit_pin(h: HWND, path: &Path, action: pins::Action) {
@@ -24,7 +25,7 @@ fn pins_saved(h: HWND, saved: std::io::Result<()>) {
 
 /// The short menu for a row of the left pane: Winy's own, so it shows at once; the Shell's long menu is one click away.
 /// Returns the picked id (0: none).
-fn quick_nav_menu(h: HWND, path: &Path, pinned: bool, onedrive: Option<(u32, &str)>, at: POINT) -> u32 {
+fn quick_nav_menu(h: HWND, path: &Path, pinned: bool, onedrive: Option<(u32, &str)>, removable: bool, at: POINT) -> u32 {
     let real = path.is_absolute(); // no This PC / Recycle Bin: those have no folder of their own
     unsafe {
         let m = CreatePopupMenu();
@@ -33,6 +34,7 @@ fn quick_nav_menu(h: HWND, path: &Path, pinned: bool, onedrive: Option<(u32, &st
         if real && !desk() { add(MENU_OPEN_TAB, "\u{E8A9}", open_tab_label()); add(MENU_OPEN_WINDOW, "\u{E78B}", open_window_label()); }
         if pinned { add(MENU_PIN, "\u{E718}", pins::Action::Unpin.label()); }
         if let Some((id, label)) = onedrive { add(id, "\u{E753}", label); }
+        if removable { add(MENU_EJECT, "\u{E88E}", eject_label()); }
         menu::sep(m);
         if real {
             add(MENU_COPY_PATH, "\u{E71B}", copy_path_label());
@@ -46,11 +48,12 @@ fn quick_nav_menu(h: HWND, path: &Path, pinned: bool, onedrive: Option<(u32, &st
 }
 
 /// The Shell's own long menu for a row of the left pane (Shift, "Show more options", or a disconnected pin).
-fn shell_nav_menu(h: HWND, path: &Path, pinned: bool, onedrive: Option<(u32, &str)>, at: POINT) -> windows::core::Result<sh::MenuChoice> {
+fn shell_nav_menu(h: HWND, path: &Path, pinned: bool, onedrive: Option<(u32, &str)>, removable: bool, at: POINT) -> windows::core::Result<sh::MenuChoice> {
     let paths = [path.to_path_buf()];
     let mut extra = vec![];
     if pinned { extra.push((MENU_PIN, pins::Action::Unpin.label())); }
     extra.extend(onedrive);
+    if removable { extra.push((MENU_EJECT, eject_label())); }
     sh::show(h, &paths, &extra, (!extra.is_empty()).then_some(at), false)
 }
 
@@ -67,14 +70,15 @@ pub(crate) fn nav_menu(h: HWND, path: PathBuf, pinned_row: bool, row: usize, at:
     } else if row == ui::HOME_ROW && ui::onedrive_hidden() && ui::onedrive().is_some() {
         Some((MENU_SHOW_ONEDRIVE, t!("Показать OneDrive в быстром доступе", "Show OneDrive in Quick access", ja: "OneDrive をクイック アクセスに表示する", pt: "Mostrar o OneDrive no Acesso rápido", zh: "在快速访问中显示 OneDrive", es: "Mostrar OneDrive en Acceso rápido", de: "OneDrive im Schnellzugriff anzeigen", fr: "Afficher OneDrive dans l’accès rapide", tr: "OneDrive’ı hızlı erişimde göster", tw: "在快速存取中顯示 OneDrive", uk: "Показати OneDrive у швидкому доступі", id: "Tampilkan OneDrive di Akses cepat")))
     } else { None };
+    let disk = eject_of(std::slice::from_ref(&path));
     // Windows' menu waits for every extension it has. Ours shows at once; Shift asks the Shell for its extended verbs.
     // The full menu at once (#1425) is for real folders: the Shell may have none for the other rows.
     let picked = if unsafe { GetKeyState(0x10) } < 0 || (path.is_absolute() && full_menu_marker().exists()) {
-        shell_nav_menu(h, &path, pinned_row, onedrive, at)
+        shell_nav_menu(h, &path, pinned_row, onedrive, disk.is_some(), at)
     } else {
-        match quick_nav_menu(h, &path, pinned_row, onedrive, at) {
+        match quick_nav_menu(h, &path, pinned_row, onedrive, disk.is_some(), at) {
             0 => return,
-            MENU_MORE => shell_nav_menu(h, &path, pinned_row, onedrive, at),
+            MENU_MORE => shell_nav_menu(h, &path, pinned_row, onedrive, disk.is_some(), at),
             id => Ok(sh::MenuChoice::Custom(id)),
         }
     };
@@ -94,6 +98,7 @@ pub(crate) fn nav_menu(h: HWND, path: PathBuf, pinned_row: bool, row: usize, at:
         Ok(sh::MenuChoice::Custom(MENU_TERM)) => open_term(h, &path),
         Ok(sh::MenuChoice::Custom(MENU_CMD)) => open_cmd(&path),
         Ok(sh::MenuChoice::Custom(MENU_PROPERTIES)) => properties(&path),
+        Ok(sh::MenuChoice::Custom(MENU_EJECT)) => if let Some(d) = disk { eject(h, d) },
         Ok(_) => ui::nav_refresh(), // e.g. a drive was ejected
         Err(_) if pinned_row => unsafe {
             // The Shell may not have a menu for a disconnected folder. Its shortcut can still be removed.

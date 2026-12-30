@@ -5,10 +5,12 @@ use super::*;
 
 mod launch;
 mod nav;
+mod eject;
 mod office;
 pub(super) use launch::*;
 pub(super) use nav::*;
 pub(super) use office::*;
+use eject::*;
 
 /// The toolbar's New menu. `at`: the screen point under the button (None: at the pointer).
 pub(super) fn new_menu(h: HWND, at: Option<POINT>) {
@@ -104,6 +106,7 @@ pub(super) fn quick_menu(h: HWND, paths: &[PathBuf], extra: &[(u32, &str)], shor
         reuse(MENU_CODE, "\u{E943}");
         reuse(MENU_PIN, "\u{E718}");
         reuse(MENU_OFFICE, "\u{E77B}");
+        reuse(MENU_EJECT, "\u{E88E}");
         menu::sep(m);
         reuse(MENU_CALC_SIZE, "\u{E9D9}");
         reuse(MENU_CHECKSUM, "\u{E928}");
@@ -184,6 +187,8 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
     if let Some(action) = pin { extra.push((MENU_PIN, action.label())); }
     let office = office_change(paths);
     if let Some(c) = office { extra.push((MENU_OFFICE, office_label(c))); }
+    let removable = eject_of(paths);
+    if removable.is_some() { extra.push((MENU_EJECT, eject_label())); }
     if can_calc_folder_sizes(dir) && ST.with_borrow(|st| !folder_names_for(dir, &st.rows, paths).is_empty()) {
         extra.push((MENU_CALC_SIZE, calc_size_label()));
     }
@@ -253,6 +258,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         Ok(sh::MenuChoice::Custom(MENU_CODE)) => open_code(h, paths),
         Ok(sh::MenuChoice::Custom(MENU_PIN)) => { if let Some(action) = pin { edit_pin(h, &paths[0], action); } }
         Ok(sh::MenuChoice::Custom(MENU_OFFICE)) => { if let Some(c) = office { office_apply(h, &paths[0], c); } }
+        Ok(sh::MenuChoice::Custom(MENU_EJECT)) => { if let Some(d) = removable { eject(h, d); } }
         Ok(sh::MenuChoice::Custom(MENU_RENAME)) | Ok(sh::MenuChoice::Rename) => unsafe {
             let (list, ..) = selected();
             let i = put(list, LVM_GETNEXTITEM, usize::MAX, LVNI_SELECTED as isize);

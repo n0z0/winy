@@ -159,7 +159,12 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
         }
         SENSORS => sensors::changed(hwnd),
         AUTORUNS => autoruns::notice(hwnd),
-        EJECTED => eject::notice(hwnd),
+        EJECTED => eject::on_message(hwnd, lp),
+        // WM_DEVICECHANGE: a disk or a card came or went
+        0x0219 if matches!(wp, 0x0007 | 0x8000 | 0x8004) => {
+            eject::look(hwnd, 700);
+            return 1;
+        }
         SENSOR_CLICK => sensors::clicked(hwnd, lp as u32),
         NOTICED => noticed::clicked(hwnd, lp as u32),
         LEND => lend::on_message(hwnd, lp as u32),

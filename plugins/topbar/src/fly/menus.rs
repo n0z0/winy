@@ -263,7 +263,7 @@ pub fn context_menu(x: i32) {
             Some(B::TaskMgr) => open(&wide(&format!(r"{}\System32\taskmgr.exe", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())))),
             Some(B::Lock) => crate::arrange::set_locked(!crate::arrange::locked()),
             Some(B::BarSettings) => crate::bar_settings(),
-            Some(B::WinyState) => i18n::install::open_update_page(),
+            Some(B::WinyState) => crate::updates::show(x),
             Some(B::WinSettings) => open(&wide("ms-settings:")),
             Some(B::Personalization) => open(&wide("ms-settings:personalization")),
             Some(B::DiskCleaner) => open_cleaner(),

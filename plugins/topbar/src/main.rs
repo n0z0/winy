@@ -93,6 +93,7 @@ mod power;
 mod anim;
 mod edge;
 mod eject;
+mod updates;
 mod dim;
 mod fullscreen;
 mod activate;

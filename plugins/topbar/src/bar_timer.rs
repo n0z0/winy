@@ -146,6 +146,7 @@ pub(super) unsafe fn on_timer(hwnd: HWND, wp: WPARAM) {
             }
             if TICK.get().is_multiple_of(5) {
                 refresh_windows(); // safety net for a window event the hook did not report
+                updates::poll(hwnd);
             }
             if TICK.get().is_multiple_of(30) {
                 i18n::shortcuts::reload(); // a safety net for a missed broadcast, kept off the hook thread

@@ -60,7 +60,7 @@ Ne cochez pas tout d’un coup. Vous pourrez en ajouter plus tard en rouvrant Wi
 
 ## Mettre à jour
 
-Winy cherche les mises à jour toutes les heures et les installe tout seul. Une petite fenêtre indique quand la mise à jour est en cours puis terminée. Pour voir la version, faites un clic droit sur une zone vide de la barre de Winy.
+Winy cherche les mises à jour toutes les heures et les installe tout seul. Une petite fenêtre indique quand la mise à jour est en cours puis terminée. Une flèche verte sur la barre de Winy signale qu’une mise à jour attend ou que des applications utilisent encore l’ancienne version : un clic les met à jour et les redémarre. Pour voir la version, faites un clic droit sur une zone vide de la barre de Winy.
 
 ## Désinstaller
 

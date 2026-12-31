@@ -60,7 +60,7 @@ Do not pick everything at once. You can add more later by opening Winy again.
 
 ## Update
 
-Winy looks for updates every hour and installs them by itself. A small window shows when it is updating and when it is done. To see the version, right-click an empty part of the Winy taskbar.
+Winy looks for updates every hour and installs them by itself. A small window shows when it is updating and when it is done. A green arrow on the Winy taskbar means that an update waits or that apps still run the old version: one click updates and restarts them. To see the version, right-click an empty part of the Winy taskbar.
 
 ## Remove
 

@@ -84,6 +84,7 @@ jobs:
           - { name: an antivirus in the way, run: scripts\test-guarded.ps1 }
           - { name: a Winy that cannot download its update, run: scripts\test-stuck.ps1 }
           - { name: what the marks on the bar say, run: scripts\test-hover.ps1 }
+          - { name: updating with one click on the bar, run: scripts\test-update-mark.ps1 }
           - { name: asking an AI about what Winy noticed, run: scripts\test-ask.ps1 }
           - { name: finding the office folder, run: scripts\test-office-folder.ps1 }
           - { name: the extension for Edge and Chrome, run: scripts\test-extension.ps1 }

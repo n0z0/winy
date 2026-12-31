@@ -60,7 +60,7 @@ Não marque tudo de uma vez. Dá para adicionar mais depois, abrindo o Winy de n
 
 ## Atualizar
 
-O Winy procura atualizações a cada hora e as instala sozinho. Uma janelinha mostra quando está atualizando e quando terminou. Para ver a versão, clique com o botão direito em uma parte vazia da barra do Winy.
+O Winy procura atualizações a cada hora e as instala sozinho. Uma janelinha mostra quando está atualizando e quando terminou. Uma seta verde na barra do Winy indica que há uma atualização à espera ou que apps ainda usam a versão antiga: um clique atualiza e reinicia tudo. Para ver a versão, clique com o botão direito em uma parte vazia da barra do Winy.
 
 ## Remover
 

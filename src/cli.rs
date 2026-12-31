@@ -189,6 +189,7 @@ pub(crate) fn cli(args: &[String]) -> i32 {
         ["autoupdate"] => autoupdate(None),
         ["autoupdate", "apply"] => autoupdate_apply(),
         ["autoupdate", "take"] => update::autoupdate_take(),
+        ["autoupdate", "all"] => update::autoupdate_all(), // the mark on the bar: update, then start the programs again
         ["autoupdate", "approved", ver] => autoupdate(Some(ver)),
         ["autoupdate", "restart", "all"] => updater_ui::restart_all_stale().map(|n| format!("restarted {n}")),
         ["autoupdate", "restart", id] => updater_ui::restart_component(id).map(|()| format!("restarted {id}")),

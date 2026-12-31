@@ -103,6 +103,7 @@ The taskbar replacement. `main.rs` declares modules, Win+X tables, and `main`, w
 | `noticed.rs` | notices about other programs: a click opens their page in Settings, a mark in the tray stays until it was looked at. Every one is kept with `common::notices::add` |
 | `autoruns.rs` | the notice when something new starts by itself (`common::autoruns`) |
 | `sensors.rs` | the dot in the tray while the camera or microphone is in use, the notice of a first use (`common::sensors`) |
+| `updates.rs` | Winy's own updates: the green mark while one waits, goes in, or programs still run the old version; a click runs `Winy.exe autoupdate all`, a right-click lists what else there is |
 | `upload_guard.rs` | the notice before a file goes to a public site; the rule and the list are in `common::upload_guard` |
 | `week.rs` | the week number of a date by the region's rule (pure, tested) |
 | `widgets/net.rs` | the network speed: adapter counters read on a worker. |

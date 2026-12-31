@@ -68,6 +68,7 @@ Winy.exe uninstall <name>
 Winy.exe rollback --yes                   removes everything
 Winy.exe try [minutes]                    runs the bar from a temporary folder
 Winy.exe autoupdate [on|off]              checks now, or switches the hourly check
+Winy.exe autoupdate all                   updates now and starts the programs that run an old version again (the mark on the bar)
 ```
 
 Exit codes: 0 done, 1 something failed, 2 wrong arguments or no `--yes`. Log: `%ProgramData%\plugin-launcher\install.log`.

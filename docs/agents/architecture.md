@@ -44,7 +44,8 @@ parts of Windows. Each program is its own exe; none of them links to another. Th
 4. Updates: a SYSTEM scheduled task runs `Winy.exe autoupdate watch` every hour (one check, then it exits). It reads the signed manifest of the latest GitHub release, Where the installed copy cannot reach GitHub, `install.ps1` downloads the release and runs `Winy.exe autoupdate take` (`src/update/take.rs`, tested by `scripts/test-stuck.ps1`).
    downloads only changed exes, and swaps each in by renaming the running one to `.old` (`src/update/`). The signing public key
    is `update-key.pub`. While it works it writes `%ProgramData%\Winy\update-progress.txt` (`src/update/tell.rs`, format in
-   `common/src/install/progress.rs`); the status window (`src/notify_ui/status.rs`) and the bar's menu read it.
+   `common/src/install/progress.rs`); the status window (`src/notify_ui/status.rs`) and the bar read it.
+   The bar's mark (`plugins/topbar/src/updates.rs`) runs `autoupdate all`: update, then start what runs an old version again (tested by `scripts/test-update-mark.ps1`).
    Afterwards it runs `purge.exe --resume` (`src/update/leftover.rs`): a "Remove apps" that was cut off goes on, for the apps on its list only.
 5. Programs find each other by path (`targets()` in `src/update/mod.rs` lists where each exe lives), by `winy-common` helpers
    (`launch`, `settings`, `style`) and by the settings under `%ProgramData%\Winy` and `%APPDATA%\Winy`.

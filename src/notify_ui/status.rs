@@ -13,7 +13,8 @@ enum Step {
     Working { version: String, detail: String, download: bool },
     /// The programs that still run their old copy.
     Done { version: String, stale: Vec<&'static str> },
-    Restarting,
+    /// `true`: the updater does it and says when it is over, not this window.
+    Restarting(bool),
     Failed { version: String, why: String },
     /// A "Remove apps" that was cut off goes on: "3/12 Phone Link".
     Apps(String),
@@ -41,6 +42,7 @@ fn told() -> Option<Step> {
     let p = read_update_progress()?;
     match p.phase {
         Phase::Download | Phase::Install => p.running(now_secs()).then_some(Step::Working { version: p.version, detail: p.detail, download: p.phase == Phase::Download }),
+        Phase::Restart => p.running(now_secs()).then_some(Step::Restarting(true)),
         Phase::Done => Some(done(&p.version)),
         Phase::Failed => Some(Step::Failed { version: p.version, why: p.detail }),
         Phase::Apps => p.fresh(now_secs()).then_some(Step::Apps(p.detail)),
@@ -67,7 +69,7 @@ pub(super) fn installed(version: &str) -> bool {
 /// Seconds the window stays in this step.
 fn stay(step: &Step) -> u64 {
     match step {
-        Step::Working { .. } | Step::Apps(_) | Step::Restarting => u64::MAX,
+        Step::Working { .. } | Step::Apps(_) | Step::Restarting(_) => u64::MAX,
         Step::AppsDone { .. } => 10,
         Step::Done { stale, .. } if stale.is_empty() => 8,
         Step::Done { .. } => 60,
@@ -88,7 +90,7 @@ fn labels(step: &Step) -> (&'static str, &'static str) {
 fn card(step: &Step) -> Card {
     let ((title, body), (left, right)) = (texts(step), labels(step));
     let icon = match step {
-        Step::Working { .. } | Step::Apps(_) | Step::Restarting => Icon::Busy,
+        Step::Working { .. } | Step::Apps(_) | Step::Restarting(_) => Icon::Busy,
         Step::Failed { .. } => Icon::Bad,
         _ => Icon::Done,
     };
@@ -125,7 +127,7 @@ fn texts(step: &Step) -> (String, String) {
                 tf!("Windows не удалила: {left}. Winy попробует ещё несколько раз.", "Windows did not remove: {left}. Winy tries a few more times.", ja: "Windows が削除できなかったアプリ: {left}。Winy が何度か再試行します。", pt: "O Windows não removeu: {left}. A Winy tentará mais algumas vezes.", zh: "Windows 未能删除：{left}。Winy 会再尝试几次。", es: "Windows no quitó: {left}. Winy lo intentará algunas veces más.", de: "Nicht entfernt: {left}. Winy versucht es noch einige Male.", fr: "Windows n’a pas supprimé : {left}. Winy réessaiera quelques fois.", tr: "Windows kaldırmadı: {left}. Winy birkaç kez daha dener.", tw: "Windows 未能移除：{left}。Winy 會再嘗試幾次。", uk: "Windows не видалила: {left}. Winy спробує ще кілька разів.", ko: "Windows가 제거하지 못함: {left}. Winy가 몇 번 더 시도합니다.", id: "Windows belum menghapus: {left}. Winy akan mencoba beberapa kali lagi.")
             },
         ),
-        Step::Restarting => (t!("Перезапуск программ…", "Restarting the programs…", ja: "プログラムを再起動中…", pt: "Reiniciando os programas…", zh: "正在重启程序…", es: "Reiniciando los programas…", de: "Programme werden neu gestartet …", fr: "Redémarrage des programmes…", tr: "Programlar yeniden başlatılıyor…", tw: "正在重新啟動程式…", uk: "Перезапуск програм…", ko: "프로그램을 다시 시작하는 중…", id: "Memulai ulang program…").into(), t!("Панель может исчезнуть на несколько секунд.", "The taskbar may be gone for a few seconds.", ja: "タスクバーが数秒間消えることがあります。", pt: "A barra pode sumir por alguns segundos.", zh: "任务栏可能会消失几秒钟。", es: "La barra puede desaparecer unos segundos.", de: "Die Taskleiste kann einige Sekunden verschwinden.", fr: "La barre peut disparaître quelques secondes.", tr: "Görev çubuğu birkaç saniye kaybolabilir.", tw: "工作列可能會消失幾秒鐘。", uk: "Панель може зникнути на кілька секунд.", ko: "작업 표시줄이 몇 초간 사라질 수 있습니다.", id: "Taskbar bisa hilang selama beberapa detik.").into()),
+        Step::Restarting(_) => (t!("Перезапуск программ…", "Restarting the programs…", ja: "プログラムを再起動中…", pt: "Reiniciando os programas…", zh: "正在重启程序…", es: "Reiniciando los programas…", de: "Programme werden neu gestartet …", fr: "Redémarrage des programmes…", tr: "Programlar yeniden başlatılıyor…", tw: "正在重新啟動程式…", uk: "Перезапуск програм…", ko: "프로그램을 다시 시작하는 중…", id: "Memulai ulang program…").into(), t!("Панель может исчезнуть на несколько секунд.", "The taskbar may be gone for a few seconds.", ja: "タスクバーが数秒間消えることがあります。", pt: "A barra pode sumir por alguns segundos.", zh: "任务栏可能会消失几秒钟。", es: "La barra puede desaparecer unos segundos.", de: "Die Taskleiste kann einige Sekunden verschwinden.", fr: "La barre peut disparaître quelques secondes.", tr: "Görev çubuğu birkaç saniye kaybolabilir.", tw: "工作列可能會消失幾秒鐘。", uk: "Панель може зникнути на кілька секунд.", ko: "작업 표시줄이 몇 초간 사라질 수 있습니다.", id: "Taskbar bisa hilang selama beberapa detik.").into()),
         Step::Failed { version, why } => (tf!("Winy не обновилась до {version}", "Winy was not updated to {version}", ja: "Winy を {version} に更新できませんでした", pt: "A Winy não foi atualizada para {version}", zh: "Winy 未能更新到 {version}", es: "Winy no se actualizó a {version}", de: "Winy wurde nicht auf {version} aktualisiert", fr: "Winy n’a pas été mis à jour vers {version}", tr: "Winy {version} sürümüne güncellenemedi", tw: "Winy 未能更新至 {version}", uk: "Winy не оновилася до {version}", ko: "Winy를 {version}(으)로 업데이트하지 못했습니다", id: "Winy belum diperbarui ke {version}"), why.clone()),
     }
 }
@@ -160,11 +162,13 @@ unsafe fn tick(hwnd: HWND) {
     }
     let Some((step, since)) = P.with_borrow(|p| p.as_ref().map(|p| (p.step.clone(), p.since))) else { return };
     match step {
-        Step::Working { .. } | Step::Apps(_) => match told() {
+        Step::Working { .. } | Step::Apps(_) | Step::Restarting(true) => match told() {
             Some(next) => go(next),
             None => { DestroyWindow(hwnd); return }
         },
-        Step::Restarting => {
+        // "installed", then the updater goes on with the programs
+        Step::Done { .. } if told() == Some(Step::Restarting(true)) => go(Step::Restarting(true)),
+        Step::Restarting(false) => {
             if let Some(r) = RESTARTED.lock().unwrap().take() {
                 let version = update::tracked_version();
                 go(match r { Ok(_) => done(&version), Err(why) => Step::Failed { version, why } });
@@ -192,7 +196,7 @@ unsafe fn click(hwnd: HWND, part: Part) {
     let Some(step) = P.with_borrow(|p| p.as_ref().map(|p| p.step.clone())) else { return };
     match (step, part) {
         (Step::Done { stale, .. }, Part::Right) if !stale.is_empty() => {
-            go(Step::Restarting);
+            go(Step::Restarting(false));
             thread::spawn(|| {
                 let r = updater_ui::restart_all_stale();
                 *RESTARTED.lock().unwrap() = Some(r);
@@ -247,7 +251,7 @@ fn show(step: Step) {
             return; // one is up already and follows the same file
         }
         let s = ui::scale();
-        P.set(Some(Popup { step: Step::Restarting, since: Instant::now(), scale: s, hover: None, ticks: 0 }));
+        P.set(Some(Popup { step: Step::Restarting(false), since: Instant::now(), scale: s, hover: None, ticks: 0 }));
         let h = card(&step).height(s);
         go(step);
         popup_window(CLASS, wndproc, s, W, h, |hwnd| {

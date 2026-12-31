@@ -21,7 +21,7 @@ pub(crate) enum Item {
     TaskMgr, // Task Manager (ours with rtaskmgr-win32 installed)
     Lock, // Lock the taskbar: pinned buttons stop being draggable
     BarSettings, // the bar's settings window
-    WinyState, // Winy's version and what its updates do, opens the page about them
+    WinyState, // Winy's version and how its updates stand; updating at once, see updates.rs
     WinSettings, // Windows Settings
     Personalization, // Windows' personalization page
     DiskCleaner, // Winy's disk cleaner

@@ -50,6 +50,7 @@ pub(crate) use apply::{autoupdate, autoupdate_apply};
 pub(crate) use audit::audit;
 pub(crate) use refresh::refresh_programs;
 pub(crate) use take::autoupdate_take;
+pub(crate) use tell::autoupdate_all;
 pub(crate) use settings::{
     manual_check, probe_latest, set_autoupdate, set_notify_only, sync_updater_presence,
     tracked_version, updater_sync,

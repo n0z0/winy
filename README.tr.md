@@ -60,7 +60,7 @@ Hepsini birden seçmeyin. Winy’yi yeniden açarak sonra ekleyebilirsiniz.
 
 ## Güncelleme
 
-Winy her saat güncelleme arar ve kendisi kurar. Küçük bir pencere güncellemenin sürdüğünü ve bittiğini gösterir. Sürümü görmek için Winy çubuğunun boş bir yerine sağ tıklayın.
+Winy her saat güncelleme arar ve kendisi kurar. Küçük bir pencere güncellemenin sürdüğünü ve bittiğini gösterir. Winy çubuğundaki yeşil ok, bir güncellemenin beklediğini ya da uygulamaların hâlâ eski sürümde çalıştığını gösterir: tek tıklama günceller ve yeniden başlatır. Sürümü görmek için Winy çubuğunun boş bir yerine sağ tıklayın.
 
 ## Kaldırma
 

@@ -17,7 +17,8 @@ mod updates;
 pub use ask::{agrees, arguments, arguments_of, has_work, opens_again};
 pub use policy::{POLICY_KEY, updates_required, updates_required_text};
 pub use progress::{
-    Phase, UpdateProgress, has_status, now_secs, open_update_page, read_update_progress, status_line, write_update_progress,
+    Phase, Status, UpdateProgress, has_status, line_of, now_secs, open_update_page, read_update_progress, state, state_stamp, status_line,
+    write_update_progress,
 };
 pub use reach::{curl_try_again, curl_unreachable, release_copy};
 pub use reason::{Cause, cause, cause_named, cause_word, why};

@@ -92,7 +92,12 @@ pub fn runs_something_else(line: &str, windir: &str) -> bool {
 /// Also a program of Windows that hands a disguised line on (`conhost.exe --headless powershell -enc ...`). Only for a file of
 /// Windows: any other is judged by its own signature, and must not get out of that with such words behind it.
 pub fn is_tool(line: &str, file: &str, windir: &str) -> bool {
-    runs_something_else(line, windir) || inside(file, windir) && encoded(line).is_some()
+    names_a_tool(line, file, windir) || inside(file, windir) && encoded(line).is_some()
+}
+
+/// The line can have another name for the tool than its file: `%ComSpec% /c ...`.
+pub fn names_a_tool(line: &str, file: &str, windir: &str) -> bool {
+    runs_something_else(line, windir) || !file.is_empty() && runs_something_else(&format!("\"{file}\" {}", split(line).1), windir)
 }
 
 #[cfg(test)]
@@ -146,6 +151,15 @@ mod tests {
             assert_eq!(is_tool(&hidden(f), f, W), tool, "{f}");
         }
         assert!(!is_tool(r"C:\Windows\System32\conhost.exe --headless a.exe", r"C:\Windows\System32\conhost.exe", W));
+        for (line, file, tool) in [
+            ("%ComSpec% /c start evil", r"C:\Windows\System32\cmd.exe", true),
+            (r"%tool% C:\Users\a\evil.dll,Run", r"C:\Windows\System32\rundll32.exe", true),
+            (r"%tool% C:\Windows\System32\a.dll,Run", r"C:\Windows\System32\rundll32.exe", false),
+            (r"%windir%\a.exe", r"C:\Windows\a.exe", false),
+            ("%nothing%", "", false),
+        ] {
+            assert_eq!(is_tool(line, file, W), tool, "{line}");
+        }
         let s = |l: &str| runs_something_else(l, W);
         assert!(s("cmd.exe /c start evil"));
         assert!(s(r#""C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -enc AAAA"#));

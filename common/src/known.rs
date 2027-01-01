@@ -53,6 +53,10 @@ pub fn lines(list: &str) -> HashSet<String> {
     file(list).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default().lines().map(Into::into).collect()
 }
 
+pub fn written(list: &str) -> Option<std::time::SystemTime> {
+    std::fs::metadata(file(list)?).and_then(|m| m.modified()).ok()
+}
+
 /// Writes a list anew, so that it does not grow.
 pub fn keep(list: &str, ids: &HashSet<String>) -> bool {
     let Some(p) = file(list) else { return false };

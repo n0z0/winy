@@ -72,6 +72,8 @@ Check ($closed.Count -eq 1 -and $closed[0] -match "`tTimed admin`t`"cmd\.exe`"`t
 Check ("$all" -notmatch 'secret' -and $all.Count -gt 20) "$($all.Count) tasks, and no arguments"
 Start-Sleep 20
 Check (@(Gone '*winy-test*').Count -eq 0 -and @(Told $key).Count -eq 0) "nothing is gone, and what was there is not told (of Windows $(@(Lines 'autoruns-gone.txt').Count) are gone)"
+function Secrets { @(Get-ChildItem "$env:APPDATA\Winy" -File | Where-Object { "$(Lines $_.Name)" -match 'secret' } | ForEach-Object { $_.Name }) }
+Check ((Secrets).Count -eq 0 -and "$(Lines 'autoruns-tasks.txt')" -match 'closed\|"cmd\.exe" sha256:') "what was seen is remembered without arguments ($(Secrets))"
 
 Write-Host '== a task comes and goes'
 Put-Task; Check (Until 90 { @(Told $task).Count -eq 1 }) "a new task is told ($(@(Told $task).Count))"
@@ -104,6 +106,25 @@ Put-Task; Put-Key
 Check (Until 90 { (Back $key) -eq 1 }) "the Run key is back, and that is told ($((Told $key | ForEach-Object { $_[6] }) -join ', '))"
 Start-Sleep 40
 Check (@(Told $task).Count -eq 2 -and (Back $task) -eq 1) "the task is told once, as nobody asked again ($(@(Told $task).Count))"
+
+$others = @(Lines 'autoruns-gone.txt' | Where-Object { $_ -notlike '*winy-test*' })
+Check ($others.Count -lt 10) "few of Windows' own are missed ($($others.Count): $($others -join ', '))"
+Set-ItemProperty $run $key "`"$file`" /new"
+Check ((Until 90 { @(Told $key).Count -eq 2 }) -and @(Gone $key).Count -eq 0) "an entry with another command is told and not missed ($(@(Told $key).Count), $(Gone $key))"
+
+Write-Host '== who may read a task'
+$s = New-Object -ComObject Schedule.Service; $s.Connect(); $f = $s.GetFolder('\winy-test')
+function Put-Xml($name, $arguments, $who) {
+    $xml = '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><Triggers><TimeTrigger><StartBoundary>2035-01-01T00:00:00</StartBoundary></TimeTrigger></Triggers>' +
+        "<Principals><Principal id=`"a`"><UserId>S-1-5-18</UserId></Principal></Principals><Actions Context=`"a`"><Exec><Command>$file</Command><Arguments>$arguments</Arguments></Exec></Actions></Task>"
+    $null = $f.RegisterTask($name, $xml, 6, $null, $null, 5, $who)
+}
+Put-Xml 'shut' '-p secret' 'D:P(A;;FA;;;SY)(A;;FA;;;BA)'; Put-Xml 'open' '-p shown' 'D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;AU)'
+Check (Until 90 { @(Told '\winy-test\shut').Count -eq 1 -and @(Told '\winy-test\open').Count -eq 1 }) 'both are told'
+$shut, $open = @(Told '\winy-test\shut')[0], @(Told '\winy-test\open')[0]
+Check ($shut[5] -eq "`"$file`" $([char]0x2026)" -and $shut[4] -eq $file) "what only an administrator may read is not written down ($($shut[5]))"
+Check ($open[5] -eq "$file -p shown") "and what everybody may read is ($($open[5]))"
+Check ((Secrets).Count -eq 0) "no file has it ($(Secrets))"
 
 Write-Host '== the bar starts again'
 function Ours { @(Lines 'notices.txt' | Where-Object { ($_ -split "`t")[3] -like '*winy-test*' }).Count } # other programs have notices too

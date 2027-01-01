@@ -92,7 +92,7 @@ foreach ($f in @("$pf\topbar\topbar.exe", 'topbar.exe'), @($settings, 'winy-sett
 # when a notice was on the screen: from, to
 Clear-Front; $t = [Diagnostics.Stopwatch]::StartNew(); $seen = [Collections.Generic.List[string]]::new(); $since = -1; $enough = 0
 while (($t.Elapsed.TotalSeconds -lt 270 -and -not $enough) -or ($enough -and $t.Elapsed.TotalSeconds -lt $enough)) {
-    $tip = [M]::Window('topbar_tip') -ne [IntPtr]::Zero; $now = [int]$t.Elapsed.TotalSeconds
+    Clear-Front; $tip = [M]::Window('topbar_tip') -ne [IntPtr]::Zero; $now = [int]$t.Elapsed.TotalSeconds
     if ($tip -and $since -lt 0) { $since = $now } elseif (-not $tip -and $since -ge 0) { $seen.Add("$since-$now"); $since = -1 }
     if (-not $enough -and @(Told 'mismatch').Count -and (@(Told 'exclusion').Count -or -not $guards)) { $enough = $now + 45 }
     Start-Sleep -Milliseconds 250

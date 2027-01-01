@@ -5,6 +5,7 @@
 use crate::known;
 
 pub mod admin;
+pub mod closed;
 mod command;
 pub mod gone;
 pub mod mismatch;
@@ -12,10 +13,10 @@ mod sources;
 mod start;
 mod tasks;
 
-pub use command::{is_tool, resolve, runs_something_else};
+pub use command::{is_tool, names_a_tool, resolve, runs_something_else};
 pub use sources::{folders, guarded, plain, run_keys, service_starts};
 pub use start::Start;
-pub use tasks::{BACK, State, TASKS_OFF, back_line, file_of_pc, set_task, switched_off, task, task_parts, task_state, tasks};
+pub use tasks::{BACK, State, TASKS_OFF, back_line, file_of_pc, set_task, switched_off, task, task_parts, task_state, tasks, watched};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Source {
@@ -53,7 +54,7 @@ impl Entry {
 
 /// How an entry is remembered.
 fn id(e: &Entry) -> String {
-    format!("{:?}|{}", e.source, fold(&format!("{}|{}", e.name, e.command)))
+    closed::short(format!("{:?}|{}", e.source, fold(&format!("{}|{}", e.name, e.command))))
 }
 
 /// Numbers and ids in braces do not count: updaters and per-user tasks change them all the time.
@@ -88,7 +89,7 @@ pub fn first_seen(now: &[Entry]) -> Vec<Entry> {
     let (tasks, plain): (Vec<&Entry>, Vec<&Entry>) = now.iter().partition(|e| matches!(e.source, Source::Task | Source::Timed));
     let mut out = vec![];
     for (list, part) in [(TASKS, tasks), (PLAIN, plain)] {
-        if !part.is_empty() {
+        if !part.is_empty() && (list == PLAIN || closed::shorten(list)) {
             let ids: Vec<String> = part.iter().map(|e| id(e)).collect();
             out.extend(known::first(list, &ids).into_iter().map(|i| part[i].clone()));
         }
@@ -126,6 +127,8 @@ mod tests {
         assert_ne!(id(&e(Source::Run, "a", "x")), id(&e(Source::Once, "a", "x")));
         assert!(!id(&e(Source::Run, "a\nb", "x")).contains('\n'), "one line each");
         // the lists on the PCs hold these lines: another spelling would tell everything again
-        assert_eq!(id(&e(Source::Timed, r"\Up{A-1}", r"C:\V1.20\up.exe /x 3")), r"Timed|\up*|c:\v#.#\up.exe /x #");
+        assert_eq!(id(&e(Source::Run, r"Up{A-1}", r"C:\V1.20\up.exe /x 3")), r"Run|up*|c:\v#.#\up.exe /x #");
+        assert_eq!(id(&e(Source::Timed, r"\Up{A-1}", r"C:\V1.20\up.exe")), r"Timed|\up*|c:\v#.#\up.exe");
+        assert_eq!(id(&e(Source::Timed, r"\Up{A-1}", r"C:\V1.20\up.exe /x 3")), closed::short(r"Timed|\up*|c:\v#.#\up.exe /x #".into()), "a line of an older version");
     }
 }

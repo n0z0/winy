@@ -159,7 +159,7 @@ pub(crate) fn rows() -> Vec<Row> {
                 Some(Log::List(list)) => {
                     history::seen(list);
                     for th in list.iter().take(SHOWN) {
-                        let value = format!("{}  ·  {}", th.date, th.action);
+                        let value = if th.action.is_empty() { th.date.clone() } else { format!("{}  ·  {}", th.date, th.action) };
                         rows.push(if th.quarantined {
                             let file = th.path.rsplit('\\').next().unwrap_or("");
                             Row::Item(format!("{}  ·  {file}", th.name), value, Cmd::Restore(th.path.clone()))

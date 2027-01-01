@@ -40,7 +40,10 @@ impl Watch {
         let (root, sub) = path.split_once('\\')?;
         let root = if root == "HKCU" { HKEY_CURRENT_USER } else { HKEY_LOCAL_MACHINE };
         let mut k = null_mut();
-        (RegOpenKeyExW(root, wide(sub).as_ptr(), 0, KEY_NOTIFY, &mut k) == 0).then(|| Watch { place: Place::Key(k, deep as i32, what), event: CreateEventW(null(), 0, 0, null()), tasks })
+        let run = root == HKEY_CURRENT_USER && matches!(sub.rsplit("CurrentVersion").next(), Some(r"\Run" | r"\RunOnce"));
+        // a new account has no such key, and one that is made later would not be seen: made empty, as Windows makes it
+        let open = if run { RegCreateKeyExW(root, wide(sub).as_ptr(), 0, null(), 0, KEY_NOTIFY, null(), &mut k, null_mut()) } else { RegOpenKeyExW(root, wide(sub).as_ptr(), 0, KEY_NOTIFY, &mut k) };
+        (open == 0).then(|| Watch { place: Place::Key(k, deep as i32, what), event: CreateEventW(null(), 0, 0, null()), tasks })
     }
 
     unsafe fn arm(&self, first: bool) {
@@ -127,7 +130,7 @@ unsafe fn look(bar: HWND, plain: bool, tasks: bool) {
     list.extend(asked.iter().map(told).map(|n| Notice { how: n.how.clone() + gone::BACK, ..n }));
     list.extend(new.iter().map(noticed));
     if !list.is_empty() {
-        notices::add(&list); // kept, whether it can be shown now or not
+        notices::add(&list.iter().map(autoruns::closed::for_the_list).collect::<Vec<_>>()); // kept, whether it can be shown now or not
         NEW.lock().unwrap().extend(list);
     }
     if !NEW.lock().unwrap().is_empty() {

@@ -47,6 +47,19 @@ fn number(event: &str, name: &str) -> Option<u64> {
     event.split_once(&format!("<{name}"))?.1.split_once('>')?.1.split_once('<')?.0.trim().parse().ok()
 }
 
+/// The log has a number for it, and its name only as another number (`%%809`). Empty: nothing was done yet, or nobody knows.
+fn action(id: &str) -> String {
+    match id {
+        "1" => t!("Вылечено", "Cleaned", ja: "駆除しました", pt: "Limpo", zh: "已清除", es: "Limpiado", de: "Bereinigt", fr: "Nettoyé", tr: "Temizlendi", tw: "已清除", ko: "치료됨", uk: "Вилікувано", id: "Dibersihkan"),
+        "2" => t!("В карантине", "In quarantine", ja: "検疫しました", pt: "Em quarentena", zh: "已隔离", es: "En cuarentena", de: "In Quarantäne", fr: "En quarantaine", tr: "Karantinada", tw: "已隔離", ko: "격리됨", uk: "У карантині", id: "Dikarantina"),
+        "3" => t!("Удалено", "Removed", ja: "削除しました", pt: "Removido", zh: "已删除", es: "Eliminado", de: "Entfernt", fr: "Supprimé", tr: "Kaldırıldı", tw: "已移除", ko: "제거됨", uk: "Видалено", id: "Dihapus"),
+        "6" => t!("Разрешено", "Allowed", ja: "許可しました", pt: "Permitido", zh: "已允许", es: "Permitido", de: "Zugelassen", fr: "Autorisé", tr: "İzin verildi", tw: "已允許", ko: "허용됨", uk: "Дозволено", id: "Diizinkan"),
+        "10" => t!("Заблокировано", "Blocked", ja: "ブロックしました", pt: "Bloqueado", zh: "已阻止", es: "Bloqueado", de: "Blockiert", fr: "Bloqué", tr: "Engellendi", tw: "已封鎖", ko: "차단됨", uk: "Заблоковано", id: "Diblokir"),
+        _ => "",
+    }
+    .into()
+}
+
 /// The newest detections out of `wevtutil ... /f:xml` (newest event first; one detection logs several events).
 pub(super) fn parse(xml: &str) -> Vec<Threat> {
     let (mut seen, mut out) = (vec![], vec![]);
@@ -63,7 +76,7 @@ pub(super) fn parse(xml: &str) -> Vec<Threat> {
         // one detection may list several things ("file:_a; process:_..."): the first is the file
         let first = path.split("; ").next().unwrap_or("");
         let path = first.split_once(":_").map_or(first, |x| x.1).to_string();
-        out.push(Threat { name: data(event, "Threat Name"), time, date, action: data(event, "Action Name"), quarantined: data(event, "Action ID") == "2", path });
+        out.push(Threat { name: data(event, "Threat Name"), time, date, action: action(&data(event, "Action ID")), quarantined: data(event, "Action ID") == "2", path });
     }
     out
 }
@@ -215,16 +228,17 @@ mod tests {
     use super::*;
 
     fn event(number: u32, id: &str, action: &str) -> String {
-        format!("<Event xmlns='x'><System><EventID>{number}</EventID><EventRecordID>77</EventRecordID></System><EventData><Data Name='Detection ID'>{id}</Data><Data Name='Detection Time'>2026-12-10T13:31:22Z</Data><Data Name='Threat Name'>Trojan:A&amp;B</Data><Data Name='Path'>file:_C:\\x.dll; process:_pid:1</Data><Data Name='Action ID'>{}</Data><Data Name='Action Name'>{action}</Data></EventData></Event>", if action == "Quarantine" { 2 } else { 9 })
+        format!("<Event xmlns='x'><System><EventID>{number}</EventID><EventRecordID>77</EventRecordID></System><EventData><Data Name='Detection ID'>{id}</Data><Data Name='Detection Time'>2026-12-10T13:31:22Z</Data><Data Name='Threat Name'>Trojan:A&amp;B</Data><Data Name='Path'>file:_C:\\x.dll; process:_pid:1</Data><Data Name='Action ID'>{}</Data><Data Name='Action Name'>%%809</Data></EventData></Event>", if action == "Quarantine" { 2 } else { 9 })
     }
 
     #[test]
     fn one_row_per_detection_with_its_latest_action() {
         let got = parse(&(event(1117, "1", "Quarantine") + &event(1116, "1", "Not Applicable") + &event(1117, "2", "Remove")));
         assert_eq!(got.len(), 2);
-        assert_eq!(got[0], Threat { name: "Trojan:A&B".into(), time: "2026-12-10T13:31:22Z".into(), date: got[0].date.clone(), action: "Quarantine".into(), quarantined: true, path: r"C:\x.dll".into() });
+        assert_eq!(got[0], Threat { name: "Trojan:A&B".into(), time: "2026-12-10T13:31:22Z".into(), date: got[0].date.clone(), action: action("2"), quarantined: true, path: r"C:\x.dll".into() });
         assert!(parse("").is_empty());
-        assert!(got[0].date == "2026-12-10" || got[0].date == "2026-12-11", "the day where this runs");
+        assert_eq!(full_scan("20261210133122.000000+000"), Full::On(got[0].date.clone()), "the day where this runs");
+        assert!(!got[0].action.is_empty() && got[1].action.is_empty(), "nothing was done about the second one yet");
         assert_eq!((recent(&got, "2026-12-10"), recent(&got, "2026-12-12")), (2, 0));
         assert_eq!((newer(&got, "2026-12-10", ""), newer(&got, "2026-12-10", "2026-12-10T13:31:22Z")), (2, 0), "looked at");
     }
@@ -256,6 +270,13 @@ mod tests {
         assert!(last_full(&Full::Unknown).is_none() && last_full(&Full::Never).is_some());
     }
 
+    /// For scripts/test-live.ps1, which sets another time zone: the day of `event` there.
+    #[test]
+    #[ignore = "needs a time zone"]
+    fn live_the_day_is_the_one_here() {
+        assert_eq!(parse(&event(1116, "1", ""))[0].date, std::env::var("WINY_DAY").unwrap());
+    }
+
     /// For scripts/test-live.ps1: Defender scans the folder %WINY_SCAN%, and %WINY_FOUND% is what it has to find.
     #[test]
     #[ignore = "runs Defender"]
@@ -268,6 +289,8 @@ mod tests {
         let ok = std::process::Command::new(exe).args(["-Scan", "-ScanType", "3", "-File", &dir]).status().unwrap().success();
         let found = after(before);
         println!("{}", said(ok, found));
+        let did = query("*[System[(EventID=1116 or EventID=1117)]]", 4).unwrap_or_default();
+        did.split("<Event ").skip(1).for_each(|e| println!("{:?}: action {} is {}", number(e, "EventID"), data(e, "Action ID"), data(e, "Action Name")));
         assert_eq!((ok, format!("{found:?}")), (true, want));
         let now = wmi_first(&wmi_connect_ns(DEFENDER_NS).unwrap(), "SELECT FullScanEndTime FROM MSFT_MpComputerStatus").unwrap();
         let day = wmi_str(&now, "FullScanEndTime");

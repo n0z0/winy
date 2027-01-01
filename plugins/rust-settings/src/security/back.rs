@@ -16,7 +16,8 @@ fn useful() -> bool {
 pub(super) fn rows_of(n: &Notice) -> Vec<Row> {
     let Some(id) = Some(n).filter(|n| matches!(n.kind, Kind::Autorun | Kind::Mismatch) && useful()).and_then(gone::of_notice) else { return vec![] };
     let state = if gone::is_task(&id) { task_off::state(&n.name) } else { State::Gone };
-    if state == State::On || gone::is_task(&id) && task_off::taken_off(&n.name) || id.starts_with("Service|") && autoruns::service_starts(&n.name) {
+    let watched = || task_off::taken_off(&n.name) && (state == State::Off || autoruns::watched().iter().any(|p| p.eq_ignore_ascii_case(&n.name)));
+    if state == State::On || gone::is_task(&id) && watched() || id.starts_with("Service|") && autoruns::service_starts(&n.name) {
         return vec![];
     }
     let about = if state == State::Off { task_off::is_off() } else { t!("Winy не увидела этого, когда смотрела в последний раз", "Winy did not see it the last time it looked", ja: "前回の確認時には見つかりませんでした", pt: "O Winy não o viu na última vez que olhou", zh: "Winy 上次查看时没有看到它", es: "Winy no lo vio la última vez que miró", de: "Winy hat es beim letzten Mal nicht gesehen", fr: "Winy ne l’a pas vu la dernière fois", tr: "Winy son baktığında bunu görmedi", tw: "Winy 上次查看時沒有看到它", ko: "Winy가 마지막으로 확인했을 때는 없었습니다", uk: "Winy не побачила цього, коли дивилася востаннє", id: "Winy tidak melihatnya saat terakhir memeriksa") };

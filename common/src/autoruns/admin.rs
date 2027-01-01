@@ -1,6 +1,6 @@
 //! Tasks that Windows shows only to an administrator. The bar has those rights and keeps a list for Settings, which has not. Without the
 //! arguments: Windows hides them from the programs of this account for a reason, and some have a password there.
-use super::{Entry, Source, Start, State, command::is_tool};
+use super::{Entry, Source, Start, State, closed::without_arguments, command::is_tool};
 use crate::{bait::encoded, known};
 use std::collections::HashSet;
 
@@ -18,22 +18,12 @@ pub enum Mark {
 
 const MARKS: [(Mark, &str); 3] = [(Mark::None, ""), (Mark::Tool, "tool"), (Mark::Disguised, "disguised")];
 
-/// The program alone, as `file_of_pc` takes it: a class id stays, a file is in quotes with its %names%. A task's file is in quotes
-/// when it has a space. Without them only the first word can be it: to look for an ".exe" further on finds parts of the arguments.
-fn without_arguments(command: &str) -> String {
-    let file = match command.strip_prefix('"') {
-        Some(quoted) => quoted.split('"').next(),
-        None if command.starts_with('{') => return command.into(),
-        None => command.split_whitespace().next(),
-    };
-    format!("\"{}\"", file.unwrap_or(""))
-}
-
 /// name, how it starts, the program, its file, the mark.
 fn line(e: &Entry, mark: Mark) -> String {
     let clean = |s: &str| s.replace(['\t', '\r', '\n'], " ");
     let mark = MARKS.iter().find(|m| m.0 == mark).map_or("", |m| m.1);
-    [&clean(&e.name), &e.how(), &clean(&without_arguments(&e.command)), &clean(&e.file), mark].join("\t")
+    let (program, file) = without_arguments(&e.command, &e.file);
+    [&clean(&e.name), &e.how(), &clean(&program), &clean(&file), mark].join("\t")
 }
 
 fn parse(line: &str) -> Option<(Entry, Mark)> {
@@ -71,6 +61,10 @@ pub fn listed() -> bool {
     !known::lines(LIST).is_empty()
 }
 
+pub fn written() -> Option<std::time::SystemTime> {
+    known::written(LIST)
+}
+
 fn pick(list: Vec<(Entry, Mark)>, own: &[Entry], off: &[String], state: &dyn Fn(&str) -> State) -> Vec<(Entry, Mark)> {
     let seen: HashSet<String> = own.iter().map(|e| &e.name).chain(off).map(|n| n.to_lowercase()).collect();
     let mut asked = std::collections::HashMap::new();
@@ -96,9 +90,8 @@ mod tests {
         let (back, mark) = parse(&text).unwrap();
         assert_eq!((back.name.as_str(), back.command.as_str(), back.file.as_str(), mark), ("\\Sync now", "\"%AppData%\\a b\\x.exe\"", r"C:\a b\x.exe", Mark::Tool));
         assert_eq!((back.source, back.start), (task.source, task.start));
-        for (task, file) in [(r"C:\S\b.vbs /pass:secret /server:nas.contoso.com", r"C:\S\b.vbs"), (r"C:\App\up -p secret -h a\b.exe", r"C:\App\up"), ("cmd /c x", "cmd")] {
-            assert_eq!(without_arguments(task), format!("\"{file}\""));
-        }
+        let inside = Entry { file: r"C:\App\up.exe -p secret".into(), ..e(r"\b", r#""C:\App\up.exe -p secret""#) };
+        assert_eq!(line(&inside, Mark::None), "\\b\tTimed 3 admin\t\"C:\\App\\up.exe\"\tC:\\App\\up.exe\t", "where the program stands");
         let id = "{0358B920-0AC7-461F-98F4-58E32CD89148}";
         assert_eq!(parse(&line(&e(r"\c", id), Mark::Disguised)).map(|x| (x.0.command, x.1)), Some((id.into(), Mark::Disguised)));
         for bad in ["", "a\tTimed\tb\tc", "a\tRun\tb\tc\t", "a\tTimed\tb\tc\tfine", "a\tTimed\tb\tc\t\t"] {
@@ -131,11 +124,28 @@ mod tests {
         let closed = |e: &Entry| e.name.eq_ignore_ascii_case(r"\winy-live\closed");
         if crate::proc::elevated() {
             assert!(own.iter().any(closed));
+            let hidden: HashSet<String> = own.iter().filter(|e| super::super::closed::hidden(&e.name)).map(|e| e.name.clone()).collect();
+            println!("{} of {} are closed", hidden.len(), own.len());
+            assert!(hidden.iter().any(|n| n.ends_with(r"\closed")) && hidden.len() < own.len());
+            known::replace("live-hidden.txt", hidden);
             return keep(&own);
         }
         let got = unseen(&own, &[]);
         println!("{} that this account sees, {} that it does not", own.len(), got.len());
         assert!(!own.iter().any(closed), "this account may read it");
+        // what the bar told is true for another account too, but for the few tasks that only the first one may read
+        let said = known::lines("live-hidden.txt");
+        let names: HashSet<String> = known::lines(LIST).iter().filter_map(|l| Some(parse(l)?.0.name)).collect();
+        let (mut open, mut shut) = (vec![], vec![]);
+        for n in &names {
+            match (super::super::task_state(n) == State::Hidden, said.contains(n)) {
+                (true, false) => open.push(n),
+                (false, true) => shut.push(n),
+                _ => {}
+            }
+        }
+        println!("hidden here and not there: {open:?}, there and not here: {shut:?}");
+        assert!(open.len() * 10 < names.len(), "{} of {}", open.len(), names.len());
         let (e, mark) = got.iter().find(|x| closed(&x.0)).expect("the task is missing");
         assert_eq!((*mark, e.start), (Mark::Tool, Start { every: 3, admin: true }));
         assert!(e.file.to_lowercase().ends_with(r"\cmd.exe") && !e.command.contains("secret"), "{e:?}");

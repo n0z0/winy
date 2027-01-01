@@ -29,6 +29,8 @@ type List = (Instant, Vec<Seen>, Vec<String>, bool);
 static LIST: Mutex<Option<List>> = Mutex::new(None);
 /// Something was switched: the list is read again.
 static STALE: AtomicBool = AtomicBool::new(false);
+/// When the bar wrote its list that was read last: a task that it sees again is on the page soon.
+static WRITTEN: Mutex<Option<SystemTime>> = Mutex::new(None);
 static READING: AtomicBool = AtomicBool::new(false);
 static ALL: AtomicBool = AtomicBool::new(false);
 const FRESH: Duration = Duration::from_secs(60);
@@ -63,7 +65,7 @@ type Checked = HashMap<(String, Option<SystemTime>, u64), Trust>;
 /// The bar's list has no arguments, only what they mean. Every program of the account can write it, so a mark that is missing calms
 /// nobody about cmd.exe; and a program that is not of Windows is judged by its own signature, whatever stands behind it.
 fn is_tool_unseen(mark: Mark, command: &str, file: &str, windir: &str) -> bool {
-    autoruns::runs_something_else(command, windir) || mark == Mark::Tool || mark == Mark::Disguised && inside(file, windir)
+    autoruns::names_a_tool(command, file, windir) || mark == Mark::Tool || mark == Mark::Disguised && inside(file, windir)
 }
 
 fn judge(entry: Entry, unseen: Option<Mark>, ours: &[String], windir: &str, checked: &mut Checked) -> Seen {
@@ -113,6 +115,7 @@ fn read() {
         return;
     }
     STALE.store(false, SeqCst);
+    *WRITTEN.lock().unwrap() = admin::written();
     std::thread::spawn(|| {
         static CHECKED: Mutex<Option<Checked>> = Mutex::new(None);
         let (ours, windir) = (winy_folders(), windir());
@@ -229,7 +232,7 @@ pub(super) fn rows() -> Vec<Row> {
     }
     out.push(Row::Item(t!("Отключить что-нибудь в диспетчере задач…", "Switch something off in Task Manager…", ja: "タスク マネージャーで無効にする…", pt: "Desativar algo no Gerenciador de Tarefas…", zh: "在任务管理器中关闭…", es: "Desactivar algo en el Administrador de tareas…", de: "Im Task-Manager ausschalten…", fr: "Désactiver dans le Gestionnaire des tâches…", tr: "Görev Yöneticisi’nde kapat…", tw: "在工作管理員中關閉…", ko: "작업 관리자에서 끄기…", uk: "Вимкнути щось у диспетчері завдань…", id: "Matikan salah satunya di Manajer Tugas…").into(), String::new(), Cmd::AutorunManage));
     let guard = LIST.lock().unwrap();
-    if STALE.load(SeqCst) || guard.as_ref().is_none_or(|l| l.0.elapsed() > FRESH) {
+    if STALE.load(SeqCst) || admin::written() != *WRITTEN.lock().unwrap() || guard.as_ref().is_none_or(|l| l.0.elapsed() > FRESH) {
         read();
     }
     let Some((_, list, off, whole)) = guard.as_ref() else {
@@ -288,6 +291,7 @@ mod tests {
         assert!(!is_tool_unseen(Mark::Disguised, r#""C:\Users\u\AppData\Roaming\up.exe""#, up, win), "its own signature counts");
         assert!(is_tool_unseen(Mark::Disguised, "\"conhost.exe\"", r"C:\Windows\System32\conhost.exe", win));
         assert!(is_tool_unseen(Mark::None, "\"cmd.exe\"", r"C:\Windows\System32\cmd.exe", win), "a mark that was taken away");
+        assert!(is_tool_unseen(Mark::None, "\"%ComSpec%\"", r"C:\Windows\System32\cmd.exe", win), "behind a variable too");
         assert_eq!(tail("abcdef", 3), "…def");
         assert_eq!(tail("abc", 3), "abc");
     }

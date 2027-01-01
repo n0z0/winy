@@ -181,6 +181,12 @@ pub fn back_line(path: &str, when: &str) -> String {
     format!("{}|{when}", path.to_lowercase())
 }
 
+/// The tasks that were switched off here and that the bar tells of when they are on again: it does that once.
+pub fn watched() -> Vec<String> {
+    let told = crate::known::lines(BACK);
+    switched_off().into_iter().filter(|t| !told.contains(&back_line(&t.0, &t.1))).map(|t| t.0).collect()
+}
+
 /// What one task runs, as `tasks` lists it; empty when it is off, gone or nothing starts it.
 pub fn task(path: &str) -> Vec<Entry> {
     let mut out = vec![];

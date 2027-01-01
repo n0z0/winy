@@ -39,5 +39,9 @@ $null = New-LocalUser 'winylive' -Password $pw; Add-LocalGroupMember -SID 'S-1-5
 $p = Start-Process cmd.exe "/c $dir\ask.cmd" -Credential (New-Object pscredential "$env:COMPUTERNAME\winylive", $pw) -WorkingDirectory $dir -PassThru; $null = $p.WaitForExit(120000)
 $text = (@(Get-Content "$dir\out.txt" -ErrorAction SilentlyContinue) | Where-Object { "$_".Trim() }) -join ' | '
 $told.Add("a standard account: $text"); Check ($text -match '1 passed' -and $text -match 'exit 0') "a standard account: $text"
+
+Write-Host '== the day of another time zone'
+tzutil /s 'New Zealand Standard Time'; $env:WINY_DAY = '2026-12-11'
+Run-Test 'rust-settings' 'security::history::tests::live_the_day_is_the_one_here' 'in New Zealand'
 Write-Host "::notice title=what Windows said::$(($told -replace '%', '%25') -join '%0A')"
 Finish 'live'

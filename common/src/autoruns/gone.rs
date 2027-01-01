@@ -1,6 +1,6 @@
 //! What started by itself and is not there any more. The bar keeps that list; in Settings a person says for which of them they want to
 //! know when it is back. Only then: an update takes its entry out and puts it in again all the time.
-use super::{Entry, Source, id, PLAIN, TASKS};
+use super::{Entry, PLAIN, Source, TASKS, closed::short, id};
 use crate::{known, notices::Notice};
 use std::collections::{BTreeSet, HashSet};
 
@@ -20,13 +20,22 @@ fn twin(id: &str) -> Option<String> {
     id.strip_prefix("Task|").map(|r| format!("Timed|{r}")).or_else(|| id.strip_prefix("Timed|").map(|r| format!("Task|{r}")))
 }
 
-/// The source and the name of an id, without the command.
-fn head(id: &str) -> &str {
-    id.match_indices('|').nth(1).map_or(id, |m| &id[..m.0])
+/// What makes two ids the same entry, whatever else an update changed in its command: the source and the name. Several keys and folders
+/// have the same names, and a name that is an id in braces is `*` here: then the name of the program counts too.
+fn head(id: &str) -> String {
+    let (head, command) = id.match_indices('|').nth(1).map_or((id, ""), |m| (&id[..m.0], &id[m.0 + 1..]));
+    if !["Run|", "Once|", "Folder|"].iter().any(|s| head.starts_with(s)) && !head.contains('*') {
+        return head.into();
+    }
+    let file = match command.strip_prefix('"') {
+        Some(quoted) => quoted.split('"').next().unwrap_or(""),
+        None => command.find(".exe").map_or_else(|| command.split_whitespace().next().unwrap_or(""), |i| &command[..i + 4]),
+    };
+    format!("{head}|{}", file.rsplit(['\\', '/']).next().unwrap_or(file))
 }
 
-/// What starts now. An entry with another command than before is still there: updates change theirs. Only what Windows starts for the
-/// sign-in itself has several commands under one name.
+/// What starts now. An entry with another command than before is still there. Only what Windows starts for the sign-in itself has
+/// several commands under one name.
 struct Now {
     ids: HashSet<String>,
     heads: HashSet<String>,
@@ -35,18 +44,21 @@ struct Now {
 impl Now {
     fn of(ids: impl Iterator<Item = String>) -> Now {
         let ids: HashSet<String> = ids.collect();
-        Now { heads: ids.iter().filter(|i| !i.starts_with("Logon|")).map(|i| head(i).into()).collect(), ids }
+        Now { heads: ids.iter().filter(|i| !i.starts_with("Logon|")).map(|i| head(i)).collect(), ids }
     }
 
     fn has(&self, id: &str) -> bool {
-        let one = |i: &str| self.ids.contains(i) || self.heads.contains(head(i));
+        let one = |i: &str| self.ids.contains(i) || self.heads.contains(&head(i));
         one(id) || twin(id).is_some_and(|t| one(&t))
     }
 }
 
-/// `plain`, `tasks`: what this look has read in full. Of the other half nothing new can be gone.
+/// `plain`, `tasks`: what this look has read in full. Of the other half nothing new can be gone. One line for an entry, however many
+/// commands it has had.
 fn away(old: &HashSet<String>, known: HashSet<String>, now: &Now, plain: bool, tasks: bool) -> Vec<String> {
-    known.into_iter().filter(|i| !now.has(i) && (if is_task(i) { tasks } else { plain } || old.contains(i))).collect()
+    let gone: BTreeSet<String> = known.into_iter().filter(|i| !now.has(i) && (if is_task(i) { tasks } else { plain } || old.contains(i))).collect();
+    let mut seen = HashSet::new();
+    gone.into_iter().filter(|i| seen.insert(if i.starts_with("Logon|") { i.clone() } else { head(&i.replacen("Task|", "Timed|", 1)) })).collect()
 }
 
 /// Which of the entries `ids` somebody waits for, and what is left to wait for. Each wish is for one entry.
@@ -64,7 +76,7 @@ fn back(wanted: &HashSet<String>, ids: &[String]) -> (BTreeSet<usize>, HashSet<S
 
 /// For the bar, after each look.
 pub fn note(now: &[Entry], plain: bool, tasks: bool) {
-    let seen = known::lines(TASKS).into_iter().chain(known::lines(PLAIN)).collect();
+    let seen = known::lines(TASKS).into_iter().map(short).chain(known::lines(PLAIN)).collect();
     known::replace(GONE, away(&known::lines(GONE), seen, &Now::of(now.iter().map(id)), plain, tasks));
 }
 
@@ -89,8 +101,8 @@ pub fn back_text() -> &'static str {
 /// not what Winy switched off: that is watched anyway.
 pub fn list<'a>(now: impl Iterator<Item = &'a Entry>) -> Vec<(String, bool)> {
     let now = Now::of(now.map(id));
-    let (wanted, off) = (known::lines(WANTED), super::switched_off());
-    let off: HashSet<String> = off.into_iter().map(|t| super::fold(&t.0)).collect();
+    let wanted = known::lines(WANTED);
+    let off: HashSet<String> = super::watched().iter().map(|p| super::fold(p)).collect();
     let mut out: Vec<(String, bool)> = known::lines(GONE).into_iter().filter(|i| !now.has(i) && !(is_task(i) && off.contains(name(i)))).map(|i| (i.clone(), wanted.contains(&i))).collect();
     out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| name(&a.0).cmp(name(&b.0))));
     out
@@ -106,6 +118,10 @@ fn find(gone: HashSet<String>, n: &Notice) -> Option<String> {
     let source = [Source::Run, Source::Once, Source::Folder, Source::Logon, Source::Service, Source::Task, Source::Timed].into_iter().find(|s| format!("{s:?}") == source)?;
     let e = Entry { source, name: n.name.clone(), command: n.command.clone(), file: String::new(), last: String::new(), start: Default::default() };
     let id = id(&e);
+    if is_task(&id) {
+        let this = Now::of([id].into_iter()); // its notice may have no arguments
+        return gone.into_iter().find(|g| is_task(g) && this.has(g));
+    }
     gone.into_iter().find(|g| g.replace('\t', " ") == id) // a notice has no tabs
 }
 
@@ -143,6 +159,9 @@ mod tests {
         assert_eq!(got(&[r"Timed|\up|c"], true, false), set(&[r"Timed|\up|c", "Service|s|c"]), "tasks were not read: as it was");
         assert_eq!(got(&["Service|s|c", "Run|old|c"], false, true), set(&[r"Timed|\up|c", "Service|s|c"]), "what is not known any more goes");
         assert_eq!(got(&[], false, false), set(&[]));
+        let many = set(&[r"Timed|\x|a.exe", r"Timed|\x|b.exe", r"Task|\x|c.exe", "Logon|shell|a", "Logon|shell|b", "Run|a|a.exe /1", "Run|a|a.exe /2", "Run|a|b.exe"]);
+        let one: HashSet<_> = away(&set(&[]), many, &self::now(&[]), true, true).into_iter().collect();
+        assert_eq!(one, set(&[r"Task|\x|c.exe", "Logon|shell|a", "Logon|shell|b", "Run|a|a.exe /1", "Run|a|b.exe"]), "one line for each");
         assert_eq!(got(&[r"Task|\in|c"], true, false), set(&["Service|s|c"]), "a bar without rights sees that it is there");
     }
 
@@ -150,6 +169,10 @@ mod tests {
     fn another_command_is_the_same_entry() {
         let now = now(&["Run|app|c:\\app.exe --new", "Logon|userinit|c:\\a.exe"]);
         assert!(now.has("Run|app|c:\\app.exe --old") && !now.has("Once|app|c:\\app.exe --old") && !now.has("Run|ap|c:\\app.exe --new"));
+        assert!(!now.has("Run|app|c:\\temp\\miner.exe"), "a name that another key has too");
+        let ids = self::now(&["Run|app|\"c:\\v#\\app.exe\" /x", r"Timed|\*|c:\a.exe /x", r"Timed|\up|c:\new.exe"]);
+        assert!(ids.has("Run|app|c:\\v#\\app.exe") && ids.has(r"Task|\*|c:\b c\a.exe") && ids.has(r"Timed|\up|c:\old.exe"));
+        assert!(!ids.has(r"Timed|\*|c:\b.exe"), "two tasks that are named by an id only");
         assert!(now.has("Logon|userinit|c:\\a.exe") && !now.has("Logon|userinit|c:\\b.exe"), "several under one name");
     }
 
@@ -162,11 +185,16 @@ mod tests {
 
     #[test]
     fn a_notice_finds_its_entry() {
-        let n = Notice { how: "Timed 3 admin".into(), command: r"C:\V2\up.exe  /x".into(), ..Notice::new(crate::notices::Kind::Autorun, r"\Up 12", r"C:\V2\up.exe") };
-        let id = "Timed|\\up #|c:\\v#\\up.exe\t/x";
-        assert_eq!(find(set(&["Run|a|b", "Timed|\\up #|c:\\v#\\up.exe  /x"]), &n).as_deref(), Some("Timed|\\up #|c:\\v#\\up.exe  /x"));
-        assert!(find(set(&[id]), &n).is_none() && find(set(&[id]), &Notice { how: "Run".into(), ..n.clone() }).is_none());
-        assert_eq!(find(set(&[id]), &Notice { command: "C:\\V2\\up.exe /x".into(), ..n }).as_deref(), Some(id), "a tab is a space there");
-        assert_eq!(name(id), r"\up #");
+        let n = |how: &str, name: &str, command: &str| Notice { how: how.into(), command: command.into(), ..Notice::new(crate::notices::Kind::Autorun, name, "") };
+        let id = "Run|up #|c:\\v#\\up.exe\t/x";
+        assert_eq!(find(set(&["Run|a|b", id]), &n("Run", "Up 12", "C:\\V2\\up.exe /x")).as_deref(), Some(id), "a tab is a space there");
+        assert!(find(set(&[id]), &n("Run", "Up 12", "C:\\V2\\up.exe /y")).is_none() && find(set(&[id]), &n("Once", "Up 12", "C:\\V2\\up.exe /x")).is_none());
+        assert_eq!(name(id), "up #");
+        let id = short("Timed|\\up #|c:\\v#\\up.exe /x".into());
+        let task = |name: &str, command: &str| find(set(&["Run|a|b", &id]), &n("Timed 3 admin", name, command));
+        for command in ["C:\\V2\\up.exe /x", "\"C:\\V2\\up.exe\" \u{2026}"] {
+            assert_eq!(task(r"\Up 12", command).as_deref(), Some(id.as_str()), "{command}");
+        }
+        assert!(task(r"\Up", r"C:\V2\up.exe /x").is_none() && find(set(&[&id]), &n("Run", r"\Up 12", r"C:\V2\up.exe /x")).is_none());
     }
 }

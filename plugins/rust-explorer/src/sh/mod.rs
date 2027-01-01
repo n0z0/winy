@@ -34,6 +34,7 @@ pub(crate) use menu_util::system_zip_name;
 pub(crate) use menu_util::{strip_system_zip, top_windows, keep_on_screen};
 
 pub use menu::show;
+pub use menu_wait::elsewhere;
 #[cfg(test)]
 pub use menu::menu_dump;
 

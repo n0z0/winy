@@ -55,6 +55,10 @@ fn in_front() -> Option<bool> {
     }
 }
 
+/// The person went on in another program, for certain: a menu of this one would open over the work there, and no key and no click
+/// elsewhere ends one whose window is not in front. A click on a window or on the desktop brings it to the front first.
+pub fn elsewhere() -> bool { in_front() == Some(false) }
+
 /// Where a click was, on the screen. Not `pt`: that is 0, 0 in a click that a program has posted (measured).
 fn place(click: &MSG) -> (i32, i32) {
     let mut p = POINT { x: click.lParam as i16 as i32, y: (click.lParam >> 16) as i16 as i32 };
@@ -68,8 +72,6 @@ pub(super) fn wait_menu_event(done_ev: HANDLE, menu: &Wanted, at: (i32, i32), ti
 }
 
 fn wait_while(done_ev: HANDLE, menu: &Wanted, at: (i32, i32), timeout_ms: u64, in_front: impl Fn() -> Option<bool>) -> Waited {
-    // the person went on in another program: a menu or a message of this one must not come over it. Only if this one was in front before
-    let here = in_front() == Some(true);
     let started = std::time::Instant::now();
     let near = crate::ui::sc(8);
     let mut again = false; // the button of a repeated click is still down
@@ -89,7 +91,8 @@ fn wait_while(done_ev: HANDLE, menu: &Wanted, at: (i32, i32), timeout_ms: u64, i
         } else {
             let elapsed = started.elapsed().as_millis() as u64;
             if elapsed >= timeout_ms && menu.give_up() {
-                return if here && in_front() == Some(false) { Waited::NotWanted } else { Waited::TooSlow };
+                // neither the short menu nor a message may come over the work in another program
+                return if in_front() == Some(false) { Waited::NotWanted } else { Waited::TooSlow };
             }
             timeout_ms.saturating_sub(elapsed).min(50) as u32
         };
@@ -162,14 +165,10 @@ mod tests {
     #[test]
     fn the_person_went_on_in_another_program() {
         let ev = event();
-        let end = |fronts: [Option<bool>; 2]| {
-            let asked = std::cell::Cell::new(0);
-            wait_while(ev, &Wanted::default(), (0, 0), 60, || fronts[asked.replace(1)])
-        };
-        assert_eq!(end([Some(true), Some(false)]), Waited::NotWanted);
-        assert_eq!(end([Some(true), Some(true)]), Waited::TooSlow);
-        assert_eq!(end([Some(true), None]), Waited::TooSlow, "a moment in which nobody is in front says nothing");
-        assert_eq!(end([Some(false), Some(false)]), Waited::TooSlow, "a click on the desktop while another program is in front");
+        let end = |front: Option<bool>| wait_while(ev, &Wanted::default(), (0, 0), 60, || front);
+        assert_eq!(end(Some(false)), Waited::NotWanted);
+        assert_eq!(end(Some(true)), Waited::TooSlow);
+        assert_eq!(end(None), Waited::TooSlow, "a moment in which nobody is in front says nothing");
         unsafe { CloseHandle(ev) };
     }
 

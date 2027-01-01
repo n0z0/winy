@@ -112,7 +112,7 @@ function Left-Behind {
     Close-All; Set-Content "$own\full-menu" 1; $seen = @(); $stuck = 0; $came = 0; $tried = 0
     Start-Process $exe $a; $null = Until 25 { [E]::Windows('RustExplorer').Count -gt 0 }; Start-Sleep 3
     $h = [E]::Windows('RustExplorer')[0]; $null = [E]::ShowWindow($h, 9); $null = [E]::SetWindowPos($h, -1, 20, 20, 660, 600, 0); Start-Sleep 1
-    foreach ($wait in 0, 0, 10, 20, 40, 80, 0, 0, 10, 20) { # some more than are needed: a terminal or Start may come in between
+    foreach ($wait in 0, 0, 0, 20, 40, 0, 0, 0, 0, 10, 0, 0, 0, 0) { # some more than are needed: a terminal or Start may come in between
         if ($tried -eq 6) { break }
         [E]::Click(330, 450, $false); Start-Sleep 1; $list = [E]::Under(330, 145); [E]::Twice(330, 145, 820, 600, $wait); $menu = Until 3 { [E]::Windows('#32768').Count -gt 0 }; Start-Sleep 2
         $front = Other; [E]::Escape(); Start-Sleep 1 # mostly the window above; "Get Started" or a terminal will do as well

@@ -99,6 +99,7 @@ pub(crate) fn nav_menu(h: HWND, path: PathBuf, pinned_row: bool, row: usize, at:
         Ok(sh::MenuChoice::Custom(MENU_CMD)) => open_cmd(&path),
         Ok(sh::MenuChoice::Custom(MENU_PROPERTIES)) => properties(&path),
         Ok(sh::MenuChoice::Custom(MENU_EJECT)) => if let Some(d) = disk { eject(h, d) },
+        Err(_) if sh::elsewhere() => {}
         Err(_) | Ok(sh::MenuChoice::TooSlow) if pinned_row => unsafe {
             // The Shell may not have a menu for a disconnected folder, or look for it too long. Its shortcut can still be removed.
             let menu = CreatePopupMenu();

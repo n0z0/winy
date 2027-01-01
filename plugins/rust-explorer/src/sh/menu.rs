@@ -1,6 +1,6 @@
 use std::{ffi::c_void, path::PathBuf};
 use windows::{core::*, Win32::{Foundation::*, System::Ole::*, UI::{Shell::*, WindowsAndMessaging::*}}};
-use super::{is_portable, clip::{selection_ui, ui}, menu_util::{CMIC_MASK_ASYNCOK, CMIC_MASK_NOASYNC, QUERY_TIMEOUT_MS, MenuMessages, SHELL_MENU_BUSY, MENU_HOST_REG, MenuMessagesGuard, strip_system_zip, hide_shell_pins, MenuChoice, command_verb, shell_verb_is_read_only, invoke_shell_verb, menu_host_proc}};
+use super::{is_portable, clip::{selection_ui, ui}, menu_util::{CMIC_MASK_ASYNCOK, CMIC_MASK_NOASYNC, QUERY_TIMEOUT_MS, MenuMessages, SHELL_MENU_BUSY, MENU_HOST_REG, MenuMessagesGuard, row_text, strip_system_zip, hide_shell_pins, MenuChoice, command_verb, shell_verb_is_read_only, invoke_shell_verb, menu_host_proc}};
 use super::menu_wait::wait_menu_event;
 #[cfg(test)]
 use super::menu_util::is_plain_command;
@@ -17,7 +17,7 @@ unsafe fn show_inline(hwnd: HWND, paths: &[PathBuf], extra: &[(u32, &str)], pt: 
         if !extra.is_empty() {
             let _ = InsertMenuW(menu, 0, MF_BYPOSITION | MF_SEPARATOR, 0, PCWSTR::null());
             for (id, text) in extra.iter().rev() {
-                let t: Vec<u16> = text.encode_utf16().chain([0]).collect();
+                let t = row_text(text);
                 let _ = InsertMenuW(menu, 0, MF_BYPOSITION | MF_STRING, *id as usize, PCWSTR(t.as_ptr()));
             }
         }
@@ -142,7 +142,7 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
             if !extra_owned.is_empty() {
                 let _ = InsertMenuW(menu, 0, MF_BYPOSITION | MF_SEPARATOR, 0, PCWSTR::null());
                 for (id, text) in extra_owned.iter().rev() {
-                    let t: Vec<u16> = text.encode_utf16().chain([0]).collect();
+                    let t = row_text(text);
                     let _ = InsertMenuW(menu, 0, MF_BYPOSITION | MF_STRING, *id as usize, PCWSTR(t.as_ptr()));
                 }
             }

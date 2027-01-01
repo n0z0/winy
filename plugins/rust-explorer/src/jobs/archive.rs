@@ -1,6 +1,6 @@
 use super::*;
 use super::volume::{seek_penalty};
-use super::walk::{Entry, JobProduct, free_name, spawn, walk};
+use super::walk::{Entry, JobProduct, spawn, walk};
 use crate::exact as fs;
 use std::{path::{Path, PathBuf}, sync::{atomic::{AtomicU64, Ordering::Relaxed}}};
 use winy_common::{t, tf};
@@ -91,75 +91,4 @@ pub(super) fn zip_now(from: &[PathBuf], dest: &Path, p: &Progress) -> Result<(),
 
 pub fn is_archive(p: &Path) -> bool {
     p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip") || e.eq_ignore_ascii_case("7z"))
-}
-
-/// Unpacks each archive into a new folder named after it, in the folder given with it.
-pub fn extract(h: isize, archives: Vec<(PathBuf, PathBuf)>) -> bool {
-    let what = tf!("Распаковка {}", "Extracting {}", ja: "{} を展開中", pt: "Extraindo {}", zh: "正在解压 {}", es: "Extrayendo {}", de: "{} wird entpackt", fr: "Extraction de {}", tr: "{} çıkarılıyor", tw: "正在解壓縮 {}", uk: "Розпакування {}", id: "Mengekstrak {}", archives.iter().map(|(a, _)| a.file_name().unwrap_or_default().to_string_lossy()).collect::<Vec<_>>().join(", "));
-    spawn(h, what, move |p| {
-        p.total_files.store(archives.len() as u64, Relaxed);
-        for (a, dir) in &archives {
-            if !p.wait() { return Ok(JobProduct::None); }
-            p.set_current(a);
-            let stem = a.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-            let out = free_name(dir, &stem, true);
-            let r = extract_with(a, &out, p);
-            if r.is_err() && p.cancelled() {
-                let _ = fs::remove_dir_all(&out); // the folder is the one just made for this archive
-                return Ok(JobProduct::None);
-            }
-            r.map_err(|e| format!("{}: {e}", a.display()))?;
-            p.files.fetch_add(1, Relaxed);
-        }
-        Ok(JobProduct::Invalidate)
-    })
-}
-
-/// Takes the chosen things of a browsed archive out into `out`, a folder that does not exist yet.
-pub fn extract_names(h: isize, archive: PathBuf, names: Vec<String>, out: PathBuf) -> bool {
-    let what = tf!("Распаковка {}", "Extracting {}", ja: "{} を展開中", pt: "Extraindo {}", zh: "正在解压 {}", es: "Extrayendo {}", de: "{} wird entpackt", fr: "Extraction de {}", tr: "{} çıkarılıyor", tw: "正在解壓縮 {}", uk: "Розпакування {}", id: "Mengekstrak {}", archive.file_name().unwrap_or_default().to_string_lossy());
-    spawn(h, what, move |p| {
-        p.set_current(&archive);
-        let r = crate::zipx::extract_some_with(&archive, &names, &out, |t| _ = p.total_bytes.fetch_add(t, Relaxed), |n| { p.bytes.fetch_add(n, Relaxed); p.wait() });
-        if r.is_err() && p.cancelled() {
-            let _ = fs::remove_dir_all(&out); // made just now, for this
-            return Ok(JobProduct::None);
-        }
-        r.map_err(|e| format!("{}: {e}", archive.display()))?;
-        Ok(JobProduct::Invalidate)
-    })
-}
-
-/// A 7z entry's data that stops when the job is cancelled (and waits while it is paused).
-struct Stoppable<'a>(&'a mut dyn std::io::Read, &'a Progress);
-
-impl std::io::Read for Stoppable<'_> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        // not `Interrupted`: io::copy would just try again
-        if !self.1.wait() { return Err(std::io::Error::other("cancelled")); }
-        self.0.read(buf)
-    }
-}
-
-/// Entry names that would land outside `out` are refused (zip-slip).
-#[cfg(test)]
-pub(super) fn extract_one(archive: &Path, out: &Path) -> Result<(), String> {
-    extract_with(archive, out, &Progress::new(String::new()))
-}
-
-fn extract_with(archive: &Path, out: &Path, p: &Progress) -> Result<(), String> {
-    if !p.wait() { return Err(t!("Отменено", "Cancelled", ja: "キャンセルされました", pt: "Cancelado", zh: "已取消", es: "Cancelado", de: "Abgebrochen", fr: "Annulé", tr: "İptal edildi", tw: "已取消", uk: "Скасовано", id: "Dibatalkan").to_string()); }
-    let is7z = archive.extension().is_some_and(|e| e.eq_ignore_ascii_case("7z"));
-    if is7z {
-        // the library's own path lets a drive letter inside a name ("a/D:/x") leave the folder: take ours, as for ZIP
-        let r = sevenz_rust2::decompress_file_with_extract_fn(archive, out, |entry, data, _| {
-            if !p.wait() { return Ok(false); }
-            let Some(path) = crate::zipx::safe_path(out, entry.name()).map_err(|e| sevenz_rust2::Error::Other(e.into()))? else { return Ok(true) };
-            let path = if entry.is_directory() { path } else { crate::zipx::unused(path) };
-            sevenz_rust2::default_entry_extract_fn(entry, &mut Stoppable(data, p), &path)
-        });
-        if p.cancelled() { return Err("cancelled".into()); }
-        return r.map_err(|e| e.to_string());
-    }
-    crate::zipx::extract(archive, out, |t| _ = p.total_bytes.fetch_add(t, Relaxed), |n| { p.bytes.fetch_add(n, Relaxed); p.wait() })
 }

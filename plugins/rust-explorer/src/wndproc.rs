@@ -206,9 +206,11 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
             wm::WM_SHELL_SELECT => { shell_select(h as isize, wm::SHELL_SELECT.take(wp)); 0 }
             WM_JOB => {
                 let done = wm::JOB.take(wp);
+                let new = if let Some(UndoAction::Unpacked(new)) = &done.undo { new.clone() } else { vec![] };
                 if done.invalidate_undo { record_unsupported(); }
                 else if let Some(undo) = done.undo { record(undo); }
                 after_job(h);
+                show_unpacked(h, &new);
                 ui::status_dirty(h);
                 if let Some(e) = done.err { MessageBoxW(h, w(&e).as_ptr(), w("Winy Explorer").as_ptr(), MB_ICONWARNING); }
                 if let Some(seq) = done.cut { actions::cut_arrived(seq); }

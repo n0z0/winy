@@ -1,7 +1,7 @@
 //! Our own ZIP: CRC-32, inflate, deflate (LZ77 + dynamic Huffman) and the container with ZIP64. No crates.
 //! shortcuts: encrypted entries and methods other than stored / deflate are refused (upgrade when someone needs them); a sample
 //! with random-looking bytes is stored without trying to compress it, so a repeated random block would not be squeezed.
-use std::io::{Read, Write};
+use std::io::Read;
 #[cfg(test)]
 use std::{fs, io, path::{Path, PathBuf}, time::{Duration, UNIX_EPOCH}};
 
@@ -104,12 +104,18 @@ mod deflate;
 mod huffman;
 mod inflate;
 mod read;
+mod unpack;
 mod write;
+mod zone;
 #[cfg(test)]
 use deflate::{deflate, CHUNK};
 #[cfg(test)]
 use inflate::{copy_match, inflate};
-pub use read::{list_dir, safe_path, split_zip, dos_to_filetime, extract, extract_some, extract_some_with};
+pub use read::{list_dir, safe_path, split_zip, dos_to_filetime};
+pub use unpack::{Plan, Tops, create_new, extract_some, only_folder, password_text, plan};
+#[cfg(test)]
+pub use unpack::extract;
+pub use zone::{of as zone_of, put as zone_put};
 pub use write::{Prepared, prepare, Writer, dos_time};
 #[cfg(test)]
 use write::{set_mtime};
@@ -117,7 +123,7 @@ use write::{set_mtime};
 use read::{CP437_HIGH, decode_name};
 
 /// A name from an archive as Windows can store it: other systems allow `a?.txt`, `foo.` and `nul`.
-fn plain_name(name: &str) -> String {
+pub(crate) fn plain_name(name: &str) -> String {
     let mut s: String = name.chars().map(|c| if c.is_control() || "<>\"|?*".contains(c) { '_' } else { c }).collect();
     if s.ends_with(['.', ' ']) {
         s.pop();
@@ -130,7 +136,7 @@ fn plain_name(name: &str) -> String {
 /// Entries that differ only in case, repeat or were renamed to one name must not overwrite each other.
 pub(crate) fn unused(path: std::path::PathBuf) -> std::path::PathBuf {
     match (path.parent(), path.file_name()) {
-        (Some(d), Some(n)) if path.is_file() => crate::jobs::free_name(d, &n.to_string_lossy(), false),
+        (Some(d), Some(n)) if crate::exact::metadata(&path).is_ok_and(|m| m.is_file()) => crate::jobs::free_name(d, &n.to_string_lossy(), false),
         _ => path,
     }
 }

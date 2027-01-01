@@ -21,14 +21,14 @@ The file manager, Recycle Bin and desktop. `main.rs` wires modules, re-exports s
 | `finding/` | search, folder sizes, network drives and the pane's "Recent files" (`mod.rs`, `gone.rs`, `net.rs`, `recent.rs`, `scope.rs`, `local.rs`, `sizes.rs`). |
 | `folders.rs` | what is remembered about each folder: its sort order and how often it is opened (`folders.txt`). |
 | `handlers/` | the big arms of the window procedure. |
-| `jobs/` | Background file jobs (`mod.rs`, `walk.rs`, `volume.rs`, `copy.rs`, `delete.rs`, `archive.rs`). |
+| `jobs/` | Background file jobs (`mod.rs`, `walk.rs`, `volume.rs`, `copy.rs`, `delete.rs`, `archive.rs` packs, `unpack.rs` unpacks ZIP and 7z: straight into the folder or into a new one named after the archive; never over something that is there, one Ctrl+Z takes it back). |
 | `layouts/` | desktop icon history, manual checkpoints and undo restore. |
 | `listing/` | reading a folder into rows, sorting and grouping them; `reader.rs` reads away from the UI thread (`go` = browse to a folder, the 1.5 s poll), `load` reads at once. |
 | `main.rs` | module declarations, re-exports and `fn main()`. |
 | `main_helpers.rs` | `namespace_target`, `bin_wanted`, `focus_is_text_input`, `toggle_fullscreen`. |
 | `main_tests.rs` | unit tests moved out of `main.rs`. |
 | `menu/` | Winy menu drawing on top of native, keyboard-accessible popup menus. |
-| `menus/` | the context menus and "open terminal here". |
+| `menus/` | the context menus and "open terminal here"; `unpack.rs`: "Extract here" and "Extract to folder". |
 | `navigate/` | going to folders, the address bar, tabs and drive names. `onewindow.rs`: a folder opened anywhere becomes a tab of the open window (on by default), and the tabs come back after an update. |
 | `newfile/` | "New" submenu: registry ShellNew file types with their icons, plus "Shortcut…" (`shortcut.rs`, #1888) and "New file type…". |
 | `openwith.rs` | "Open with…" (#667): Windows' picker when Explorer is the shell, else our own list of the file type's programs (`IAssocHandler`) and "Choose another app…". |
@@ -52,6 +52,6 @@ The file manager, Recycle Bin and desktop. `main.rs` wires modules, re-exports s
 | `viewmode.rs` | the named views (extra large, large, medium, small icons, details) and their menu. |
 | `wall.rs` | desktop wallpaper painting. |
 | `wndproc.rs` | main window procedure (`proc`). |
-| `zipx/` | Our own ZIP engine (`mod.rs`, `huffman.rs`, `deflate.rs`, `inflate.rs`, `write.rs`, `read.rs`). |
+| `zipx/` | Our own ZIP engine (`mod.rs`, `huffman.rs`, `deflate.rs`, `inflate.rs`, `write.rs`, `read.rs`, `unpack.rs`; `zone.rs` passes the mark of a download on to what comes out of it). |
 
 `picker/src/` holds the file-only Open dialog: `lib.rs` (public API, `View`, `run`, `open`), `window.rs` (window procedure, layout, controls, navigation, shortcuts), `listing.rs`, `paint.rs` and `main.rs`.

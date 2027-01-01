@@ -14,6 +14,7 @@ pub(super) enum UndoAction {
     Created { path: PathBuf, dir: bool }, // undo: remove; redo: create the same kind again
     Move(Vec<(PathBuf, PathBuf)>), // (original, now): undo moves back; redo moves forward
     Copy(Vec<(PathBuf, PathBuf)>), // (source, destination): undo deletes destinations; redo copies again
+    Unpacked(Vec<PathBuf>), // what came out of archives: undo deletes it; no redo, the archive is still there
     Layout { before: String, after: String }, // desktop icon positions: undo applies before; redo applies after
 }
 

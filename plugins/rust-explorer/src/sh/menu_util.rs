@@ -79,6 +79,11 @@ pub(super) unsafe fn strip_menu_name(menu: HMENU, name: &str) {
     }
 }
 
+/// A row's text for Windows, which takes a single & for the mark of a shortcut key: a file name can hold one.
+pub(super) fn row_text(text: &str) -> Vec<u16> {
+    text.replace('&', "&&").encode_utf16().chain([0]).collect()
+}
+
 pub(super) fn is_plain_command(ftype: u32, has_submenu: bool, id: u32) -> bool {
     (1..=0x7FFF).contains(&id) && !has_submenu && (ftype & (MFT_SEPARATOR.0 | MFT_OWNERDRAW.0)) == 0
 }

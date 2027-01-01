@@ -7,9 +7,11 @@ mod launch;
 mod nav;
 mod eject;
 mod office;
+mod unpack;
 pub(super) use launch::*;
 pub(super) use nav::*;
 pub(super) use office::*;
+pub(super) use unpack::*;
 use eject::*;
 
 /// The toolbar's New menu. `at`: the screen point under the button (None: at the pointer).
@@ -21,43 +23,6 @@ pub(super) fn new_menu(h: HWND, at: Option<POINT>) {
         choices.run(h, id);
     }
 }
-
-/// The menu for rows inside a zip. They are no shell items, so this is a small menu of our own.
-pub(super) fn zip_menu(h: HWND, paths: &[PathBuf]) {
-    let id = unsafe {
-        let m = CreatePopupMenu();
-        let items = [
-            (1usize, t!("Открыть", "Open", ja: "開く", pt: "Abrir", zh: "打开", es: "Abrir", de: "Öffnen", fr: "Ouvrir", tr: "Aç", tw: "開啟", ko: "열기", uk: "Відкрити", id: "Buka")),
-            (2, t!("Копировать", "Copy", ja: "コピー", pt: "Copiar", zh: "复制", es: "Copia", de: "Kopieren", fr: "Copie", tr: "Kopyala", tw: "複製", uk: "Копіювати", id: "Salin")),
-            (3, t!("Извлечь сюда", "Extract here", ja: "ここに展開", pt: "Extrair aqui", zh: "解压到此处", es: "Extraer aquí", de: "Hier entpacken", fr: "Extraire ici", tr: "Buraya çıkar", tw: "解壓縮至此處", uk: "Розпакувати сюди", id: "Ekstrak di sini")),
-        ];
-        for (i, lbl) in items { AppendMenuW(m, MF_STRING, i, w(lbl).as_ptr()); }
-        let mut pt: POINT = std::mem::zeroed();
-        GetCursorPos(&mut pt);
-        let id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, h, ptr::null());
-        DestroyMenu(m);
-        id
-    };
-    let Some((arc, names)) = zip_names(paths) else { return };
-    match id {
-        1 => if let [p] = paths {
-            let is_dir = ST.with_borrow(|st| st.rows.iter().any(|r| r.dir && crate::exact::row_path(&st.dir, &r.name) == *p));
-            unsafe { activate(h, p.clone(), is_dir) };
-        },
-        2 => match materialize(&arc, &names) {
-            Ok(v) => { let _ = sh::clip_set(h, &v, false); }
-            Err(e) => warn(h, &e),
-        },
-        3 => {
-            // next to the archive, in a new folder named after it
-            let (Some(parent), Some(stem)) = (arc.parent(), arc.file_stem()) else { return };
-            let out = jobs::free_name(parent, &stem.to_string_lossy(), true);
-            jobs::extract_names(h as isize, arc, names, out);
-        }
-        _ => {}
-    }
-}
-
 
 /// The short menu for the selection: Winy's own, so it shows at once. `extra` = the items the long menu has on top,
 /// their labels are reused here. Returns `(picked_id, share_entries)` (id 0: none).
@@ -87,6 +52,8 @@ pub(super) fn quick_menu(h: HWND, paths: &[PathBuf], extra: &[(u32, &str)], shor
         if single && paths[0].is_file() {
             add(MENU_OPEN_WITH, "\u{E7AC}", t!("Открыть с помощью…", "Open with…", pt: "Abrir com…", zh: "打开方式…", es: "Abrir con…", de: "Öffnen mit…", fr: "Ouvrir avec…", tw: "開啟檔案…", uk: "Відкрити за допомогою…", id: "Buka dengan…"));
         }
+        reuse(MENU_EXTRACT, "\u{E896}"); // what an archive is mostly clicked for
+        reuse(MENU_EXTRACT_TO, "\u{E8F4}");
         reuse(MENU_WALLPAPER, "\u{E7F4}");
         if single && link_target(&paths[0]).is_some() {
             add(MENU_LOCATION, "\u{E838}", t!("Открыть расположение файла", "Open file location", ja: "ファイルの場所を開く", pt: "Abrir local do arquivo", zh: "打开文件所在的位置", es: "Abrir ubicación del archivo", de: "Dateispeicherort öffnen", fr: "Ouvrir l’emplacement du fichier", tw: "開啟檔案位置", uk: "Відкрити розташування файлу", id: "Buka lokasi berkas"));
@@ -100,7 +67,6 @@ pub(super) fn quick_menu(h: HWND, paths: &[PathBuf], extra: &[(u32, &str)], shor
         reuse(MENU_RENAME, "\u{E8AC}");
         add(MENU_DELETE, "\u{E74D}", t!("Удалить", "Delete", ja: "削除", pt: "Excluir", zh: "删除", es: "Eliminar", de: "Löschen", fr: "Supprimer", tr: "Sil", tw: "刪除", uk: "Видалити", id: "Hapus"));
         menu::sep(m);
-        reuse(MENU_EXTRACT, "\u{E896}");
         reuse(MENU_ZIP, "\u{E8B7}");
         reuse(if extra.iter().any(|e| e.0 == MENU_TERM) { MENU_TERM } else { MENU_CMD }, "\u{E756}");
         reuse(MENU_CODE, "\u{E943}");
@@ -157,7 +123,7 @@ fn a_search_hit_is_worked_on_in_its_own_folder() {
 
 /// The menu for the selection: the short one first, the shell's own behind "Show more options".
 pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT>) {
-    if zipx::split_zip(dir).is_some() { return zip_menu(h, paths); }
+    if zipx::split_zip(dir).is_some() { return zip_menu(h, paths, at); }
     let mut extra = vec![
         (MENU_CMD, cmd_label()),
         (MENU_ZIP, t!("Сжать в ZIP", "Compress to ZIP", ja: "ZIP に圧縮", pt: "Compactar em ZIP", zh: "压缩为 ZIP", es: "Comprimir en ZIP", de: "In ZIP-Datei komprimieren", fr: "Compresser en ZIP", tr: "ZIP olarak sıkıştır", tw: "壓縮為 ZIP", uk: "Стиснути в ZIP", id: "Kompres ke ZIP")),
@@ -176,8 +142,9 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
     } else {
         extra.retain(|(id, _)| *id != MENU_CMD);
     }
-    if paths.iter().all(|p| p.is_file() && jobs::is_archive(p)) {
-        extra.insert(0, (MENU_EXTRACT, t!("Извлечь сюда", "Extract here", ja: "ここに展開", pt: "Extrair aqui", zh: "解压到此处", es: "Extraer aquí", de: "Hier entpacken", fr: "Extraire ici", tr: "Buraya çıkar", tw: "解壓縮至此處", uk: "Розпакувати сюди", id: "Ekstrak di sini")));
+    let unpack = unpack_labels(paths);
+    if let Some((here, folder)) = &unpack {
+        extra.splice(0..0, [(MENU_EXTRACT, *here), (MENU_EXTRACT_TO, folder.as_str())]);
     }
     // the shell menu has no Rename here (it needs the shell's own folder view to answer it): the same edit box as F2
     if paths.len() == 1 { extra.push((MENU_RENAME, t!("Переименовать", "Rename", ja: "名前の変更", pt: "Renomear", zh: "重命名", es: "Cambiar nombre", de: "Umbenennen", fr: "Renommer", tr: "Yeniden adlandır", tw: "重新命名", ko: "이름 바꾸기", uk: "Перейменувати", id: "Ganti nama"))); }
@@ -272,7 +239,10 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
             let dest = jobs::free_name(own, &format!("{base}.zip"), false);
             jobs::zip(h as isize, paths.to_vec(), dest);
         }
-        Ok(sh::MenuChoice::Custom(MENU_EXTRACT)) => _ = jobs::extract(h as isize, paths.iter().map(|p| (p.clone(), item_folder(dir, p, searching).to_path_buf())).collect()),
+        Ok(sh::MenuChoice::Custom(id @ (MENU_EXTRACT | MENU_EXTRACT_TO))) => {
+            let to = if id == MENU_EXTRACT { jobs::To::Here } else { jobs::To::Folder };
+            unpack_all(h, paths.iter().map(|p| (p.clone(), item_folder(dir, p, searching).to_path_buf())).collect(), to);
+        }
         Ok(sh::MenuChoice::Dismissed) | Err(_) if desk() => {} // keep the desktop selection when no command ran
         _ => reload(h),
     }

@@ -15,6 +15,8 @@ use super::in_use::{self, Choice, Conflicts};
 use std::{fs, path::PathBuf};
 #[cfg(test)]
 mod exact_tests;
+#[cfg(test)]
+mod unpack_tests;
 
 pub struct Progress {
     pub what: String, // "Copying", "Packing x.zip"...
@@ -239,11 +241,15 @@ mod archive;
 mod copy;
 mod delete;
 mod under;
+mod unpack;
 mod volume;
 mod walk;
-pub use archive::{zip, is_archive, extract, extract_names};
+pub use archive::{zip, is_archive};
+pub use unpack::{To, Unpack, extract, folder_name};
 #[cfg(test)]
-use archive::{extract_one, zip_name, zip_now};
+use archive::{zip_name, zip_now};
+#[cfg(test)]
+use unpack::{extract_now, extract_one};
 #[cfg(test)]
 use copy::{Copied, changed_since_copy, copy_now, finish_move_with};
 pub use delete::{delete, recycle_delete};

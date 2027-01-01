@@ -1,29 +1,29 @@
-use super::*; use super::inflate::{bad, inflate}; use super::write::{U32_MAX, from_dos, set_mtime}; use std::{fs, io::{self, BufWriter, Read, Seek, SeekFrom}, path::{Component, Path, PathBuf}, time::{UNIX_EPOCH}};
+use super::*; use super::inflate::bad; use super::write::{U32_MAX, from_dos}; use std::{fs, io::{self, Read, Seek, SeekFrom}, path::{Component, Path, PathBuf}, time::{UNIX_EPOCH}};
 // ---------- ZIP container: reading ----------
 
 use std::borrow::Cow;
 
-struct Entry {
-    time: (u16, u16),
-    method: u16,
-    flags: u16,
-    crc: u32,
-    csize: u64,
-    usize: u64,
-    offset: u64,
+pub(super) struct Entry {
+    pub(super) time: (u16, u16),
+    pub(super) method: u16,
+    pub(super) flags: u16,
+    pub(super) crc: u32,
+    pub(super) csize: u64,
+    pub(super) usize: u64,
+    pub(super) offset: u64,
 }
 
-fn u16_at(b: &[u8], i: usize) -> u16 {
+pub(super) fn u16_at(b: &[u8], i: usize) -> u16 {
     u16::from_le_bytes([b[i], b[i + 1]])
 }
-fn u32_at(b: &[u8], i: usize) -> u32 {
+pub(super) fn u32_at(b: &[u8], i: usize) -> u32 {
     u32::from_le_bytes(b[i..i + 4].try_into().unwrap())
 }
 fn u64_at(b: &[u8], i: usize) -> u64 {
     u64::from_le_bytes(b[i..i + 8].try_into().unwrap())
 }
 
-fn read_at<F: Read + Seek>(f: &mut F, pos: u64, n: usize) -> io::Result<Vec<u8>> {
+pub(super) fn read_at<F: Read + Seek>(f: &mut F, pos: u64, n: usize) -> io::Result<Vec<u8>> {
     f.seek(SeekFrom::Start(pos))?;
     let mut v = vec![0; n];
     f.read_exact(&mut v)?;
@@ -32,7 +32,7 @@ fn read_at<F: Read + Seek>(f: &mut F, pos: u64, n: usize) -> io::Result<Vec<u8>>
 
 // Browsing can borrow UTF-8 names directly from the directory buffer. Only extraction
 // needs to keep every entry after the directory has been validated.
-fn central_directory<F: Read + Seek>(f: &mut F, mut visit: impl FnMut(Cow<'_, str>, Entry)) -> io::Result<()> {
+pub(super) fn central_directory<F: Read + Seek>(f: &mut F, mut visit: impl FnMut(Cow<'_, str>, Entry)) -> io::Result<()> {
     #[cfg(windows)]
     let code_page = unsafe { windows_sys::Win32::Globalization::GetACP() };
     #[cfg(not(windows))]
@@ -198,97 +198,4 @@ pub fn split_zip(p: &Path) -> Option<(PathBuf, String)> {
 /// A DOS time as FILETIME ticks (what the file list sorts and shows); 0 for none.
 pub fn dos_to_filetime(t: (u16, u16)) -> u64 {
     from_dos(t).and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() * 10_000_000 + 116_444_736_000_000_000)
-}
-
-/// Unpacks the archive into `out` (created) and gives files and folders their stored times. Stops at the first bad entry.
-/// `total` is told the unpacked size of everything up front; `step` the bytes written in each step (false = stop, "cancelled").
-pub fn extract(archive: &Path, out: &Path, total: impl FnOnce(u64), step: impl FnMut(u64) -> bool) -> Result<(), String> {
-    extract_where(archive, out, |n| Some(n.to_string()), total, step)
-}
-
-/// Only the entries under the given archive paths (files or folders, '/' separated): each lands in `out` under its own name,
-/// with the path above it cut off. Used to take a few things out of an archive that is browsed like a folder.
-pub fn extract_some(archive: &Path, names: &[String], out: &Path) -> Result<(), String> {
-    extract_some_with(archive, names, out, |_| {}, |_| true)
-}
-
-/// `extract_some` with progress: `total` gets the unpacked size once, `step` every chunk (false cancels).
-pub fn extract_some_with(archive: &Path, names: &[String], out: &Path, total: impl FnOnce(u64), step: impl FnMut(u64) -> bool) -> Result<(), String> {
-    let chosen: std::collections::HashSet<&str> = names.iter().map(|s| s.trim_matches('/')).collect();
-    let pick = |n: &str| -> Option<String> {
-        let n = n.replace('\\', "/");
-        let n = n.trim_start_matches('/');
-        let entry = n.trim_end_matches('/');
-        // the entry itself or a folder above it was chosen: look up each of its prefixes
-        let end = entry.match_indices('/').map(|(i, _)| i).chain([entry.len()]).find(|&end| chosen.contains(&entry[..end]))?;
-        Some(n[entry[..end].rfind('/').map_or(0, |i| i + 1)..].to_string())
-    };
-    extract_where(archive, out, pick, total, step)
-}
-
-fn extract_where(archive: &Path, out: &Path, pick: impl Fn(&str) -> Option<String>, total: impl FnOnce(u64), mut step: impl FnMut(u64) -> bool) -> Result<(), String> {
-    let mut f = fs::File::open(archive).map_err(|e| e.to_string())?;
-    let mut entries = vec![];
-    central_directory(&mut f, |name, e| entries.push((name.into_owned(), e))).map_err(|e| e.to_string())?;
-    fs::create_dir_all(out).map_err(|e| e.to_string())?;
-    total(entries.iter().filter(|(name, _)| pick(name).is_some()).map(|(_, e)| e.usize).sum());
-    let mut dirs = vec![];
-    for (name, e) in entries {
-        let Some(rel) = pick(&name) else { continue };
-        let Some(path) = safe_path(out, &rel)? else { continue };
-        if name.ends_with('/') || name.ends_with('\\') {
-            fs::create_dir_all(&path).map_err(|x| format!("{name}: {x}"))?;
-            dirs.push((path, from_dos(e.time)));
-            continue;
-        }
-        if e.flags & 1 != 0 {
-            return Err(format!("{name}: {}", winy_common::t!("Зашифрованные файлы не поддерживаются", "encrypted entries are not supported", zh: "暂不支持加密文件", tw: "不支援加密檔案", ja: "暗号化ファイルはサポートされていません", pt: "Entradas criptografadas não são aceitas", cs: "Šifrované položky nejsou podporovány", es: "No se admiten entradas cifradas", de: "Verschlüsselte Einträge werden nicht unterstützt", fr: "Entrées chiffrées non prises en charge", tr: "Şifreli girdiler desteklenmiyor", ko: "암호화된 항목은 지원되지 않습니다", uk: "Зашифровані файли не підтримуються", id: "entri terenkripsi belum didukung")));
-        }
-        let ctx = |x: io::Error| if x.kind() == io::ErrorKind::Interrupted { "cancelled".to_string() } else { format!("{name}: {x}") };
-        let lh = read_at(&mut f, e.offset, 30).map_err(ctx)?;
-        if u32_at(&lh, 0) != 0x0403_4b50 {
-            return Err(format!("{name}: {}", winy_common::t!("Повреждён локальный заголовок", "broken local header", zh: "本地文件头已损坏", tw: "本機檔頭已損毀", ja: "ローカルヘッダーが破損しています", pt: "Cabeçalho local danificado", cs: "Poškozená místní hlavička", es: "Encabezado local dañado", de: "Lokaler Dateikopf beschädigt", fr: "En-tête local endommagé", tr: "Yerel başlık bozuk", ko: "로컬 헤더 손상", uk: "Пошкоджено локальний заголовок", id: "kepala lokal rusak")));
-        }
-        let data = e.offset + 30 + u16_at(&lh, 26) as u64 + u16_at(&lh, 28) as u64;
-        f.seek(SeekFrom::Start(data)).map_err(ctx)?;
-        if let Some(d) = path.parent() {
-            fs::create_dir_all(d).map_err(ctx)?;
-        }
-        let path = unused(path);
-        let mut w = BufWriter::with_capacity(1 << 20, fs::File::create(&path).map_err(ctx)?);
-        let src = io::BufReader::with_capacity(1 << 16, (&mut f).take(e.csize));
-        let (crc, size) = match e.method {
-            0 => {
-                let mut src = src;
-                let (mut crc, mut n, mut buf) = (0u32, 0u64, vec![0u8; 1 << 16]);
-                loop {
-                    let k = src.read(&mut buf).map_err(ctx)?;
-                    if k == 0 {
-                        break;
-                    }
-                    crc = crc32(crc, &buf[..k]);
-                    n += k as u64;
-                    w.write_all(&buf[..k]).map_err(ctx)?;
-                    if !step(k as u64) {
-                        return Err("cancelled".into());
-                    }
-                }
-                (crc, n)
-            }
-            8 => inflate(src, &mut w, &mut step).map_err(ctx)?,
-            m => return Err(format!("{name}: {}", winy_common::tf!("Метод сжатия {m} не поддерживается", "compression method {m} is not supported", zh: "不支持压缩方法 {m}", tw: "不支援壓縮方法 {m}", ja: "圧縮方式 {m} はサポートされていません", pt: "Método de compressão {m} não aceito", cs: "Metoda komprese {m} není podporována", es: "Método de compresión {m} no admitido", de: "Kompressionsmethode {m} wird nicht unterstützt", fr: "Méthode de compression {m} non prise en charge", tr: "{m} sıkıştırma yöntemi desteklenmiyor", ko: "압축 방식 {m}은 지원되지 않습니다", uk: "Метод стиснення {m} не підтримується", id: "metode kompresi {m} belum didukung"))),
-        };
-        let file = w.into_inner().map_err(|x| ctx(x.into_error()))?;
-        if let Some(t) = from_dos(e.time) {
-            let _ = file.set_modified(t);
-        }
-        drop(file);
-        if crc != e.crc || size != e.usize {
-            return Err(format!("{name}: {}", winy_common::t!("Данные повреждены (не совпадает контрольная сумма или размер)", "the data is damaged (checksum or size differs)", zh: "数据已损坏（校验和或大小不符）", tw: "資料已損毀（總和檢查碼或大小不符）", ja: "データが破損しています（チェックサムまたはサイズが不一致）", pt: "Dados danificados (soma de verificação ou tamanho incorreto)", cs: "Poškozená data (nesouhlasí kontrolní součet nebo velikost)", es: "Datos dañados (suma de comprobación o tamaño distinto)", de: "Daten beschädigt (Prüfsumme oder Größe weicht ab)", fr: "Données endommagées (somme de contrôle ou taille incorrecte)", tr: "Veri bozuk (sağlama toplamı veya boyut farklı)", ko: "데이터 손상(체크섬 또는 크기 불일치)", uk: "Дані пошкоджено (контрольна сума або розмір не збігається)", id: "datanya rusak (checksum atau ukuran berbeda)")));
-        }
-    }
-    for (p, t) in dirs.into_iter().rev().filter_map(|(p, t)| Some((p, t?))) {
-        set_mtime(&p, t); // last and deepest first: writing into a folder changes its time
-    }
-    Ok(())
 }

@@ -156,8 +156,7 @@ pub(crate) fn restore(path: String) {
             System::Threading::{INFINITE, WaitForSingleObject},
             UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW},
         };
-        let exe = std::path::PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_default()).join(r"Windows Defender\MpCmdRun.exe");
-        let (verb, exe, args) = (wide("runas"), wide(&exe.to_string_lossy()), wide(&format!("-Restore -FilePath {}", quote_win_arg(&path))));
+        let (verb, exe, args) = (wide("runas"), wide(&tool().to_string_lossy()), wide(&format!("-Restore -FilePath {}", quote_win_arg(&path))));
         let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
         info.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
         info.fMask = SEE_MASK_NOCLOSEPROCESS;
@@ -173,6 +172,10 @@ pub(crate) fn restore(path: String) {
     });
 }
 
+pub(super) fn tool() -> std::path::PathBuf {
+    std::path::PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_default()).join(r"Windows Defender\MpCmdRun.exe")
+}
+
 /// Runs MpCmdRun in the background, one at a time, and says in the bottom bar how it ended.
 pub(crate) fn defender(args: Vec<String>) {
     if BUSY.swap(true, SeqCst) {
@@ -183,15 +186,12 @@ pub(crate) fn defender(args: Vec<String>) {
     }
     std::thread::spawn(move || {
         use std::os::windows::process::CommandExt;
-        let exe = std::path::PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_default()).join(r"Windows Defender\MpCmdRun.exe");
-        let scan = args[0] == "-Scan";
-        let mark = if scan { history::mark() } else { None };
-        let ok = std::process::Command::new(exe).args(&args).creation_flags(NO_WINDOW).status().is_ok_and(|s| s.success());
-        let text = if scan {
-            let text = history::said(ok, history::after(mark));
+        let text = if args[0] == "-Scan" {
+            let (ok, found) = history::scan(&args);
+            let text = history::said(ok, found);
             *history::LAST.lock().unwrap() = Some(text.clone());
             text
-        } else if ok {
+        } else if std::process::Command::new(tool()).args(&args).creation_flags(NO_WINDOW).status().is_ok_and(|s| s.success()) {
             t!("Вирусные базы обновлены", "Virus definitions updated", ja: "ウイルス定義を更新しました", pt: "Definições de vírus atualizadas", zh: "病毒定义已更新", es: "Definiciones de virus actualizadas", de: "Virendefinitionen aktualisiert", fr: "Définitions de virus à jour", tr: "Virüs tanımları güncellendi", tw: "病毒定義已更新", ko: "바이러스 정의를 업데이트했습니다", uk: "Вірусні бази оновлено", id: "Definisi virus diperbarui").into()
         } else {
             history::failed().into()

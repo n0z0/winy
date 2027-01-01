@@ -87,8 +87,9 @@ fn found(xml: &str) -> Found {
     for event in xml.split("<Event ").skip(1) {
         match number(event, "EventID") {
             Some(1001) => ended = true,
-            // 1117 is what was done about one, maybe an older one; 3 to 5: seen by real-time protection meanwhile, not by the scan
-            Some(1116) if !matches!(data(event, "Source ID").as_str(), "3" | "4" | "5") => {
+            // 1117 is what was done about one, maybe an older one. Whichever part of Defender saw it: real-time protection can be
+            // there first, when the scan opens the file
+            Some(1116) => {
                 let id = data(event, "Detection ID");
                 if !id.is_empty() && !ids.contains(&id) {
                     ids.push(id);
@@ -115,13 +116,36 @@ fn query(which: &str, most: u32) -> Option<String> {
     Some(String::from_utf16_lossy(&wide))
 }
 
+/// What MpCmdRun itself says: "Scanning C:\x found 1 threats." None: nothing of that kind.
+fn printed(out: &str) -> Option<usize> {
+    out.to_lowercase().split("found ").skip(1).filter_map(|s| s.split_once(" threat")?.0.trim().parse().ok()).max()
+}
+
+/// The log can lack one that it has already, or that comes late: then the program's own words count.
+fn both(log: Found, printed: Option<usize>) -> Found {
+    match (log, printed.unwrap_or(0)) {
+        (log, 0) => log,
+        (Found::Some(n), m) => Found::Some(n.max(m)),
+        (_, m) => Found::Some(m),
+    }
+}
+
+/// Runs a scan to its end: whether its exit code was 0, and what it found.
+pub(super) fn scan(args: &[String]) -> (bool, Found) {
+    use std::os::windows::process::CommandExt;
+    let mark = mark();
+    let out = std::process::Command::new(super::defender::tool()).args(args).creation_flags(NO_WINDOW).output();
+    let (ok, text) = out.map_or((false, String::new()), |o| (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned()));
+    (ok, both(after(mark), printed(&text)))
+}
+
 /// The number of the newest event: what a scan adds is above it. By number, since a clock can jump.
-pub(super) fn mark() -> Option<u64> {
+fn mark() -> Option<u64> {
     query("*", 1).map(|xml| number(&xml, "EventRecordID").unwrap_or(0))
 }
 
 /// What came after `mark`. The log can be a moment late: asked until it says the same twice.
-pub(super) fn after(mark: Option<u64>) -> Found {
+fn after(mark: Option<u64>) -> Found {
     let Some(mark) = mark else { return Found::Unknown };
     let mut last = Found::Unknown;
     for _ in 0..6 {
@@ -249,7 +273,13 @@ mod tests {
         assert_eq!(found(&end), Found::Nothing);
         assert_eq!(found(&(event(1117, "1", "Quarantine") + &end + &event(1116, "1", "") + &event(1116, "2", ""))), Found::Some(2));
         let live = event(1116, "3", "").replace("<EventData>", "<EventData><Data Name='Source ID'>3</Data>");
-        assert_eq!(found(&(event(1117, "1", "Quarantine") + &live + &end)), Found::Nothing, "an older one, and one of real-time protection");
+        assert_eq!(found(&(event(1117, "1", "Quarantine") + &live + &end)), Found::Some(1), "an older one, and one that real-time protection saw first");
+        assert_eq!(found(&(event(1117, "1", "Quarantine") + &end)), Found::Nothing);
+        let out = |s: &str| printed(&format!("Scan starting...\r\nScan finished.\r\nScanning C:\\a found {s} threats.\r\n"));
+        assert_eq!((out("1"), out("no"), printed("Scan finished."), out("12")), (Some(1), None, None, Some(12)));
+        for (log, out, what) in [(Found::Nothing, Some(1), Found::Some(1)), (Found::Unknown, Some(2), Found::Some(2)), (Found::Some(3), Some(1), Found::Some(3)), (Found::Nothing, None, Found::Nothing), (Found::Unknown, None, Found::Unknown)] {
+            assert_eq!(both(log, out), what, "{log:?} {out:?}");
+        }
         assert_eq!((found(""), found(&event(1000, "", ""))), (Found::Unknown, Found::Unknown), "the end of the scan is missing");
         assert_eq!(number(&end, "EventRecordID"), Some(77));
         let none = said(true, Found::Nothing);
@@ -285,12 +315,10 @@ mod tests {
         let (dir, want) = (std::env::var("WINY_SCAN").unwrap(), std::env::var("WINY_FOUND").unwrap());
         let before = mark();
         assert!(before.is_some_and(|m| m > 0), "{before:?}");
-        let exe = std::path::PathBuf::from(std::env::var_os("ProgramFiles").unwrap()).join(r"Windows Defender\MpCmdRun.exe");
-        let ok = std::process::Command::new(exe).args(["-Scan", "-ScanType", "3", "-File", &dir]).status().unwrap().success();
-        let found = after(before);
+        let (ok, found) = scan(&["-Scan", "-ScanType", "3", "-File", &dir].map(String::from));
         println!("{}", said(ok, found));
-        let did = query("*[System[(EventID=1116 or EventID=1117)]]", 4).unwrap_or_default();
-        did.split("<Event ").skip(1).for_each(|e| println!("{:?}: action {} is {}", number(e, "EventID"), data(e, "Action ID"), data(e, "Action Name")));
+        let did = query(&format!("*[System[EventRecordID>{}]]", before.unwrap()), 20).unwrap_or_default();
+        did.split("<Event ").skip(1).for_each(|e| println!("{:?}: source {}, action {} is {}", number(e, "EventID"), data(e, "Source ID"), data(e, "Action ID"), data(e, "Action Name")));
         assert_eq!((ok, format!("{found:?}")), (true, want));
         let now = wmi_first(&wmi_connect_ns(DEFENDER_NS).unwrap(), "SELECT FullScanEndTime FROM MSFT_MpComputerStatus").unwrap();
         let day = wmi_str(&now, "FullScanEndTime");

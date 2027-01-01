@@ -184,6 +184,13 @@ mod tests {
             let ok = std::process::Command::new("icacls").arg(&closed).args(["/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F"]).output().unwrap();
             assert!(ok.status.success());
             let try_it = |n: &str| std::fs::write(closed.join(n), "x").map_err(|e| e.kind());
+            let said = |p: &Path| String::from_utf8_lossy(&std::process::Command::new("icacls").arg(p).output().unwrap().stdout).replace(['\r', '\n'], " / ");
+            println!("FOLDER {} ICACLS {}", said(&closed), String::from_utf8_lossy(&ok.stdout));
+            let first = write(&closed.join("one.txt"), "x");
+            println!("WRITE {first:?} FILE {}", said(&closed.join("one.txt")));
+            let bare = as_the_user(|| std::fs::write(closed.join("bare.txt"), "x"));
+            println!("BARE {bare:?} FILE {}", said(&closed.join("bare.txt")));
+            println!("admin inside {:?}", as_the_user(|| Ok(unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() })));
             assert_eq!(write(&closed.join("one.txt"), "x").unwrap_err().kind(), io::ErrorKind::PermissionDenied);
             as_the_user(|| {
                 assert_eq!(try_it("two.txt"), Err(io::ErrorKind::PermissionDenied));

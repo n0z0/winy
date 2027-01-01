@@ -2,6 +2,7 @@
 //! sleeps until Windows says that one of those places changed: no polling. Windows' and Winy's own are told like any other.
 use super::*;
 
+mod back;
 mod mismatch;
 
 use std::{sync::Mutex, time::Duration};
@@ -101,10 +102,15 @@ unsafe fn look(bar: HWND, plain: bool, tasks: bool) {
     if tasks {
         now.extend(autoruns::tasks().unwrap_or_default());
     }
-    let odd = mismatch::look(&now, plain && tasks);
+    let back = back::look(&now);
+    let again = |e: &Entry| back.iter().any(|b| b.name == e.name);
+    let mut odd = mismatch::look(&now, plain && tasks);
     let mut new = autoruns::first_seen(&now);
-    new.retain(|e| !odd.iter().any(|o| o.file.eq_ignore_ascii_case(&e.file))); // told once, with what weighs more
-    let mut list: Vec<Notice> = odd.iter().map(|e| Notice { command: e.command.clone(), how: e.how(), by: signature::Trust::Mismatch.code(), ..Notice::new(Kind::Mismatch, &e.name, &e.file) }).collect();
+    new.retain(|e| !again(e) && !odd.iter().any(|o| o.file.eq_ignore_ascii_case(&e.file))); // told once, with what weighs more
+    odd.retain(|e| !again(e));
+    let wrong = |e: &Entry| Notice { command: e.command.clone(), how: e.how(), by: signature::Trust::Mismatch.code(), ..Notice::new(Kind::Mismatch, &e.name, &e.file) };
+    let mut list: Vec<Notice> = odd.iter().map(wrong).collect();
+    list.extend(back.iter().map(|e| Some(noticed(e)).filter(|n| n.by != signature::Trust::Mismatch.code()).unwrap_or_else(|| wrong(e))));
     list.extend(new.iter().map(noticed));
     if !list.is_empty() {
         notices::add(&list); // kept, whether it can be shown now or not

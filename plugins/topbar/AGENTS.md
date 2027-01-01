@@ -101,8 +101,8 @@ The taskbar replacement. `main.rs` declares modules, Win+X tables, and `main`, w
 | `tray_icon.rs` | The rule for a tray icon update (NIF_ICON), kept free of Windows types so it can be tested on any host. |
 | `contacts/` | which program contacts which address and how much it sends, from Windows' own event trace (`etw.rs`), every program alike, whoever signed it; `who.rs` names the program. What a person visits in a browser is left out |
 | `noticed.rs` | notices about other programs: a click opens their page in Settings, a mark in the tray stays until it was looked at. Every one is kept with `common::notices::add`. One is on the screen at a time: `tell` says no while another is there or the PC is quiet, and the caller asks again after `later()` |
-| `autoruns.rs`, `autoruns/mismatch.rs` | the notice when something new starts by itself (`common::autoruns`), and when the signature of what starts does not fit its file: looked at in the background, told after a second look a minute later |
-| `exclusions.rs` | the notice when Defender is told not to check something dangerous (`common::exclusions`); waits on the registry, only in a bar that runs as administrator |
+| `autoruns.rs`, `autoruns/{mismatch,back}.rs` | the notice when something new starts by itself (`common::autoruns`), when a task that was switched off in Settings is on again, and when the signature of what starts does not fit its file: looked at in the background, told after a second look a minute later |
+| `exclusions.rs` | the notice when Defender is told not to check something dangerous (`common::exclusions`); waits on the registry, only in a bar that runs as administrator. What was taken out and comes back is told again |
 | `sensors.rs` | the dot in the tray while the camera or microphone is in use, the notice of a first use (`common::sensors`) |
 | `updates.rs` | Winy's own updates: the green mark while one waits, goes in, or programs still run the old version; a click runs `Winy.exe autoupdate all`, a right-click lists what else there is |
 | `upload_guard.rs` | the notice before a file goes to a public site; the rule and the list are in `common::upload_guard` |

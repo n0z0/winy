@@ -2,6 +2,10 @@
 //! anything else, and it stays when the malware is gone. The rule is pure; `local` reads the registry, for administrators only.
 use crate::{inside::inside, known, launch, reg, t, tf};
 
+mod gone;
+
+pub use gone::Gone;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum List {
     Path,
@@ -59,9 +63,9 @@ impl Places {
     }
 
     /// Defender reads these names as the system account, not as the person.
-    fn named(&self) -> [(&'static str, String); 8] {
+    fn named(&self) -> [(&'static str, String); 10] {
         let drive = self.windows.get(..2).unwrap_or("c:").to_string();
-        [("%systemdrive%", drive), ("%systemroot%", self.windows.clone()), ("%windir%", self.windows.clone()), ("%programfiles%", self.programs[0].clone()), ("%programfiles(x86)%", self.programs[1].clone()), ("%programdata%", self.data.clone()), ("%allusersprofile%", self.data.clone()), ("%temp%", format!(r"{}\temp", self.windows))]
+        [("%systemdrive%", drive), ("%systemroot%", self.windows.clone()), ("%windir%", self.windows.clone()), ("%programfiles%", self.programs[0].clone()), ("%programfiles(x86)%", self.programs[1].clone()), ("%programdata%", self.data.clone()), ("%allusersprofile%", self.data.clone()), ("%temp%", format!(r"{}\temp", self.windows)), ("%tmp%", format!(r"{}\temp", self.windows)), ("%public%", format!(r"{}\public", self.users))]
     }
 }
 
@@ -94,13 +98,54 @@ fn plain(value: &str, at: &Places) -> String {
     }
 }
 
+/// The parts of a profile where malware lives.
+const PARTS: [&[&str]; 6] = [&[], &["appdata"], &["appdata", "local"], &["appdata", "locallow"], &["appdata", "roaming"], &["appdata", "local", "temp"]];
+
+/// `*` and `?` in one part of a path.
+fn fits(pattern: &str, text: &str) -> bool {
+    let (p, t): (Vec<char>, Vec<char>) = (pattern.chars().collect(), text.chars().collect());
+    let (mut i, mut j, mut star) = (0, 0, None);
+    while j < t.len() {
+        match (p.get(i), star) {
+            (Some('*'), _) => {
+                star = Some((i, j));
+                i += 1;
+            }
+            (Some(&c), _) if c == '?' || c == t[j] => (i, j) = (i + 1, j + 1),
+            (_, Some((s, k))) => {
+                (i, j) = (s + 1, k + 1); // the last `*` takes one more
+                star = Some((s, k + 1));
+            }
+            _ => return false,
+        }
+    }
+    p[i..].iter().all(|&c| c == '*')
+}
+
+/// A `*` stands for one folder. The profile in the list has a name that nobody has, so that only a real `*` finds it: C:\*\Build
+/// is somebody's folder for building, not a profile.
+fn wide_pattern(p: &str, at: &Places) -> bool {
+    let profiles = PARTS.iter().map(|part| [&[at.users.as_str(), "\u{1}winy"][..], *part].concat().join("\\"));
+    let parts: Vec<&str> = p.split('\\').collect();
+    at.wide().into_iter().chain(profiles).any(|dir| {
+        let dir: Vec<&str> = dir.split('\\').collect();
+        parts.len() <= dir.len() && parts.iter().zip(&dir).all(|(a, b)| fits(a, b))
+    })
+}
+
 /// A whole drive, a folder of Windows or around one, or somebody's whole profile or the parts of it where malware lives.
 fn wide(p: &str, at: &Places) -> bool {
+    // every program in a folder is the folder
+    let p = p.rsplit_once('\\').filter(|(dir, last)| dir.contains('\\') && last.strip_prefix("*.").is_some_and(|e| TYPES.contains(&e))).map_or(p, |x| x.0);
     if p.len() == 2 && p.ends_with(':') || p == "*" || !p.is_empty() && at.wide().iter().any(|inner| inside(inner, p)) {
         return true;
     }
+    if p.contains(['*', '?']) && wide_pattern(p, at) {
+        return true;
+    }
     let Some(rest) = p.strip_prefix(at.users.as_str()).and_then(|r| r.strip_prefix('\\')) else { return false };
-    matches!(rest.split('\\').skip(1).collect::<Vec<_>>()[..], [] | ["appdata"] | ["appdata", "local" | "locallow" | "roaming"] | ["appdata", "local", "temp"])
+    let part: Vec<&str> = rest.split('\\').skip(1).collect();
+    PARTS.contains(&part.as_slice())
 }
 
 /// The name under which a dangerous one is remembered; None: nothing to say about it.
@@ -110,7 +155,8 @@ pub fn risk(list: List, value: &str, at: &Places) -> Option<String> {
         List::Path => (wide(&p, at), p),
         List::Process => {
             let exe = p.rsplit('\\').next().unwrap_or("").to_string();
-            if PROGRAMS.contains(&exe.as_str()) { (true, exe) } else { (wide(&p, at), p) }
+            let some = !p.contains('\\') && p.contains(['*', '?']) && PROGRAMS.iter().any(|n| fits(&p, n));
+            if some { (true, p) } else if PROGRAMS.contains(&exe.as_str()) { (true, exe) } else { (wide(&p, at), p) }
         }
         List::Extension => {
             let e = p.trim_start_matches(['*', '.']).to_string();
@@ -132,9 +178,12 @@ pub struct Entry {
 const KEY: &str = r"HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions";
 const POLICY: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Windows Defender\Exclusions";
 
-/// To wait for a change of them.
-pub fn keys() -> [&'static str; 2] {
-    [KEY, POLICY]
+/// To wait for a change of them, with all below. The key for policies is often not there: the one above it is.
+pub const WATCH: [&str; 2] = [KEY, r"HKLM\SOFTWARE\Policies\Microsoft"];
+
+/// Whether `local` has all of Defender's own: false without administrator rights, or when Windows hides them from administrators.
+pub fn readable() -> bool {
+    LISTS.iter().all(|l| reg::exists(&format!(r"{KEY}\{}", l.3), None))
 }
 
 /// All of them. Empty also for a program without administrator rights: Windows does not show them to it.
@@ -238,19 +287,37 @@ mod tests {
         for v in [r"D:\", r"C:\Users", r"C:\Users\*", r"C:\Users\joe", r"C:\Users\joe\AppData", r"C:\Users\joe\AppData\Roaming\", r"C:\Users\joe\AppData\Local\Temp", "%windir%", r"C:\Windows\System32", r"C:\ProgramData", r"C:\Program Files", r"C:\Program Files (x86)", "%TEMP%", "*"] {
             assert!(risk(List::Path, v, &at).is_some(), "{v}");
         }
+        for v in [
+            r"C:\*\*\AppData\Roaming", r"C:\Users\*\AppData\Roaming\*.exe", r"C:\Users\joe\AppData\Roaming\*.exe", r"C:\Windows\System32\*.dll", r"C:\Us*", r"C:\*\System32", r"?:\", "%PUBLIC%", r"%TMP%\",
+        ] {
+            assert!(risk(List::Path, v, &at).is_some(), "{v}");
+        }
+        for v in [r"C:\*\Build", r"C:\*\node_modules", r"C:\*.exe", r"C:\Dev\*.exe", r"C:\Users\joe\Documents\*.exe", r"C:\Users\*\.cargo", r"D:\*\bin", r"C:\Users\joe\AppData\Roaming\*.log"] {
+            assert_eq!(risk(List::Path, v, &at), None, "{v}");
+        }
         for v in [r"C:\Dev", r"E:\Games", r"C:\Users\joe\Documents", r"C:\Users\joe\.cargo", r"C:\Users\joe\AppData\Local\npm-cache", r"C:\Program Files\Winy", r"C:\Program Files\Epic Games", r"C:\ProgramData\x", r"D:\Steam\steamapps\common", "%userprofile%", r"C:\Win", ""] {
             assert_eq!(risk(List::Path, v, &at), None, "{v}");
         }
     }
 
     #[test]
+    fn a_star_takes_any_letters() {
+        for (p, t) in [("*", ""), ("*", "abc"), ("a*c", "abbc"), ("*b*", "abc"), ("?b?", "abc"), ("a*b*c", "aXbXbc"), ("", "")] {
+            assert!(fits(p, t), "{p} {t}");
+        }
+        for (p, t) in [("", "a"), ("?", ""), ("a*c", "abcd"), ("*b", "abc"), ("??", "a"), (&"*a".repeat(40), &"a".repeat(39))] {
+            assert!(!fits(p, t), "{p} {t}");
+        }
+    }
+
+    #[test]
     fn programs_and_types_that_malware_uses_are_found() {
         let at = at();
-        for v in ["powershell.exe", "AddInProcess.exe", r"C:\Windows\System32\cmd.exe", "MSBuild.EXE", r"C:\Users\*", "*"] {
+        for v in ["powershell.exe", "AddInProcess.exe", r"C:\Windows\System32\cmd.exe", "MSBuild.EXE", r"C:\Users\*", "*", "*.exe", "power*.exe", r"C:\Windows\System32\*.exe"] {
             assert!(risk(List::Process, v, &at).is_some(), "{v}");
         }
         assert_eq!(risk(List::Process, r"C:\Windows\System32\cmd.exe", &at), risk(List::Process, "CMD.exe", &at), "told once");
-        for v in ["cargo.exe", "rustc.exe", "devenv.exe", "game.exe", r"C:\Program Files\App\app.exe"] {
+        for v in ["cargo.exe", "rustc.exe", "devenv.exe", "game.exe", r"C:\Program Files\App\app.exe", r"C:\Dev\bin\*.exe", "rust*.exe"] {
             assert_eq!(risk(List::Process, v, &at), None, "{v}");
         }
         assert!(["exe", ".EXE", "*.ps1"].iter().all(|v| risk(List::Extension, v, &at).is_some()));

@@ -1,7 +1,7 @@
 //! "What starts by itself": every program, service and task that starts without the user, who signed it, and what is worth a look.
 use super::*;
 use std::{collections::HashMap, sync::atomic::Ordering::SeqCst, time::{Duration, Instant, SystemTime}};
-use winy_common::{autoruns::{self, Entry, Source}, signature::{Trust, check}};
+use winy_common::{autoruns::{self, Entry, Source}, inside::inside, signature::{Trust, check}};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Group {
@@ -48,7 +48,7 @@ pub(super) fn group(trust: &Trust, tool: bool, winy: bool) -> Group {
 /// The folders of Winy's programs, below Program Files where only an administrator can write.
 fn winy_folders() -> Vec<String> {
     let known = winy_common::install::installed_components().into_iter().flat_map(|(id, _)| winy_common::install::component_exe_paths(id)).chain([crate::rows::winy_exe()]);
-    known.filter_map(|p| Some(format!(r"{}\", p.parent()?.display()).to_lowercase())).collect()
+    known.filter_map(|p| Some(p.parent()?.display().to_string())).collect()
 }
 
 fn windir() -> String {
@@ -59,17 +59,23 @@ fn windir() -> String {
 type Checked = HashMap<(String, Option<SystemTime>, u64), Trust>;
 
 fn judge(entry: Entry, ours: &[String], windir: &str, checked: &mut Checked) -> Seen {
-    let trust = if entry.file.is_empty() || entry.file.contains('%') {
-        Trust::Unknown
-    } else {
-        let meta = std::fs::metadata(&entry.file).ok();
-        let key = (entry.file.to_lowercase(), meta.as_ref().and_then(|m| m.modified().ok()), meta.map_or(0, |m| m.len()));
-        checked.entry(key).or_insert_with(|| check(&entry.file)).clone()
+    let mut ask = |file: &str| {
+        if file.is_empty() || file.contains('%') {
+            return Trust::Unknown;
+        }
+        let meta = std::fs::metadata(file).ok();
+        let key = (file.to_lowercase(), meta.as_ref().and_then(|m| m.modified().ok()), meta.map_or(0, |m| m.len()));
+        checked.entry(key).or_insert_with(|| check(file)).clone()
     };
+    let trust = ask(&entry.file);
     let tool = autoruns::runs_something_else(&entry.command, windir);
-    let file = entry.file.to_lowercase();
-    let winy = ours.iter().any(|d| file.starts_with(d));
-    let off = matches!(entry.source, Source::Task | Source::Timed) && task_off::may(&entry.name, &entry.file, &trust, tool, winy, windir);
+    let own = |file: &str| ours.iter().any(|d| inside(file, d));
+    let (task, winy) = (matches!(entry.source, Source::Task | Source::Timed), own(&entry.file));
+    let off = task
+        && match autoruns::class_of_pc(&entry.command).filter(|f| !f.eq_ignore_ascii_case(&entry.file)) {
+            Some(file) => task_off::may(&entry.name, &file, &ask(&file), tool, own(&file), windir),
+            None => task_off::may(&entry.name, &entry.file, &trust, tool, winy, windir),
+        };
     Seen { group: group(&trust, tool, winy), entry, trust, tool, off }
 }
 
@@ -81,6 +87,7 @@ pub(super) fn may_switch(path: &str) -> bool {
 
 /// The task was switched: its row goes at once, the rest follows.
 pub(super) fn changed(path: &str) {
+    task_off::forget(path);
     if let Some((_, list, _)) = LIST.lock().unwrap().as_mut() {
         list.retain(|s| !(s.off && s.entry.name == path));
     }

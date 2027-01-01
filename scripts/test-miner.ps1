@@ -1,7 +1,7 @@
 # A PC like the one of a report, on a throwaway machine: before Winy's new version came, a task ran a program with a copied
 # signature from AppData every three minutes with the highest rights, and Defender was told not to check powershell.exe,
-# AddInProcess.exe and the whole drive. The last release says nothing about it, which is noted. The new one tells each once, and the
-# task and the exclusions can be switched off and put back. The program here is only where.exe.
+# AddInProcess.exe and the whole drive. v0.8.52 says nothing about it. The new one tells each once, and the task and the exclusions
+# can be switched off and put back; what comes back is told again. The program here is only where.exe, and it is never started.
 $ErrorActionPreference = 'Stop'
 trap { Write-Host "::error title=miner::$_ (line $($_.InvocationInfo.ScriptLineNumber))%0A$($bad -join '%0A')%0A$(Install-Log 8)"; exit 1 }
 . "$PSScriptRoot\test-lib.ps1"
@@ -45,11 +45,13 @@ New-Item -ItemType Directory "$env:APPDATA\winy-test", "$pf\winy-test" -Force | 
 foreach ($f in $up, $guarded) { [IO.File]::WriteAllBytes($f, $odd) }; [IO.File]::WriteAllBytes($fine, $u)
 if ((Get-AuthenticodeSignature $up).Status -ne 'HashMismatch') { throw "the copied signature is $((Get-AuthenticodeSignature $up).Status)" }
 $who = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -RunLevel Highest -LogonType Interactive
-function Task($name, $file) { Register-ScheduledTask -TaskPath '\winy-test\' -TaskName $name -Action (New-ScheduledTaskAction -Execute $file) -Trigger (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 3)) -Principal $who -Force | Out-Null }
+function Task($name, $file) { Register-ScheduledTask -TaskPath '\winy-test\' -TaskName $name -Action (New-ScheduledTaskAction -Execute $file) -Trigger (New-ScheduledTaskTrigger -Once -At (Get-Date).AddDays(1) -RepetitionInterval (New-TimeSpan -Minutes 3)) -Principal $who -Force | Out-Null }
 Task 'Updater' $up; Task 'Other' $guarded; $task = '\winy-test\Updater'
-Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'winy-test' "`"$fine`""
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; if (-not (Test-Path $run)) { New-Item $run -Force | Out-Null } # a new account has none
+Set-ItemProperty $run 'winy-test' "`"$fine`""
 Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction SilentlyContinue
-Add-MpPreference -ExclusionPath 'C:\' -ExclusionProcess 'powershell.exe', 'AddInProcess.exe' -ErrorAction SilentlyContinue; Start-Sleep 5
+Add-MpPreference -ExclusionPath 'C:\' -ExclusionProcess 'powershell.exe', 'AddInProcess.exe' -ErrorAction SilentlyContinue
+$null = Until 60 { (Get-MpComputerStatus -ErrorAction SilentlyContinue).RealTimeProtectionEnabled }
 $mp = Get-MpComputerStatus -ErrorAction SilentlyContinue; $guards = [bool]($mp -and $mp.RealTimeProtectionEnabled)
 $sees = "Defender checks: $guards, tamper protection: $($mp.IsTamperProtected); it leaves out $(@((Get-MpPreference).ExclusionPath) + @((Get-MpPreference).ExclusionProcess) -join ', ')"
 
@@ -57,11 +59,11 @@ $list = "$env:APPDATA\Winy\notices.txt"
 function Told($kind) { @(Get-Content $list -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { ($_ -split "`t")[2] -eq $kind } | ForEach-Object { , ($_ -split "`t") }) }
 function Ours { @(Told 'mismatch').Count + @(Told 'exclusion').Count }
 
-$last = Latest-Release; $old = Join-Path $tmp 'before.exe'
+$last = 'v0.8.52'; $old = Join-Path $tmp 'before.exe'
 Invoke-WebRequest "$releases/download/$last/Winy.exe" -OutFile $old -UseBasicParsing
 foreach ($what in 'topbar', 'rust-settings') { if ((Winy $old 'install', $what, '--yes') -ne 0) { throw $said } }
 Start-Sleep 100
-Write-Host "::notice title=what $last said::$(Ours) notices about it in 100 seconds. $sees"
+Check ((Ours) -eq 0) "$last said nothing in 100 seconds: $sees"
 
 Write-Host '== the new version comes'
 foreach ($what in 'topbar', 'rust-settings') { if ((Winy $new 'update', $what, '--yes') -ne 0) { throw $said } } # install leaves alone what is there
@@ -69,7 +71,7 @@ $settings = "$pf\winy-settings\winy-settings.exe"
 foreach ($f in @("$pf\topbar\topbar.exe", 'topbar.exe'), @($settings, 'winy-settings.exe')) { if ((Get-FileHash $f[0]).Hash -ne (Get-FileHash "$root\payload\$($f[1])").Hash) { throw "$($f[0]) is not the one of this build" } }
 # when a notice was on the screen: from, to
 $t = [Diagnostics.Stopwatch]::StartNew(); $seen = [Collections.Generic.List[string]]::new(); $since = -1; $enough = 0
-while ($t.Elapsed.TotalSeconds -lt 270 -and -not $enough -or $enough -and $t.Elapsed.TotalSeconds -lt $enough) {
+while (($t.Elapsed.TotalSeconds -lt 270 -and -not $enough) -or ($enough -and $t.Elapsed.TotalSeconds -lt $enough)) {
     $tip = [M]::Window('topbar_tip') -ne [IntPtr]::Zero; $now = [int]$t.Elapsed.TotalSeconds
     if ($tip -and $since -lt 0) { $since = $now } elseif (-not $tip -and $since -ge 0) { $seen.Add("$since-$now"); $since = -1 }
     if (-not $enough -and @(Told 'mismatch').Count -and (@(Told 'exclusion').Count -or -not $guards)) { $enough = $now + 45 }
@@ -88,7 +90,7 @@ if ($guards) {
 
 Write-Host '== the bar starts again'
 $before = Ours
-Stop-Process -Name topbar -Force; Start-Sleep 2; Start-ScheduledTask 'topbar'; Start-Sleep 115
+Stop-Process -Name topbar -Force; Start-Sleep 2; Start-ScheduledTask 'topbar'; Start-Sleep 150 # 60 s, and a second look at the file 60 s later
 Check ([bool](Get-Process topbar -ErrorAction SilentlyContinue) -and (Ours) -eq $before) "nothing is told a second time ($before, then $(Ours))"
 
 Write-Host '== switching the task off'
@@ -111,17 +113,28 @@ Write-Host "::notice title=the page::$(($copied -replace '%', '%25') -replace "`
 Check ($one -ne 'Disabled') "one click alone switches nothing off ($one)"
 Check ((State $task) -eq 'Disabled' -and (Kept $task)) "the second click, at $($y - $r.t) of $($r.b - $r.t), does ($(State $task))"
 Stop-Process -Id $p.Id -Force
+# the bar looks at most every 30 seconds
+$null = Enable-ScheduledTask -TaskPath '\winy-test\' -TaskName 'Updater'
+Check (Until 90 { @(Told 'mismatch').Count -eq 2 }) "what switches it on again is told ($(@(Told 'mismatch').Count) notices)"
+Check ((Sec 'task', $task, '0') -eq 0 -and (State $task) -eq 'Disabled' -and (Kept $task)) 'and it can be switched off again'
 Check ((Sec 'task', $task, '1') -eq 0 -and (State $task) -ne 'Disabled' -and -not (Kept $task)) "switched on again ($(State $task))"
 Check ((Sec 'task', $task, '0') -eq 0 -and (State $task) -eq 'Disabled') 'and off without the page'
 $theirs = Get-ScheduledTask -TaskPath '\Microsoft\Windows\*' | Where-Object { $_.State -eq 'Ready' -and $_.Triggers } | Select-Object -First 1
 foreach ($path in "$($theirs.TaskPath)$($theirs.TaskName)", '\topbar') { $was = State $path; Check ((Sec 'task', $path, '0') -eq 1 -and (State $path) -eq $was -and -not (Kept $path)) "$path stays as it is ($was)" }
+# a class of Windows for which this account has another file stays Windows': any program of the account can write that
+$com = Get-ScheduledTask -TaskPath '\Microsoft\Windows\*' | Where-Object { $_.State -ne 'Disabled' -and $_.Triggers -and $_.Actions[0].ClassId -and (Test-Path "HKLM:\SOFTWARE\Classes\CLSID\$($_.Actions[0].ClassId)\InprocServer32") } | Select-Object -First 1
+$key = "HKCU:\Software\Classes\CLSID\$($com.Actions[0].ClassId)\InprocServer32"; New-Item $key -Force | Out-Null; Set-ItemProperty $key '(default)' $fine
+$path = "$($com.TaskPath)$($com.TaskName)"; $was = State $path
+Check ($com -and (Sec 'task', $path, '0') -eq 1 -and (State $path) -eq $was) "$path stays Windows' own ($was)"
+Remove-Item (Split-Path $key) -Recurse -Force
 $null = Disable-ScheduledTask -TaskPath '\winy-test\' -TaskName 'Other'
 Check ((Sec 'task', '\winy-test\Other', '1') -eq 1 -and (State '\winy-test\Other') -eq 'Disabled') 'what somebody else switched off is not switched on'
 
 Write-Host '== Defender checks it again'
 function Out-Of($name) { @((Get-MpPreference).ExclusionProcess) -contains $name }
 Check ((Sec 'excl-rm', 'process', 'powershell.exe') -eq 0 -and -not (Out-Of 'powershell.exe')) 'powershell.exe is checked again'
-Check ((Sec 'excl-add', 'C:\') -eq 1 -and (Sec 'excl-add', 'C:\Users') -eq 1) 'a whole drive and all profiles cannot be left out'
+Check ((Sec 'excl-add', 'C:\') -eq 1 -and (Sec 'excl-add', 'C:\Users') -eq 1 -and (Sec 'excl-add', 'C:\*\*\AppData') -eq 1) 'a whole drive and all profiles cannot be left out'
+Check ((Sec 'excl-rm', 'process', 'cmd.exe') -eq 0) 'one that is not there any more is fine'
 Check ((Sec 'excl-back', 'process', 'cmd.exe') -eq 1 -and -not (Out-Of 'cmd.exe')) 'only what Winy took out is put back'
 if ($guards) {
     $before = @(Told 'exclusion').Count; Add-MpPreference -ExclusionProcess 'powershell.exe'

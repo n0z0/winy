@@ -11,8 +11,13 @@ const TOLD: &str = "autoruns-mismatch.txt";
 const FITS: &str = "autoruns-fits.txt";
 /// An update that was writing the file just then has ended by now.
 const AGAIN: Duration = Duration::from_secs(60);
-const IN_CLOUD: u32 = 0x1000 | 0x40000 | 0x400000; // as in common/src/content.rs: reading it would download it
 const REMOTE: u32 = 4; // DRIVE_REMOTE
+
+/// Reading it would download it. "Offline" alone does not count: everybody can put that on a file of their own (attrib +o) and would
+/// be left out here. A placeholder is a reparse point too, or has the mark that only drivers can set.
+fn in_cloud(attributes: u32) -> bool {
+    attributes & 0x400000 != 0 || attributes & 0x1400 == 0x1400
+}
 
 struct Low;
 
@@ -35,7 +40,7 @@ fn stamped(file: &str) -> Option<String> {
     if unsafe { GetDriveTypeW(wide(&format!(r"{letter}:\")).as_ptr()) } == REMOTE {
         return None;
     }
-    let m = std::fs::metadata(file).ok().filter(|m| m.is_file() && m.file_attributes() & IN_CLOUD == 0)?;
+    let m = std::fs::metadata(file).ok().filter(|m| m.is_file() && !in_cloud(m.file_attributes()))?;
     Some(stamp(file, m.file_size(), m.last_write_time()))
 }
 
@@ -89,6 +94,12 @@ pub(super) fn text(odd: &[Notice]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mark_that_anybody_can_set_hides_nothing() {
+        assert!(!in_cloud(0x20) && !in_cloud(0x1020) && !in_cloud(0x420));
+        assert!(in_cloud(0x1420) && in_cloud(0x400020));
+    }
 
     #[test]
     fn the_notice_names_the_file_and_how_it_runs() {

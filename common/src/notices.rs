@@ -90,6 +90,11 @@ pub(crate) fn local(back: u64) -> String {
     }
 }
 
+/// As in `Notice::at`.
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
 /// The dates of today and yesterday, as they stand in `when`.
 pub fn days() -> (String, String) {
     (local(0)[..10].into(), local(1)[..10].into())
@@ -99,7 +104,7 @@ pub fn add(new: &[Notice]) {
     static WRITING: Mutex<()> = Mutex::new(()); // the bar has a thread for each thing it watches
     let _one = WRITING.lock();
     let Some(p) = file("notices.txt").filter(|_| !new.is_empty()) else { return };
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let now = now_ms();
     let text = with(&std::fs::read_to_string(&p).unwrap_or_default(), new, now, &local(0));
     let _ = p.parent().map(std::fs::create_dir_all);
     let _ = std::fs::write(p, text);

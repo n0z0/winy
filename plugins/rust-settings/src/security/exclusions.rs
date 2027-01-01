@@ -2,7 +2,7 @@
 //! noticed (`common::exclusions`). Taken out with administrator rights, and put back from there too.
 use super::{defender::blocked_text, ops::{dispatch_op, is_admin, valid_exclusion}, wmi::{wmi_mp_exclusion, wmi_str_list}, *};
 use windows::Win32::System::Wmi::IWbemClassObject;
-use winy_common::{exclusions::{self, List, Places, TAKEN, risk}, notices::Notice, reg};
+use winy_common::{exclusions::{self, List, Places, TAKEN, risk}, notices::{self, Notice}, reg};
 
 pub(super) type Listed = Vec<(List, String)>;
 
@@ -23,17 +23,22 @@ fn name(list: List, value: &str) -> String {
     format!("{}|{value}", list.code())
 }
 
-fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
-}
-
-/// As administrator. What is taken out is kept first, so that it can be put back.
+/// As administrator. What is taken out is kept first, so that it can be put back. One that somebody took out already is fine too, and
+/// is not ours to put back.
 pub(super) fn take_out(list: List, value: &str) -> bool {
+    let there = || exclusions::local().into_iter().find(|e| e.list == list && e.value.eq_ignore_ascii_case(value));
+    if exclusions::readable() {
+        match there() {
+            None => return true,
+            Some(e) if e.policy => return false,
+            _ => {}
+        }
+    }
     let name = name(list, value);
-    if !reg::set_text(TAKEN, &name, &now_ms().to_string()) {
+    if !reg::set_text(TAKEN, &name, &notices::now_ms().to_string()) {
         return false;
     }
-    let ok = wmi_mp_exclusion(false, list.property(), value) && !exclusions::local().iter().any(|e| e.list == list && e.value.eq_ignore_ascii_case(value));
+    let ok = wmi_mp_exclusion(false, list.property(), value) && there().is_none();
     if !ok {
         reg::delete_value(TAKEN, &name);
     }
@@ -48,16 +53,20 @@ pub(super) fn put_back(list: List, value: &str) -> bool {
     ok
 }
 
-/// A folder is added only when it leaves the rest of the PC checked.
+/// A folder is added only when it leaves the rest of the PC checked. The window picks a real one: no `*`, no `%name%`.
+fn fine(path: &str) -> bool {
+    !path.contains(['*', '?', '%']) && risk(List::Path, path, &Places::here()).is_none()
+}
+
 pub(super) fn add(path: &str) -> bool {
-    risk(List::Path, path, &Places::here()).is_none() && wmi_mp_exclusion(true, List::Path.property(), path)
+    fine(path) && wmi_mp_exclusion(true, List::Path.property(), path)
 }
 
 pub(crate) fn add_exclusion(path: String) {
     if !valid_exclusion(&path) {
         return;
     }
-    if risk(List::Path, &path, &Places::here()).is_some() {
+    if !fine(&path) {
         return note(too_much().into());
     }
     dispatch_op(SecOp::AddExclusion(path), t!("Исключение добавлено", "Exclusion added", ja: "除外を追加しました", pt: "Exclusão adicionada", zh: "已添加排除项", es: "Exclusión añadida", de: "Ausschluss hinzugefügt", fr: "Exclusion ajoutée", tr: "Dışlama eklendi", tw: "已新增排除項目", ko: "제외 항목이 추가됨", uk: "Виключення додано", id: "Pengecualian ditambahkan").into(), blocked_text());
@@ -65,7 +74,8 @@ pub(crate) fn add_exclusion(path: String) {
 
 pub(crate) fn remove_exclusion(list: List, value: String) {
     if valid_exclusion(&value) {
-        dispatch_op(SecOp::RemoveExclusion(list, value), t!("Исключение удалено", "Exclusion removed", ja: "除外を削除しました", pt: "Exclusão removida", zh: "已移除排除项", es: "Exclusión eliminada", de: "Ausschluss entfernt", fr: "Exclusion supprimée", tr: "Dışlama kaldırıldı", tw: "已移除排除項目", ko: "제외 항목이 제거됨", uk: "Виключення видалено", id: "Pengecualian dihapus").into(), blocked_text());
+        let done = format!("{}: {}", t!("Исключение удалено", "Exclusion removed", ja: "除外を削除しました", pt: "Exclusão removida", zh: "已移除排除项", es: "Exclusión eliminada", de: "Ausschluss entfernt", fr: "Exclusion supprimée", tr: "Dışlama kaldırıldı", tw: "已移除排除項目", ko: "제외 항목이 제거됨", uk: "Виключення видалено", id: "Pengecualian dihapus"), exclusions::text(list, &value));
+        dispatch_op(SecOp::RemoveExclusion(list, value), done, blocked_text());
     }
 }
 
@@ -106,14 +116,20 @@ fn about(n: &Notice, taken: Option<u64>) -> Vec<Row> {
         out.push(Row::Item(t!("Быстрая проверка", "Quick scan", ja: "クイック スキャン", pt: "Verificação rápida", zh: "快速扫描", es: "Examen rápido", de: "Schnellüberprüfung", fr: "Analyse rapide", tr: "Hızlı tarama", tw: "快速掃描", ko: "빠른 검사", uk: "Швидка перевірка", id: "Pindai cepat").into(), String::new(), Cmd::Defender(&["-Scan", "-ScanType", "1"]))); // what hid there is still there
         out.push(Row::Item(put_back_label(&of_notice(n)), String::new(), Cmd::ExclusionBack(list, n.name.clone())));
     } else {
-        out.push(Row::Item(check_again().into(), String::new(), Cmd::RemoveExclusion(list, n.name.clone())));
+        // with its name: the second click is told apart by the label
+        out.push(Row::Item(format!("{}  \u{b7}  {}", check_again(), of_notice(n)), String::new(), Cmd::RemoveExclusion(list, n.name.clone())));
     }
     out
 }
 
 pub(super) fn details(n: &Notice) -> Vec<Row> {
     let taken = List::from_code(&n.how).and_then(|l| reg::get_text(TAKEN, &name(l, &n.name))?.parse().ok());
-    about(n, taken)
+    about(n, taken.filter(|&t| !came_back(n, t, &notices::all())))
+}
+
+/// A later notice says that the same one is there again.
+fn came_back(n: &Notice, taken: u64, all: &[Notice]) -> bool {
+    all.iter().any(|m| m.kind == n.kind && m.how == n.how && m.name.eq_ignore_ascii_case(&n.name) && m.at > taken)
 }
 
 fn why() -> &'static str {
@@ -156,6 +172,12 @@ mod tests {
         }
         let after = about(&n, Some(7));
         assert!(!has(&after, &out) && has(&after, &back) && has(&after, &|c| matches!(c, Cmd::Defender(_))));
+        let other = about(&Notice { name: "cmd.exe".into(), ..n.clone() }, None);
+        let first = |v: &[Row]| v.iter().find_map(|r| if let Row::Item(s, _, Cmd::RemoveExclusion(..)) = r { Some(s.clone()) } else { None });
+        assert!(first(&other).is_some() && first(&other) != first(&about(&n, None)), "a click on one is no click on the other");
+        let later = Notice { at: 9, name: "PowerShell.exe".into(), ..n.clone() };
+        assert!(came_back(&n, 8, &[n.clone(), later.clone()]) && !came_back(&n, 9, &[n.clone(), later]), "told again after it was taken out");
+        assert!(!fine(r"C:\Dev\*") && !fine(r"%TMP%\x") && fine(r"C:\winy dev"));
         let policy = about(&Notice { command: "policy".into(), ..n }, None);
         assert!(!has(&policy, &out) && !has(&policy, &back));
     }

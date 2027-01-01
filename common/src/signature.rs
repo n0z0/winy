@@ -1,7 +1,7 @@
 //! Who signed a file, checked offline: a signature inside the file or in one of Windows' catalogs, where most of its own files are
 //! signed. The name comes from the certificate, not from the file's own "Company" text, which anyone can write.
 use crate::t;
-use std::{os::windows::io::AsRawHandle, ptr::{null, null_mut}};
+use std::{fs::File, io::Seek, os::windows::io::AsRawHandle, ptr::{null, null_mut}};
 use windows_sys::Win32::Security::{
     Cryptography::{Catalog::*, CERT_NAME_SIMPLE_DISPLAY_TYPE, CertGetNameStringW},
     WinTrust::*,
@@ -62,6 +62,7 @@ const NO_FORMAT: u32 = 0x800B_0003;
 const NO_PROVIDER: u32 = 0x800B_0001;
 const BAD_DIGEST: u32 = 0x8009_6010;
 const BAD_MESSAGE: u32 = 0x8009_200D;
+const FILE_ERROR: u32 = 0x8009_2003;
 
 /// What an answer of WinVerifyTrust means. 0x80096011 (malformed) is no mismatch: untouched files get that too.
 fn trust(rc: u32, name: String) -> Trust {
@@ -69,6 +70,8 @@ fn trust(rc: u32, name: String) -> Trust {
         0 => Trust::Signed(name),
         NO_SIGNATURE | NO_FORMAT | NO_PROVIDER => Trust::Unsigned,
         BAD_DIGEST | BAD_MESSAGE => Trust::Mismatch,
+        FILE_ERROR => Trust::Unknown,
+        _ if rc >> 16 == 0x8007 => Trust::Unknown, // an error of Windows, such as a file that is in use: no word about a signature
         _ => Trust::Invalid,
     }
 }
@@ -116,7 +119,8 @@ unsafe fn signer(state: windows_sys::Win32::Foundation::HANDLE) -> String {
 }
 
 /// Looks the file up in Windows' catalogs by its hash.
-unsafe fn catalog(file: &std::fs::File, path: &[u16], algorithm: &str) -> Option<(u32, String)> {
+unsafe fn catalog(mut file: &File, path: &[u16], algorithm: &str) -> Option<(u32, String)> {
+    file.rewind().ok()?; // somebody has read it
     let alg = wide(algorithm);
     unsafe {
         let mut admin = 0isize;
@@ -154,9 +158,9 @@ unsafe fn catalog(file: &std::fs::File, path: &[u16], algorithm: &str) -> Option
     }
 }
 
-/// The signature inside the file.
-fn embedded(path: &[u16]) -> Trust {
-    let mut info = WINTRUST_FILE_INFO { cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32, pcwszFilePath: path.as_ptr(), hFile: null_mut(), pgKnownSubject: null_mut() };
+/// The signature inside the file. Windows gets the open file, so that it looks at the same one as we do.
+fn embedded(file: &File, path: &[u16]) -> Trust {
+    let mut info = WINTRUST_FILE_INFO { cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32, pcwszFilePath: path.as_ptr(), hFile: file.as_raw_handle() as _, pgKnownSubject: null_mut() };
     let mut data = WINTRUST_DATA { dwUnionChoice: WTD_CHOICE_FILE, ..Default::default() };
     data.Anonymous.pFile = &mut info;
     let (rc, name) = unsafe { verify(&mut data) };
@@ -164,7 +168,7 @@ fn embedded(path: &[u16]) -> Trust {
 }
 
 /// What Windows' catalogs say about the file as it is now.
-fn listed(file: &std::fs::File, path: &[u16]) -> Option<Trust> {
+fn listed(file: &File, path: &[u16]) -> Option<Trust> {
     let (rc, name) = ["SHA256", "SHA1"].into_iter().find_map(|a| unsafe { catalog(file, path, a) })?;
     Some(match trust(rc, name) {
         Trust::Mismatch => Trust::Invalid, // it was found by its hash: what is broken is the catalog
@@ -174,25 +178,29 @@ fn listed(file: &std::fs::File, path: &[u16]) -> Option<Trust> {
 
 /// Reads the whole file: call it in a background thread.
 pub fn check(path: &str) -> Trust {
-    let file = match std::fs::File::open(path) {
+    let file = match File::open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Trust::Missing,
         Err(_) => return Trust::Unknown,
     };
     let w = wide(path);
-    match embedded(&w) {
+    match embedded(&file, &w) {
         Trust::Unsigned => listed(&file, &w).unwrap_or(Trust::Unsigned),
         Trust::Mismatch => listed(&file, &w).filter(|t| matches!(t, Trust::Signed(_))).unwrap_or(Trust::Mismatch),
         t => t,
     }
 }
 
-/// Whether the signature inside a file does not fit it; None: it cannot be read. Cheaper than `check`: no catalog is asked about
+/// Whether the signature inside a file does not fit it; None: Windows could not tell. Cheaper than `check`: no catalog is asked about
 /// a file without a signature.
 pub fn mismatch(path: &str) -> Option<bool> {
-    let file = std::fs::File::open(path).ok()?;
+    let file = File::open(path).ok()?;
     let w = wide(path);
-    Some(embedded(&w) == Trust::Mismatch && !matches!(listed(&file, &w), Some(Trust::Signed(_))))
+    match embedded(&file, &w) {
+        Trust::Unknown => None,
+        Trust::Mismatch => Some(!matches!(listed(&file, &w), Some(Trust::Signed(_)))),
+        _ => Some(false),
+    }
 }
 
 #[cfg(test)]
@@ -224,6 +232,9 @@ mod tests {
         }
         for rc in [0x8009_6011, 0x800B_0109, 0x800B_0101, 0x8009_6005] {
             assert_eq!(trust(rc, String::new()), Trust::Invalid, "{rc:x}: malformed, unknown maker, expired");
+        }
+        for rc in [0x8007_0020, 0x8007_03EE, 0x8009_2003] {
+            assert_eq!(trust(rc, String::new()), Trust::Unknown, "{rc:x}: in use, empty, not readable");
         }
         for rc in [NO_SIGNATURE, NO_FORMAT, NO_PROVIDER] {
             assert_eq!(trust(rc, String::new()), Trust::Unsigned);

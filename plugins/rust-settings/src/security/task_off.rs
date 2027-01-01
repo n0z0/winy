@@ -1,10 +1,8 @@
 //! Switching a scheduled task off from "What starts by itself" and "What Winy noticed", and on again. What was switched off here is
 //! kept in HKLM, where only an administrator can write: the elevated helper switches nothing else on.
 use super::{autoruns::{self as page, Group, group, tail}, ops::dispatch_op, *};
-use winy_common::{autoruns::{State, set_task, task_state}, inside::inside, reg, signature::Trust};
-
-/// A value per task, named by its path.
-const OFF: &str = r"HKLM\SOFTWARE\Winy\tasks-off";
+use std::{collections::HashMap, time::{Duration, Instant}};
+use winy_common::{autoruns::{State, TASKS_OFF as OFF, set_task, switched_off, task_state}, inside::inside, reg, signature::Trust};
 
 /// Never what is Windows', Microsoft's or Winy's. The file that runs decides, a name proves nothing: below \Microsoft\ a file
 /// outside the Windows folder that Microsoft did not sign can go too. A tool or a missing file is most likely Windows' own there.
@@ -25,7 +23,7 @@ pub(super) fn apply(path: &str, on: bool) -> bool {
     if task_state(path) == State::Off {
         return true; // somebody else did it: there is nothing to undo here
     }
-    if !page::may_switch(path) || !reg::set_dword(OFF, path, 1) {
+    if !page::may_switch(path) || !reg::set_text(OFF, path, &winy_common::notices::now_ms().to_string()) {
         return false;
     }
     let ok = set_task(path, false);
@@ -42,7 +40,7 @@ pub(super) fn taken_off(path: &str) -> bool {
 
 /// The tasks switched off here that still are. One that is gone or on again is left out.
 pub(super) fn list() -> Vec<String> {
-    reg::values(OFF).into_iter().map(|v| v.0).filter(|p| matches!(task_state(p), State::Off | State::Hidden)).collect()
+    switched_off().into_iter().map(|v| v.0).filter(|p| matches!(task_state(p), State::Off | State::Hidden)).collect()
 }
 
 pub(crate) fn autorun_switch(path: String, on: bool) {
@@ -60,12 +58,60 @@ pub(super) fn rows(off: &[String]) -> Vec<Row> {
     out
 }
 
-/// For a notice about the task `path`. The name is part of the label: the second click is told apart by it.
-pub(super) fn rows_of_one(path: &str) -> Vec<Row> {
-    if taken_off(path) {
-        return vec![Row::State(off_here().into(), String::new(), Tone::Good), Row::Info(still_running().into(), String::new()), Row::Item(format!("{}  \u{b7}  {}", again(), tail(path, 40)), String::new(), Cmd::AutorunSwitch(path.into(), true))];
+/// What Windows said last about the tasks of the notices that are open, and when.
+static STATES: Mutex<Option<HashMap<String, (Instant, State)>>> = Mutex::new(None);
+const FRESH: Duration = Duration::from_secs(10);
+
+/// The state of a task, for a page that is being built: the Task Scheduler takes its time and is asked in the background, then the
+/// page is built again. Hidden until it has answered.
+fn state(path: &str) -> State {
+    let mut guard = STATES.lock().unwrap();
+    let states = guard.get_or_insert_default();
+    let old = states.get(path).copied();
+    let said = old.map_or(State::Hidden, |o| o.1);
+    if old.is_none_or(|o| o.0.elapsed() > FRESH) {
+        states.insert(path.into(), (Instant::now(), said)); // one question at a time
+        let path = path.to_string();
+        std::thread::spawn(move || {
+            let now = task_state(&path);
+            STATES.lock().unwrap().get_or_insert_default().insert(path, (Instant::now(), now));
+            if now != said {
+                ping();
+            }
+        });
     }
-    vec![Row::Item(format!("{}  \u{b7}  {}", label(), tail(path, 40)), String::new(), Cmd::AutorunSwitch(path.into(), false))]
+    said
+}
+
+/// The task was switched: what Windows said before is old.
+pub(super) fn forget(path: &str) {
+    STATES.lock().unwrap().get_or_insert_default().remove(path);
+}
+
+/// For a notice about the task `path`.
+pub(super) fn rows_of_one(path: &str) -> Vec<Row> {
+    rows_for(path, taken_off(path), state(path))
+}
+
+/// The name is part of the label: the second click is told apart by it. This window may not see every task that the bar sees, so one
+/// that is hidden or gone can still be tried.
+fn rows_for(path: &str, taken: bool, state: State) -> Vec<Row> {
+    let name = |what: &str| format!("{what}  \u{b7}  {}", tail(path, 40));
+    let off = Row::Item(name(label()), String::new(), Cmd::AutorunSwitch(path.into(), false));
+    match (taken, state) {
+        (true, State::On) => vec![Row::State(back_on().into(), String::new(), Tone::Todo), off],
+        (true, _) => vec![Row::State(off_here().into(), String::new(), Tone::Good), Row::Info(still_running().into(), String::new()), Row::Item(name(again()), String::new(), Cmd::AutorunSwitch(path.into(), true))],
+        (false, State::Off) => vec![Row::Info(is_off().into(), String::new())],
+        _ => vec![off],
+    }
+}
+
+fn back_on() -> &'static str {
+    t!("Снова включена, хотя её здесь отключили", "On again, although it was switched off here", ja: "ここで無効にしたのに、再び有効になっています", pt: "Ativada de novo, embora tenha sido desativada aqui", zh: "已在此处禁用，但又被启用", es: "Activada de nuevo, aunque se desactivó aquí", de: "Wieder eingeschaltet, obwohl sie hier ausgeschaltet wurde", fr: "Réactivée, alors qu’elle avait été désactivée ici", tr: "Burada kapatıldığı halde yeniden açılmış", tw: "已在此處停用，但又被啟用", ko: "여기서 껐지만 다시 켜졌습니다", uk: "Знову ввімкнена, хоча її тут вимкнули", id: "Aktif lagi, padahal sudah dimatikan di sini")
+}
+
+fn is_off() -> &'static str {
+    t!("Эта задача отключена", "This task is switched off", ja: "このタスクは無効になっています", pt: "Esta tarefa está desativada", zh: "此任务已禁用", es: "Esta tarea está desactivada", de: "Diese Aufgabe ist ausgeschaltet", fr: "Cette tâche est désactivée", tr: "Bu görev kapalı", tw: "此工作已停用", ko: "이 작업은 꺼져 있습니다", uk: "Це завдання вимкнено", id: "Tugas ini sudah dimatikan")
 }
 
 pub(super) fn label() -> &'static str {
@@ -96,6 +142,20 @@ fn not_changed() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_notice_says_what_the_task_is_now() {
+        let what = |taken, state| {
+            let v = rows_for(r"\Up", taken, state);
+            (v.iter().any(|r| matches!(r, Row::State(_, _, Tone::Good))), v.iter().find_map(|r| if let Row::Item(s, _, Cmd::AutorunSwitch(_, on)) = r { Some((*on, s.contains("Up"))) } else { None }))
+        };
+        assert_eq!(what(true, State::Off), (true, Some((true, true))));
+        assert_eq!(what(true, State::On), (false, Some((false, true))), "it came back: nothing green, and it can go again");
+        assert_eq!(what(false, State::Off), (false, None), "somebody else did it");
+        for s in [State::On, State::Hidden, State::Gone] {
+            assert_eq!(what(false, s), (false, Some((false, true))), "{s:?}");
+        }
+    }
 
     #[test]
     fn what_is_windows_or_winys_stays() {

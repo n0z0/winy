@@ -3,13 +3,17 @@
 //! them to nobody else.
 use super::*;
 use std::{sync::Mutex, time::Duration};
-use windows_sys::Win32::System::{Registry::*, Threading::{CreateEventW, INFINITE, WaitForSingleObject}};
+use windows_sys::Win32::{Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT}, System::{Registry::*, Threading::{CreateEventW, INFINITE, WaitForMultipleObjects, WaitForSingleObject}}};
 use winy_common::{exclusions::{self, Entry, List}, notices::{self, Kind, Notice}};
 
 /// After the notices of `autoruns`, which begin at 60 s.
 const AFTER_START: Duration = Duration::from_secs(90);
 /// Several are written in a row: they become one notice.
 const SETTLE: Duration = Duration::from_secs(10);
+const AGAIN: Duration = Duration::from_secs(5);
+/// Asked again whether Defender is back, only while something waits for it: the time doubles, as another antivirus may be there for good.
+const WAIT: Duration = Duration::from_secs(10 * 60);
+const LONGEST: Duration = Duration::from_secs(4 * 60 * 60);
 const SHOWN: usize = 4;
 const DEFENDER: &str = r"root\Microsoft\Windows\Defender";
 
@@ -28,24 +32,39 @@ pub(crate) fn start(bar: HWND) {
 }
 
 unsafe fn watch(bar: HWND) {
-    let event = CreateEventW(null(), 0, 0, null());
-    let mut keys: Vec<HKEY> = vec![];
-    for path in exclusions::keys() {
+    let mut on: Vec<(HKEY, HANDLE)> = vec![];
+    for path in exclusions::WATCH {
         let mut k = null_mut();
         let sub = path.trim_start_matches(r"HKLM\");
         if RegOpenKeyExW(HKEY_LOCAL_MACHINE, wide(sub).as_ptr(), 0, KEY_NOTIFY, &mut k) == 0 {
-            keys.push(k);
+            on.push((k, CreateEventW(null(), 0, 0, null())));
         }
     }
+    let arm = |w: &(HKEY, HANDLE)| _ = RegNotifyChangeKeyValue(w.0, 1, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, w.1, 1);
+    on.iter().for_each(arm); // before the look, so that nothing is missed in between
+    let (events, mut gone, mut wait) = (on.iter().map(|w| w.1).collect::<Vec<_>>(), exclusions::Gone::default(), WAIT);
     loop {
-        // before the look, so that nothing is missed in between
-        let armed = keys.iter().filter(|&&k| RegNotifyChangeKeyValue(k, 1, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, event, 1) == 0).count();
-        look(bar);
-        if armed == 0 {
+        let waits = look(bar, &mut gone);
+        if events.is_empty() {
             return; // the next start looks again
         }
-        WaitForSingleObject(event, INFINITE);
+        let ms = if waits { wait.as_millis() as u32 } else { INFINITE };
+        let hit = WaitForMultipleObjects(events.len() as u32, events.as_ptr(), 0, ms);
+        if hit == WAIT_TIMEOUT {
+            wait = (wait * 2).min(LONGEST);
+            continue;
+        }
+        let hit = hit.wrapping_sub(WAIT_OBJECT_0) as usize;
+        if hit >= on.len() {
+            return;
+        }
+        wait = WAIT;
         std::thread::sleep(SETTLE);
+        for (i, w) in on.iter().enumerate() {
+            if i == hit || WaitForSingleObject(w.1, 0) == WAIT_OBJECT_0 {
+                arm(w);
+            }
+        }
     }
 }
 
@@ -57,17 +76,27 @@ fn defender_checks() -> bool {
     on && !["Passive", "EDR", "Not running"].iter().any(|m| mode.contains(m))
 }
 
-unsafe fn look(bar: HWND) {
-    let now = exclusions::dangerous();
-    if !exclusions::is_news(&now) || !defender_checks() {
-        return; // not remembered: told when Defender is back
+/// True when there is something to tell for which Defender has to be back first.
+unsafe fn look(bar: HWND, gone: &mut exclusions::Gone) -> bool {
+    let mut now = exclusions::dangerous();
+    gone.look(&now);
+    if !exclusions::is_news(&now) {
+        return false;
     }
+    if !defender_checks() {
+        return true; // not remembered
+    }
+    // Settings may be taking one out just now, or putting it back
+    std::thread::sleep(AGAIN);
+    let still = exclusions::dangerous();
+    now.retain(|e| still.iter().any(|s| s.0 == e.0));
     let new: Vec<Notice> = exclusions::untold(&now).iter().map(noticed).collect();
     if !new.is_empty() {
         notices::add(&new); // kept, whether it can be shown now or not
         NEW.lock().unwrap().extend(new);
         PostMessageW(bar, EXCLUSIONS, 0, 0);
     }
+    false
 }
 
 fn noticed(e: &Entry) -> Notice {

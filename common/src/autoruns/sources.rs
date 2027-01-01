@@ -8,13 +8,34 @@ const CV32: &str = r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion";
 const WINLOGON: &str = r"Software\Microsoft\Windows NT\CurrentVersion\Winlogon";
 const SERVICES: &str = r"HKLM\SYSTEM\CurrentControlSet\Services";
 
-fn windir() -> String {
-    std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())
+/// What a name between `%` means. Those of the PC come from Windows: every program of the account can write the environment that
+/// an elevated one gets.
+fn var(name: &str) -> Option<String> {
+    use crate::launch::{program_data_dir, program_files_dir, program_files_x86_dir, windows_dir};
+    match name.to_ascii_lowercase().as_str() {
+        "windir" | "systemroot" => Some(windows_dir()),
+        "systemdrive" => windows_dir().get(..2).map(Into::into),
+        "programfiles" | "programw6432" => Some(program_files_dir()),
+        "programfiles(x86)" => Some(program_files_x86_dir()),
+        "commonprogramfiles" | "commonprogramw6432" => Some(format!(r"{}\Common Files", program_files_dir())),
+        "programdata" | "allusersprofile" => Some(program_data_dir()),
+        _ => std::env::var(name).ok(),
+    }
+}
+
+fn there(path: &str) -> bool {
+    std::path::Path::new(path).is_file()
 }
 
 /// The file behind a command line.
 pub(super) fn file_of(command: &str) -> String {
-    super::resolve(command, &windir(), &|n| std::env::var(n).ok(), &|p| std::path::Path::new(p).is_file())
+    super::resolve(command, &crate::launch::windows_dir(), &var, &there)
+}
+
+/// The same for a task, which starts in the folder `dir`.
+pub(super) fn file_of_task(command: &str, dir: &str) -> String {
+    let file = file_of(command);
+    if file.rsplit('\\').next().is_some_and(|n| n.contains('.')) { file } else { super::command::beside(command, dir, &var, &there).unwrap_or(file) }
 }
 
 pub(super) fn entry(source: Source, name: String, command: String) -> Entry {
@@ -98,6 +119,14 @@ fn service(name: String) -> Option<Entry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_folders_of_the_pc_do_not_come_from_the_environment() {
+        let win = crate::launch::windows_dir();
+        assert_eq!(file_of(r"%WinDir%\System32\x.exe"), format!(r"{win}\System32\x.exe"));
+        assert!(["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "SystemDrive"].iter().all(|n| var(n).is_some_and(|v| v.get(1..2) == Some(":"))));
+        assert_eq!(var("winy no such name"), None);
+    }
 
     #[test]
     fn only_programs_that_start_with_windows() {

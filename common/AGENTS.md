@@ -35,7 +35,7 @@ Use it with `#[macro_use] extern crate winy_common;` at the crate root.
 | `frames.rs` | `frames::next(h, id)`: one `WM_TIMER` after the next screen frame. Use it for animation instead of a 15 / 16 ms `SetTimer` |
 | `sensors.rs` | who used the camera, microphone and location, from Windows' own record; first uses |
 | `autoruns/` (`mod`, `command`, `sources`, `tasks`, `start`, `mismatch`), `signature.rs` | everything that starts by itself, how often and with which rights, and what is new in it; switching a scheduled task off and on; who signed a file, offline, Windows' catalogs included, and whether the signature fits the file (feature `autoruns`) |
-| `exclusions.rs`, `inside.rs` | what Defender is told not to check and which of it is dangerous (only an administrator can read it); whether a file lies in a folder: never compare paths with `starts_with` |
+| `exclusions.rs` (`gone`), `inside.rs` | what Defender is told not to check and which of it is dangerous (only an administrator can read it); whether a file lies in a folder: never compare paths with `starts_with` |
 | `known.rs` | "seen before" lists and on/off files in `%APPDATA%\Winy` |
 | `bait.rs` | trap commands and shortcuts (ClickFix, hidden .lnk lines, icons on strangers' servers): ask `allowed` / `file_allowed` before starting what a person typed or opened |
 | `upload_guard.rs` | public upload sites: the user's list, when a window title calls for a warning, the browser block |

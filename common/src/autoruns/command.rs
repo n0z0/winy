@@ -60,6 +60,17 @@ pub fn resolve(line: &str, windir: &str, var: &dyn Fn(&str) -> Option<String>, e
     [format!(r"{windir}\System32\{named}"), format!(r"{windir}\{named}"), format!(r"{windir}\System32\WindowsPowerShell\v1.0\{named}")].into_iter().find(|p| exists(p)).unwrap_or_default()
 }
 
+/// For a task that names only its program and the folder to start it in, or that leaves `.exe` out: the file, when it is there.
+/// Only on a drive letter: asking for a file on a server would sign in there.
+pub(super) fn beside(line: &str, dir: &str, var: &dyn Fn(&str) -> Option<String>, exists: &dyn Fn(&str) -> bool) -> Option<String> {
+    let (file, _) = split(&expand(line, var));
+    let file = file.trim_start_matches(r"\??\").replace('/', "\\");
+    let path = if file.contains('\\') { file } else { format!(r"{}\{file}", expand(dir.trim().trim_matches('"'), var).replace('/', "\\").trim_end_matches('\\')) };
+    let name = path.rsplit('\\').next().filter(|n| !n.is_empty())?;
+    let path = if name.contains('.') { path } else { path + ".exe" };
+    (path.as_bytes().get(1) == Some(&b':') && exists(&path)).then_some(path)
+}
+
 /// The file is a tool that runs what its arguments say: its own signature says nothing about that.
 /// rundll32 and regsvr32 with a library of Windows itself are Windows' ordinary way of doing things.
 pub fn runs_something_else(line: &str, windir: &str) -> bool {
@@ -107,6 +118,18 @@ mod tests {
         assert_eq!(r(""), "");
         assert_eq!(r(r"%nope%\a.exe"), r"%nope%\a.exe");
         assert_eq!(r("100%"), "");
+    }
+
+    #[test]
+    fn finds_the_file_next_to_the_folder_a_task_starts_in() {
+        let up = r"C:\Users\u\Up\up.exe";
+        let var = |n: &str| (n == "APPDATA").then(|| r"C:\Users\u".to_string());
+        for (line, dir) in [("up.exe", r"C:\Users\u\Up"), ("up", "\"C:/Users/u/Up/\""), ("up.exe /s", r"%APPDATA%\Up\"), (r"C:\Users\u\Up\up", "")] {
+            assert_eq!(beside(line, dir, &var, &|p| p == up).as_deref(), Some(up), "{line} {dir}");
+        }
+        for (line, dir) in [("up.exe", ""), ("up.exe", r"\\server\x"), ("", r"C:\Users\u\Up"), ("down.exe", r"C:\Users\u\Up")] {
+            assert_eq!(beside(line, dir, &var, &|p| p == up || p.starts_with('\\')), None, "{line} {dir}");
+        }
     }
 
     #[test]

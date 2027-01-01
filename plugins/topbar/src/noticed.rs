@@ -15,6 +15,8 @@ const QUIET_MS: u32 = 5 * 60_000;
 thread_local! {
     /// The notice on screen opens the page.
     static LINK: Cell<bool> = const { Cell::new(false) };
+    /// A notice of `tell` is on screen, whether a click opens the page or there is none.
+    static OURS: Cell<bool> = const { Cell::new(false) };
 }
 
 pub(crate) fn is_link() -> bool {
@@ -23,6 +25,7 @@ pub(crate) fn is_link() -> bool {
 
 pub(crate) fn unlink() {
     LINK.set(false);
+    OURS.set(false);
 }
 
 pub(crate) fn asked_for() -> bool {
@@ -41,10 +44,14 @@ pub(crate) unsafe fn again(bar: HWND) {
     }
 }
 
-/// Shows `text` above the clock. False when nothing may be shown now: "do not disturb", a program in full screen, or another
+/// Shows `text` above the clock; what it is about is in `notices` already. True also when the page was opened meanwhile: everything
+/// there is read then, and nothing is left to say. False when nothing may be shown now: "do not disturb", a program in full screen, or another
 /// notice that nobody has had the time to read. It is asked again later.
 pub(crate) unsafe fn tell(bar: HWND, text: String) -> bool {
-    let busy = is_link() && IsWindowVisible(TIPWND.get()) != 0;
+    if notices::unread().is_empty() {
+        return true;
+    }
+    let busy = OURS.get() && IsWindowVisible(TIPWND.get()) != 0;
     let shown = !busy && !quiet::on() && show(bar, text);
     if !shown {
         later(bar);
@@ -59,6 +66,7 @@ unsafe fn show(bar: HWND, text: String) -> bool {
     let shown = show_tip(if more { format!("{text}\n\n{click}") } else { text }, tip_cx(&bar_layout(bar), CLOCK), false);
     if shown {
         LINK.set(more);
+        OURS.set(true);
         SetTimer(bar, 6, SHOWN_MS, None); // timer 6 hides the tip, not while the pointer is on it
     }
     shown

@@ -1,5 +1,5 @@
 //! Scheduled tasks, asked from the Task Scheduler itself (its files are for administrators), and shortcuts.
-use super::{Entry, Source, Start, sources::{entry, file_of}};
+use super::{Entry, Source, Start, sources::{file_of, file_of_task}};
 use crate::{reg, sensors::{DAY, stamp}};
 use windows::Win32::{
     Foundation::{VARIANT_FALSE, VARIANT_TRUE},
@@ -38,7 +38,8 @@ pub(super) fn tags<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
 
 #[derive(Debug, PartialEq)]
 enum Action {
-    Run(String),
+    /// A command line, and the folder it starts in.
+    Run(String, String),
     /// A COM class, by its id.
     Class(String),
 }
@@ -56,7 +57,7 @@ fn parse(xml: &str) -> Option<(Vec<Action>, bool)> {
         .filter_map(|x| {
             let c = text(x, "Command")?;
             let c = if c.contains(' ') && !c.starts_with('"') { format!("\"{c}\"") } else { c };
-            Some(Action::Run(text(x, "Arguments").map_or(c.clone(), |a| format!("{c} {a}"))))
+            Some(Action::Run(text(x, "Arguments").map_or(c.clone(), |a| format!("{c} {a}")), text(x, "WorkingDirectory").unwrap_or_default()))
         })
         .collect();
     out.extend(tags(xml, "ComHandler").into_iter().filter_map(|x| text(x, "ClassId")).map(Action::Class));
@@ -68,12 +69,19 @@ fn date(d: f64) -> String {
     if d < 36_526.0 || d > 2_000_000.0 { String::new() } else { stamp(((d + 109_205.0) * DAY as f64) as u64) }
 }
 
-fn class_file(id: &str) -> String {
-    ["HKCU", "HKLM"]
-        .into_iter()
+/// The library of a COM class, from the first of `roots` that knows it.
+fn class_file(id: &str, roots: &[&str]) -> String {
+    roots
+        .iter()
         .flat_map(|root| ["InprocServer32", "LocalServer32"].map(|s| format!(r"{root}\Software\Classes\CLSID\{id}\{s}")))
         .find_map(|k| reg::get_text(&k, "").filter(|s| !s.is_empty()))
         .map_or(String::new(), |c| file_of(&c))
+}
+
+/// What the whole PC has for the COM class of a task; None: the task runs a program, or only this account knows the class. A
+/// program without administrator rights can put its own file in front of a class of Windows, so this one decides what is Windows'.
+pub fn class_of_pc(command: &str) -> Option<String> {
+    command.starts_with('{').then(|| class_file(command, &["HKLM"])).filter(|f| !f.is_empty())
 }
 
 unsafe fn add(t: &IRegisteredTask, out: &mut Vec<Entry>) -> windows_core::Result<()> {
@@ -88,8 +96,8 @@ unsafe fn add(t: &IRegisteredTask, out: &mut Vec<Entry>) -> windows_core::Result
         let start = Start::read(&xml);
         for a in actions {
             out.push(match a {
-                Action::Run(c) => Entry { last: last.clone(), start, ..entry(source, name.clone(), c) },
-                Action::Class(id) => Entry { source, name: name.clone(), file: class_file(&id), command: id, last: last.clone(), start },
+                Action::Run(c, dir) => Entry { last: last.clone(), start, file: file_of_task(&c, &dir), source, name: name.clone(), command: c },
+                Action::Class(id) => Entry { source, name: name.clone(), file: class_file(&id, &["HKCU", "HKLM"]), command: id, last: last.clone(), start },
             });
         }
     }
@@ -137,6 +145,14 @@ pub fn task_state(path: &str) -> State {
         Err(e) if matches!(e.code().0 as u32, NO_FILE | NO_PATH) => State::Gone,
         Err(_) => State::Hidden,
     }
+}
+
+/// What Settings switched off: a value per task, named by its path, with the time (ms). In HKLM, where only an administrator writes.
+pub const TASKS_OFF: &str = r"HKLM\SOFTWARE\Winy\tasks-off";
+
+/// (path of the task, when)
+pub fn switched_off() -> Vec<(String, String)> {
+    reg::values(TASKS_OFF).into_iter().map(|(path, ty, when)| (path, reg::text(ty, &when).unwrap_or_default())).collect()
 }
 
 /// What one task runs, as `tasks` lists it; empty when it is off, gone or nothing starts it.
@@ -199,7 +215,9 @@ mod tests {
         let xml = r#"<Task><Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers><Actions Context="Author"><Exec id="a"><Command>C:\Program Files\App\up.exe</Command><Arguments>/s &amp; /x</Arguments></Exec><Exec/><ComHandler><ClassId>{AB}</ClassId></ComHandler></Actions></Task>"#;
         let (actions, at_start) = parse(xml).unwrap();
         assert!(at_start);
-        assert_eq!(actions, [Action::Run(r#""C:\Program Files\App\up.exe" /s & /x"#.into()), Action::Class("{AB}".into())]);
+        assert_eq!(actions, [Action::Run(r#""C:\Program Files\App\up.exe" /s & /x"#.into(), String::new()), Action::Class("{AB}".into())]);
+        let dir = xml.replace("</Arguments>", r"</Arguments><WorkingDirectory>C:\A &amp; B</WorkingDirectory>");
+        assert!(matches!(&parse(&dir).unwrap().0[0], Action::Run(_, d) if d == r"C:\A & B"));
         assert!(!parse(&xml.replace("LogonTrigger", "CalendarTrigger")).unwrap().1, "at a time");
         assert_eq!(parse(&xml.replace("<LogonTrigger><Enabled>true</Enabled></LogonTrigger>", "")), None, "only by hand");
         assert_eq!(parse("<Task><Triggers /><Actions/></Task>"), None);

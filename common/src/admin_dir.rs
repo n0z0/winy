@@ -25,7 +25,22 @@ pub fn secure(dir: &Path) -> io::Result<()> {
 
 /// For the shared settings: programs without administrator rights may add files, but the folder is not theirs to replace.
 pub fn share(dir: &Path) -> io::Result<()> {
-    hold(dir, SHARED, false)
+    for _ in 0..3 {
+        hold(dir, SHARED, false)?;
+        // who may add files to a folder may also turn it into a link, as long as it is empty: one file in it nobody else can delete
+        let stone = dir.join("about.txt");
+        if !is_from_admin(&stone) {
+            let _ = aside(&stone);
+            OpenOptions::new().write(true).create_new(true).open(&stone).and_then(|mut f| io::Write::write_all(&mut f, b"The settings that the programs of Winy share.\r\n"))?;
+        }
+        if open(dir, FILE_READ_ATTRIBUTES).and_then(|at| is_plain_dir(&at))? { return Ok(()); }
+    }
+    Err(io::ErrorKind::PermissionDenied.into())
+}
+
+/// False also when there is none.
+pub fn is_from_admin(path: &Path) -> bool {
+    open(path, READ_CONTROL).and_then(|f| owner(&f)).is_ok_and(|(ours, _)| ours)
 }
 
 fn hold(dir: &Path, rights: &str, closed: bool) -> io::Result<()> {
@@ -37,7 +52,7 @@ fn hold(dir: &Path, rights: &str, closed: bool) -> io::Result<()> {
         }
         let at = match open(dir, READ_CONTROL | WRITE_DAC | WRITE_OWNER | FILE_READ_ATTRIBUTES) {
             Ok(at) => at,
-            Err(e) if closed && e.kind() == io::ErrorKind::PermissionDenied => {
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => { // only one that somebody closed to administrators
                 aside(dir)?;
                 continue;
             }
@@ -51,7 +66,11 @@ fn hold(dir: &Path, rights: &str, closed: bool) -> io::Result<()> {
         }
         if ours && (closed_already || !closed) { return Ok(()); }
         rights.give(&at)?;
-        if closed { sweep(dir); }
+        drop(at);
+        if closed && !sweep(dir) { // something is held open: then none of it is used
+            aside(dir)?;
+            continue;
+        }
         return Ok(());
     }
     Err(io::ErrorKind::PermissionDenied.into())
@@ -67,21 +86,18 @@ fn is_plain_dir(at: &File) -> io::Result<bool> {
 }
 
 /// A rename does not follow a link, and nothing of somebody else is lost.
-fn aside(dir: &Path) -> io::Result<()> {
-    let mut to = dir.as_os_str().to_owned();
+fn aside(path: &Path) -> io::Result<()> {
+    let mut to = path.as_os_str().to_owned();
     to.push(format!(".old-{}", crate::install::now_secs()));
-    std::fs::rename(dir, to)
+    std::fs::rename(path, to)
 }
 
-/// While everybody could still add files: what is not from an administrator goes, links without what they lead to.
-fn sweep(dir: &Path) {
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let (path, Ok(m)) = (e.path(), e.metadata()) else { continue };
-        let link = m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0;
-        if !link && open(&path, READ_CONTROL).and_then(|f| owner(&f)).is_ok_and(|(ours, _)| ours) { continue; }
-        // a real folder stays: no name that Winy writes to is one, and it may hold anything
-        let _ = if m.file_attributes() & FILE_ATTRIBUTE_DIRECTORY == 0 { std::fs::remove_file(path) } else if link { std::fs::remove_dir(path) } else { Ok(()) };
-    }
+/// While everybody could still add files: what is not from an administrator, and every link, gets another name. False when one kept its name.
+fn sweep(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|all| all.flatten().all(|e| {
+        let link = e.metadata().is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0);
+        (!link && is_from_admin(&e.path())) || aside(&e.path()).is_ok()
+    }))
 }
 
 /// Administrators, SYSTEM, or the account "Administrator", which makes files in its own name.
@@ -223,6 +239,7 @@ mod tests {
         secure(&dir).unwrap();
         assert_eq!(state(&dir), (true, true));
         assert!(dir.join("ours.txt").is_file() && !dir.join("theirs.txt").exists());
+        assert_eq!(others(&dir).len(), 1, "nothing is lost");
         std::fs::remove_dir_all(room).unwrap();
     }
 
@@ -236,6 +253,9 @@ mod tests {
         icacls(&[&dir.to_string_lossy(), "/setowner", "*S-1-5-32-545", "/Q"]);
         share(&dir).unwrap();
         assert!(state(&dir).0 && dir.join("style.txt").is_file() && others(&room).is_empty());
+        assert!(is_from_admin(&dir.join("about.txt")), "never empty, so nobody can turn it into a link");
+        share(&dir).unwrap();
+        assert!(others(&dir).is_empty());
         std::fs::remove_dir_all(room).unwrap();
     }
 }

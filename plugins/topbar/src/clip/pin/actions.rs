@@ -181,7 +181,9 @@ pub(super) unsafe fn command(h: HWND, id: usize) {
         }
         2 => if let Some(path) = crate::settings::pick_file(h, true, "PNG (*.png)\0*.png\0", "png", "Winy.png") {
             let ptr = GetWindowLongPtrW(h, GWLP_USERDATA) as *const PinState;
-            if !ptr.is_null() && crate::shot::encode((*ptr).bmp, std::path::Path::new(&path), "png") { crate::shot::success(&path); }
+            if ptr.is_null() { return; }
+            if crate::shot::encode((*ptr).bmp, std::path::Path::new(&path), "png") { crate::shot::success(&path); }
+            else { PostMessageW(crate::BAR.load(Relaxed) as HWND, crate::SNIP, 12, 0); }
         },
         3..=5 | 12 => zoom(h, id),
         6 => opacity(h, 0),

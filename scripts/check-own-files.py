@@ -7,25 +7,29 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLACES = ["plugins/topbar/src", "plugins/rtaskmgr-win32/src"]
-WRITES = re.compile(r"\bfs::(write|copy|rename|hard_link|remove_file|remove_dir|remove_dir_all|create_dir|create_dir_all)\(|\bFile::create|\bOpenOptions::new\(\)|write_atomic|SaveImageToFile\(")
+WRITES = re.compile(r"\bfs::(write|copy|rename|hard_link|remove_file|remove_dir|remove_dir_all|create_dir|create_dir_all)\(|\bFile::create|\bOpenOptions::new\(\)|\bFile::options\(\)|\.Save\(|write_atomic|SaveImageToFile\(")
 # file, a part of the line, why
 ALLOWED = [
     ("plugins/topbar/src/shared.rs", "OpenOptions::new().read(true)", "only reads"),
     ("plugins/topbar/src/settings/reset.rs", "std::fs::remove_file(f)", "%ProgramData%"),
     ("plugins/topbar/src/pins/load.rs", "std::fs::copy(source, dest)?", "inside as_the_user"),
+    ("plugins/topbar/src/pins/load.rs", "options().read(true)", "only reads"),
     ("plugins/rtaskmgr-win32/src/boost/", "", "%ProgramData%"),
     ("plugins/rtaskmgr-win32/src/store.rs", "fs::create_dir_all(dir()).and_then", "inside as_the_user"),
 ]
 
 
 def code_lines(text):
-    """Line number and text, without comments and without the tests at the end of a file."""
+    """Line number and text, without comments and without the tests."""
     lines = text.splitlines()
+    tests = False
     for i, line in enumerate(lines):
-        if line.strip() == "#[cfg(test)]" and i + 1 < len(lines) and re.match(r"(pub )?mod \w+ \{", lines[i + 1]):
-            return
-        if not line.lstrip().startswith("//"):
+        if line == "#[cfg(test)]" and i + 1 < len(lines) and re.match(r"(pub )?mod \w+ \{", lines[i + 1]):
+            tests = True
+        if not tests and not line.lstrip().startswith("//"):
             yield i + 1, line
+        if line == "}":
+            tests = False
 
 
 def main():

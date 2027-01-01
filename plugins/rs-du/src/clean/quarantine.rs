@@ -30,6 +30,7 @@ pub(super) fn quarantine(p: &Path, stamp: u64, n: usize) -> bool {
     if fs::create_dir_all(&root).is_err() { return false; }
     lock(&root);
     let made = fs::create_dir_all(&dir).is_ok() && !linked(&dir);
+    if linked(p) { return false; } // again: closing the folder took a while
     // the row goes down before the move: a moved file with no row could never be restored. A row whose move failed is
     // dropped by the next purge or restore, its quarantined path does not exist.
     made && fs::OpenOptions::new().append(true).create(true).open(mpath(drive)).and_then(|mut f| writeln!(f, "{stamp}\t{}\t{}", p.display(), to.display()).and_then(|_| f.sync_all())).is_ok()

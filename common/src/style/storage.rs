@@ -126,7 +126,7 @@ pub(crate) fn write_atomic(dir: &Path, name: &str, text: &str) -> io::Result<()>
     rename_or_cleanup(&tmp, &dir.join(name))
 }
 
-pub(super) fn write_file_in(dir: Option<&Path>, name: &str, text: &str) -> io::Result<()> {
+pub(crate) fn write_file_in(dir: Option<&Path>, name: &str, text: &str) -> io::Result<()> {
     let dir = dir.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "ProgramData"))?;
     std::fs::create_dir_all(dir)?;
     let target = dir.join(name);

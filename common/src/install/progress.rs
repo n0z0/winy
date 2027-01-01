@@ -78,7 +78,7 @@ pub fn now_secs() -> u64 {
 const FILE: &str = "update-progress.txt"; // the updater writes it, everybody reads it
 
 pub fn read_update_progress() -> Option<UpdateProgress> {
-    UpdateProgress::parse(&kept::newest(FILE, "at=")?)
+    UpdateProgress::parse(&kept::newest(FILE, "at=", true)?)
 }
 
 pub fn write_update_progress(phase: Phase, version: &str, detail: &str) {

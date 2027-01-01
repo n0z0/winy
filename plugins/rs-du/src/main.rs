@@ -42,13 +42,14 @@ fn json_escape(s: &str) -> String {
     out
 }
 
-/// Empties a folder. Entries touched within `min_age` stay: running programs and installers still need them.
-fn wipe(p: &Path, min_age: std::time::Duration) {
+/// Empties a folder. Entries touched within `min_age` stay: running programs and installers still need them. `deep`: what is old in a
+/// folder with something new goes too. Not with administrator rights: whoever owns the folder could put a link in its place meanwhile.
+fn wipe(p: &Path, min_age: std::time::Duration, deep: bool) {
     if let Ok(rd) = fs::read_dir(p) {
         for e in rd.flatten() {
             let q = e.path();
             if !min_age.is_zero() && !older(&q, min_age) {
-                if e.file_type().is_ok_and(|t| t.is_dir()) { wipe(&q, min_age); } // it, or something in it, is new: it stays, even if empty now
+                if deep && e.file_type().is_ok_and(|t| t.is_dir()) { wipe(&q, min_age, true); } // it, or something in it, is new: it stays, even if empty now
                 continue;
             }
             let _ = match e.file_type() {
@@ -228,17 +229,21 @@ mod tests {
         fs::write(d.join("a/b/f"), [0u8; 100]).unwrap();
         fs::write(d.join("g"), [0u8; 50]).unwrap();
         assert_eq!(dir_size(&d), 150);
-        wipe(&d, std::time::Duration::from_secs(3600));
+        wipe(&d, std::time::Duration::from_secs(3600), true);
         assert_eq!(dir_size(&d), 150, "new files stay");
-        wipe(&d, std::time::Duration::ZERO);
+        wipe(&d, std::time::Duration::ZERO, true);
         assert!(d.is_dir() && dir_size(&d) == 0 && fs::read_dir(&d).unwrap().count() == 0);
         fs::remove_dir(&d).unwrap();
     }
 
     #[test]
     fn wipe_by_age_keeps_new_folders_and_takes_old_ones() {
+        for deep in [true, false] { wiped(deep); }
+    }
+
+    fn wiped(deep: bool) {
         use std::os::windows::fs::{FileTimesExt, OpenOptionsExt};
-        let d = env::temp_dir().join(format!("rs-du-test-age-{}", std::process::id()));
+        let d = env::temp_dir().join(format!("rs-du-test-age-{deep}-{}", std::process::id()));
         for p in ["new/old", "old/deeper"] { fs::create_dir_all(d.join(p)).unwrap(); }
         let t = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
         for p in ["new/old", "old/deeper", "old"] {
@@ -246,10 +251,10 @@ mod tests {
             let f = fs::OpenOptions::new().write(true).custom_flags(0x0200_0000).open(d.join(p)).unwrap();
             f.set_times(fs::FileTimes::new().set_created(t).set_modified(t)).unwrap();
         }
-        wipe(&d, std::time::Duration::from_secs(3600));
+        wipe(&d, std::time::Duration::from_secs(3600), deep);
         let there = ["new", "new/old", "old"].map(|p| d.join(p).exists());
         fs::remove_dir_all(&d).unwrap();
-        assert_eq!(there, [true, false, false], "a folder made just now stays, old ones go");
+        assert_eq!(there, [true, !deep, false], "a folder made just now stays, old ones go; what is old in the new one only when `deep`");
     }
 
     #[test]

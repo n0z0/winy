@@ -43,12 +43,21 @@ pub(super) fn subdirs(base: &Path, pred: impl Fn(&str) -> bool) -> Vec<PathBuf> 
         .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()) && pred(&e.file_name().to_string_lossy())).map(|e| e.path()).collect()
 }
 
-/// Only administrators can empty these: the folders of Windows, of all accounts, and the ones it keeps at the top of a drive.
+/// Only an administrator can empty these, so they are emptied as one. By name: a place that the person, or a program of theirs, can set
+/// (%TEMP%) is emptied with the rights of the person wherever it leads.
 fn of_windows(p: &Path) -> bool {
-    let (windows, data) = (launch::windows_dir(), launch::program_data_dir());
-    let p = p.to_string_lossy().to_lowercase().replace('/', "\\");
-    let top = p.split('\\').nth(1).unwrap_or("");
-    top == "$recycle.bin" || top == "windows.old" || [windows, data].iter().any(|d| p.strip_prefix(&d.to_lowercase()).is_some_and(|r| r.is_empty() || r.starts_with('\\')))
+    const WINDOWS: [&str; 4] = ["temp", "minidump", r"softwaredistribution\download", r"serviceprofiles\networkservice\appdata\local\microsoft\windows\deliveryoptimization\cache"];
+    const ALL: [&str; 2] = [r"microsoft\windows\wer\reportarchive", r"microsoft\windows\wer\reportqueue"];
+    let plain = |s: &str| s.to_lowercase().replace('/', "\\");
+    let (p, windows, all) = (plain(&p.to_string_lossy()), plain(&launch::windows_dir()), plain(&launch::program_data_dir()));
+    let under = |dir: &str, of: &[&str]| p.strip_prefix(dir).and_then(|r| r.strip_prefix('\\')).is_some_and(|r| of.contains(&r));
+    under(&windows, &WINDOWS) || under(&all, &ALL) || p.get(1..) == Some(r":\$recycle.bin") || under(&windows[..2], &["windows.old"])
+}
+
+/// With the rights it is going to be emptied with: what only an administrator sees in a folder of the person does not go.
+fn measured(how: How, p: &Path) -> u64 {
+    if of_windows(p) || !matches!(how, How::Wipe | How::Remove) { return measure(how, p); }
+    as_user::as_the_user(|| Ok(measure(how, p))).unwrap_or(0)
 }
 
 /// The known places. Paths that do not exist are dropped later, so rules for software you do not have cost nothing.
@@ -210,7 +219,7 @@ pub fn clean(recs: &HashMap<u32, Rec>, tot: &HashMap<u32, u64>, drive: char, app
     items.extend(system_items(drive));
     items.retain_mut(|i| {
         i.paths.retain(|p| p.exists() && !linked(p));
-        if i.bytes == 0 { i.bytes = i.paths.iter().map(|p| measure(i.how, p)).sum(); }
+        if i.bytes == 0 { i.bytes = i.paths.iter().map(|p| measured(i.how, p)).sum(); }
         i.how == How::Components || i.bytes >= 1 << 20 // crumbs (an "empty" recycle bin is 987 bytes) are noise
     });
     items.sort_by_key(|i| (i.risk as u8, Reverse(i.bytes)));
@@ -262,14 +271,14 @@ pub fn clean(recs: &HashMap<u32, Rec>, tot: &HashMap<u32, u64>, drive: char, app
             if linked(p) { continue; } // again: the answer above may have taken minutes
             match i.how {
                 How::Components | How::Hibernation => {}
-                How::Wipe if of_windows(p) => wipe(p, i.min_age),
+                How::Wipe if of_windows(p) => wipe(p, i.min_age, false),
                 How::Remove if of_windows(p) => remove(p),
                 // the folders of the person, with the rights of the person: what is put there while this runs leads nowhere else
-                How::Wipe | How::Remove => { let _ = as_user::as_the_user(|| { if i.how == How::Wipe { wipe(p, i.min_age) } else { remove(p) }; Ok(()) }); }
+                How::Wipe | How::Remove => { let _ = as_user::as_the_user(|| { if i.how == How::Wipe { wipe(p, i.min_age, true) } else { remove(p) }; Ok(()) }); }
                 How::Quarantine => { seq += 1; if !quarantine(p, stamp, seq) { println!("{}", tf!("не удалось убрать: {}", "could not remove: {}", ja: "削除できませんでした: {}", pt: "não foi possível remover: {}", zh: "无法移除：{}", es: "no se pudo eliminar: {}", de: "konnte nicht entfernt werden: {}", fr: "impossible de supprimer : {}", tr: "kaldırılamadı: {}", tw: "無法移除：{}", uk: "не вдалося прибрати: {}", p.display())); } }
             }
         }
-        let left: u64 = i.paths.iter().map(|p| measure(i.how, p)).sum();
+        let left: u64 = i.paths.iter().map(|p| measured(i.how, p)).sum();
         let gone = i.bytes.saturating_sub(left);
         if i.how == How::Quarantine { held += gone } else { freed += gone }
         if left > 0 && i.how != How::Quarantine { println!("{}", tf!("частично осталось {} (занято программой или нет прав): {}", "partially left {} (in use by a program or no rights): {}", ja: "{} が残りました (プログラムが使用中、または権限がありません): {}", pt: "{} restaram parcialmente (em uso por um programa ou sem permissão): {}", zh: "部分残留 {}（被程序占用或没有权限）：{}", es: "quedó en parte {} (en uso por un programa o sin permisos): {}", de: "teilweise übrig geblieben: {} (von einem Programm verwendet oder keine Rechte): {}", fr: "{} partiellement conservé (utilisé par un programme ou droits insuffisants) : {}", tr: "{} kısmen kaldı (program kullanıyor veya izin yok): {}", tw: "部分殘留 {}（正被程式使用中或權限不足）：{}", uk: "частково залишилося {} (зайнято програмою або немає прав): {}", human(left), i.label)); }
@@ -317,12 +326,18 @@ mod tests {
 
     #[test]
     fn what_belongs_to_windows() {
-        let windows = launch::windows_dir();
-        for p in [windows.clone(), format!(r"{windows}\Temp"), windows.to_uppercase() + "/SoftwareDistribution/Download", r"D:\$Recycle.Bin".into(), r"C:\Windows.old".into(), launch::program_data_dir() + r"\Microsoft\Windows\WER"] {
+        let (windows, all) = (launch::windows_dir(), launch::program_data_dir());
+        for p in [windows.to_uppercase() + "/SoftwareDistribution/Download", windows.clone() + r"\Temp", r"D:\$Recycle.Bin".into(), windows[..2].to_string() + r"\Windows.old", all.clone() + "/Microsoft/Windows/WER/ReportQueue"] {
             assert!(of_windows(Path::new(&p)), "{p}");
         }
-        for p in [r"C:\Users\a\AppData\Local\Temp", r"C:\WindowsApps\x", r"C:\src\windows.old", r"D:\a\target"] {
-            assert!(!of_windows(Path::new(p)), "{p}");
+        for p in [windows.clone(), windows.clone() + r"\System32", windows.clone() + r"\Temp\a", all.clone(), all.clone() + r"\a", r"C:\Users\a\AppData\Local\Temp".into(), r"C:\src\windows.old".into(), r"D:\a\target".into(), "".into()] {
+            assert!(!of_windows(Path::new(&p)), "{p}");
+        }
+        // a new rule for a folder of Windows must be in the list, or nobody could empty it
+        let temp = env::var_os("TEMP").map(PathBuf::from);
+        for p in rules().into_iter().flat_map(|i| i.paths).filter(|p| Some(p) != temp.as_ref()) {
+            let inside = [&windows, &all].iter().any(|d| p.to_string_lossy().to_lowercase().starts_with(&d.to_lowercase()));
+            assert!(!inside || of_windows(&p), "{}", p.display());
         }
     }
 

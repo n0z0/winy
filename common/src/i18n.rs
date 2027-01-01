@@ -174,13 +174,7 @@ pub fn reload_lang() {
 pub fn set_lang(l: Lang) -> bool {
     LANG.store(l as u8, Relaxed);
     LANG_AT.store(now_ms(), Relaxed);
-    let ok = match file() {
-        Some(f) => {
-            let _ = std::fs::create_dir_all(f.parent().unwrap());
-            std::fs::write(&f, l.code()).is_ok()
-        }
-        None => false,
-    };
+    let ok = crate::style::write_file_in(file().as_deref().and_then(std::path::Path::parent), "lang.txt", l.code()).is_ok();
     if ok {
         unsafe { windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(windows_sys::Win32::UI::WindowsAndMessaging::HWND_BROADCAST, style::msg(), 0, 0) };
     }

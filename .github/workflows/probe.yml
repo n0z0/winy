@@ -1,0 +1,36 @@
+# Single machine tests with the build of an earlier run: only the scripts changed. Nothing is built or released here.
+name: probe
+on:
+  push:
+    branches: ['probe-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-11-arm, script: probe-tabs.ps1, build: 53177562895, copy: 1 }
+          - { os: windows-11-arm, script: probe-tabs.ps1, build: 53177562895, copy: 2 }
+          - { os: windows-11-arm, script: probe-tabs.ps1, build: 53177562895, copy: 3 }
+          - { os: windows-11-arm, script: probe-tabs.ps1, build: 53156688080, copy: 1 }
+          - { os: windows-11-arm, script: probe-tabs.ps1, build: 53156688080, copy: 2 }
+          - { os: windows-11-arm, script: probe-tabs.ps1, build: 53156688080, copy: 3 }
+          - { os: windows-latest, script: probe-upload.ps1, build: 53177562895, copy: 1 }
+          - { os: windows-latest, script: probe-upload.ps1, build: 53177562895, copy: 2 }
+          - { os: windows-latest, script: probe-upload.ps1, build: 53156688080, copy: 1 }
+          - { os: windows-latest, script: probe-upload.ps1, build: 53156688080, copy: 2 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: machine-tests
+          run-id: ${{ matrix.build }}
+          github-token: ${{ github.token }}
+      - name: Test on this machine
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\${{ matrix.script }}

@@ -12,46 +12,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 1 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 2 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 3 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 4 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 5 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 6 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 7 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 8 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 9 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 10 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 11 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 12 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 13 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 14 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 15 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 16 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 17 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 18 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 19 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 20 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 21 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 22 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 23 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 24 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 25 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 26 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 27 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 28 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 29 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 30 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 31 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 32 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 33 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 34 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 35 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 36 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 37 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 38 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 39 }
-          - { os: windows-latest, script: test-upload.ps1, build: 53190682998, copy: 40 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 1, load: 1 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 2, load: 0 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 3, load: 1 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 4, load: 0 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 5, load: 1 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 6, load: 0 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 7, load: 1 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 8, load: 0 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 9, load: 1 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 10, load: 0 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 11, load: 1 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 12, load: 0 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 13, load: 1 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 14, load: 0 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 15, load: 1 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 16, load: 0 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 17, load: 1 }
+          - { os: windows-latest, script: probe-drag.ps1, build: 53190682998, copy: 18, load: 0 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env: { LOAD: "${{ matrix.load }}" }

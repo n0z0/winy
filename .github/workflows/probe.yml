@@ -1,0 +1,33 @@
+# Single machine tests with the build of an earlier run: only the scripts changed. Nothing is built or released here.
+name: probe
+on:
+  push:
+    branches: ['probe-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, script: test-admin-old.ps1 }
+          - { os: windows-latest, script: test-admin.ps1 }
+          - { os: windows-11-arm, script: test-admin.ps1 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: machine-tests
+          run-id: 53170131281
+          github-token: ${{ github.token }}
+      - name: Test on this machine
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\${{ matrix.script }}
+      - name: What it did
+        if: always()
+        shell: powershell
+        run: if (Test-Path C:\note.txt) { Write-Host "::notice title=diary ${{ matrix.script }}::$((Get-Content C:\note.txt) -join '%0A')" }

@@ -70,33 +70,38 @@ Start-Sleep 5; $card = [A]::Elevated((Get-Process winy-launcher).Handle)
 $lua = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').PSObject.Properties | Where-Object Name -in 'EnableLUA', 'ConsentPromptBehaviorAdmin' | ForEach-Object { "$($_.Name)=$($_.Value)" }
 Write-Host "::notice title=rights::the card has administrator rights: $card; $($lua -join ', ')"
 
-# Windows 11 opens a terminal, its search or Start by itself on these machines
+# Windows 11 opens a terminal, its search or Start by itself on these machines. A terminal is only put away: the test itself may run in one
 function Clear-Way { foreach ($i in 1..4) { $h = [A]::GetForegroundWindow(); $n = (Get-Process -Id ([A]::Owner($h)) -ErrorAction SilentlyContinue).Name
-    if ($n -eq 'WindowsTerminal') { Stop-Process -Name WindowsTerminal -Force -ErrorAction SilentlyContinue } elseif ($n -match 'StartMenu|SearchHost|ShellExperience') { [A]::Keys(0x1B) } else { return }; Start-Sleep 1 } }
+    if ($n -eq 'WindowsTerminal') { $null = [A]::ShowWindow($h, 6) } elseif ($n -match 'StartMenu|SearchHost|ShellExperience') { [A]::Keys(0x1B) } else { return }; Start-Sleep 1 } }
+function Card { [A]::Name([A]::GetForegroundWindow()) -eq 'rs_launcher' }
 function Folders { @(@([A]::Windows('RustExplorer')) + @([A]::Windows('CabinetWClass')) | ForEach-Object { [A]::Title($_) }) -join ', ' }
 # types into the card, clicks the first row with the right button or not, and presses the keys; what runs then
 function Ask($text, $process, $keys, [switch]$Menu) {
-    Get-Process $process -ErrorAction SilentlyContinue | Stop-Process -Force
+    $store = $process -eq 'WindowsTerminal'; $terminals = [A]::Windows('CASCADIA_HOSTING_WINDOW_CLASS')
+    if (-not $store) { Get-Process $process -ErrorAction SilentlyContinue | Stop-Process -Force }
     foreach ($h in @([A]::Windows('RustExplorer')) + @([A]::Windows('CabinetWClass'))) { $null = [A]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
-    $steps = @()
-    foreach ($try in 1..4) {
+    $steps = @(); $open = $false
+    foreach ($try in 1..6) {
+        foreach ($i in 1..2) { if ($try -gt 1 -and (Card)) { [A]::Keys(0x1B); Start-Sleep 1 } } # its menu, then the card
         Clear-Way; $null = [A]::SetCursorPos(2, 2) # a card that grows under the pointer selects the row there
         if (-not [A]::Windows('rs_launcher').Count) { [A]::Keys(0x12, 0x20) } # Alt+Space
-        if (Until 4 { [A]::Name([A]::GetForegroundWindow()) -eq 'rs_launcher' }) { Start-Sleep 1; if ([A]::Name([A]::GetForegroundWindow()) -eq 'rs_launcher') { break } }
-        $steps += "not in front: $(Front), card $([A]::Windows('rs_launcher').Count), Alt+Space taken $([A]::Taken())"
-    }
-    $h = [A]::GetForegroundWindow(); $open = [A]::Name($h) -eq 'rs_launcher'
-    if ($open) {
-        [A]::Keys(0x11, 0x41); [A]::Keys(0x08) # what was typed before
+        if (-not (Until 4 { Card })) { $steps += "not in front: $(Front), card $([A]::Windows('rs_launcher').Count), Alt+Space taken $([A]::Taken())"; continue }
+        Start-Sleep 1; $h = [A]::Windows('rs_launcher')[0]
+        if (Card) { [A]::Keys(0x11, 0x41); [A]::Keys(0x08) } # what was typed before
         foreach ($c in $text.ToCharArray()) { $null = [A]::PostMessage($h, 0x102, [IntPtr][int]$c, [IntPtr]::Zero); Start-Sleep -Milliseconds 30 }
         Start-Sleep 3; $r = [A]::Rect($h)
-        if ($Menu) { [A]::Click($r.l + 200, $r.t + [int](98 * ($r.r - $r.l) / 680), $true); Start-Sleep 1 }
-        $steps += "card $($r.r - $r.l) x $($r.b - $r.t), before the keys $(Front)"
-        foreach ($k in $keys) { [A]::Keys($k); Start-Sleep -Milliseconds 300 }
-        $null = Until 12 { @(Get-Process $process -ErrorAction SilentlyContinue).Count -gt 0 -or (Folders) }; Start-Sleep 1
+        if ($Menu -and (Card)) { [A]::Click($r.l + 200, $r.t + [int](98 * ($r.r - $r.l) / 680), $true); Start-Sleep 1 }
+        $open = Card; $steps += "card $($r.r - $r.l) x $($r.b - $r.t), before the keys $(Front)"
+        if ($open) { break } # another window came over it: once more
     }
-    $p = @(Get-Process $process -ErrorAction SilentlyContinue)[0]; $rights = if ($p) { [A]::Elevated($p.Handle) } else { 'none' }; $f = Folders
-    if ($p) { $p | Stop-Process -Force }; if ([A]::Name([A]::GetForegroundWindow()) -eq 'rs_launcher') { [A]::Keys(0x1B); $steps += 'the card stayed' }
+    $new = { if ($store) { [A]::Windows('CASCADIA_HOSTING_WINDOW_CLASS') | Where-Object { $_ -notin $terminals -and [A]::Title($_) -notmatch 'wsl' } | ForEach-Object { Get-Process -Id ([A]::Owner($_)) } } else { Get-Process $process -ErrorAction SilentlyContinue } }
+    if ($open) {
+        foreach ($k in $keys) { [A]::Keys($k); Start-Sleep -Milliseconds 300 }
+        $null = Until 12 { @(& $new).Count -gt 0 -or (Folders) }; Start-Sleep 1
+    }
+    $p = @(& $new)[0]; $rights = if ($p) { [A]::Elevated($p.Handle) } else { 'none' }; $f = Folders
+    if ($store) { [A]::Windows('CASCADIA_HOSTING_WINDOW_CLASS') | Where-Object { $_ -notin $terminals } | ForEach-Object { $null = [A]::PostMessage($_, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) } } elseif ($p) { $p | Stop-Process -Force }
+    if (Card) { [A]::Keys(0x1B); $steps += 'the card stayed' }
     @{ runs = [bool]$p; rights = $rights; folders = $f; text = "$process runs $([bool]$p) with administrator rights: $rights; folders open: $f; $($steps -join '; ')" }
 }
 $enter = , [byte[]](0x0D); $admin = , [byte[]](0x11, 0x10, 0x0D); $second = [byte[]](0x28), [byte[]](0x0D)

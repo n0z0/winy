@@ -34,7 +34,7 @@ pub(super) struct Snap {
     pub(super) power: String,
     pub(super) volume: Option<f32>,
     pub(super) out: String,
-    pub(super) secure: Option<bool>,
+    pub(super) secure: Option<security::Glance>,
     pub(super) shortcuts: usize,
     pub(super) checked: Option<String>, // the day Windows last looked for updates
 }
@@ -63,7 +63,7 @@ impl Snap {
             power: [power::percent().map(|p| format!("{p}%")), Some(power::plan_text())].into_iter().flatten().collect::<Vec<_>>().join(" • "),
             volume: audio::volume(audio::Src::Out),
             out: audio::default_name(false),
-            secure: security::all_good(),
+            secure: security::at_a_glance(),
             shortcuts: {
                 use winy_common::shortcuts as sc;
                 let tools: Vec<_> = sc::TOOLS.into_iter().filter(|t| t.is_installed()).collect();
@@ -140,7 +140,11 @@ pub(crate) fn badge(page: usize) -> Option<Badge> {
                 n => Badge::Plain(n.to_string()),
             })
         }
-        SECURITY_PAGE => SNAP.with_borrow(|s| s.secure).map(|ok| if ok { Badge::Ok } else { Badge::Warn }),
+        SECURITY_PAGE => SNAP.with_borrow(|s| s.secure).map(|g| match g {
+            security::Glance::Good => Badge::Ok,
+            security::Glance::Look(n) => Badge::Plain(n.to_string()),
+            security::Glance::Bad => Badge::Warn,
+        }),
         _ => None,
     }
 }

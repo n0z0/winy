@@ -1,6 +1,7 @@
 //! Security sub-page row builders (Threats, Firewall, App & Browser, Device, History).
 
-use super::defender::{def_snapshot, read_defender, read_threats};
+use super::history::Log;
+use super::defender::{def_snapshot, read_defender};
 use super::ops::hvci_needs_restart;
 use super::status::{
     cfa_on, edge_pua_on, edge_smartscreen_on, fw_domain, fw_private, fw_public, health, hvci_on,
@@ -59,6 +60,8 @@ pub(crate) fn rows() -> Vec<Row> {
                 (None, _) => unknown.into(),
             };
             let rt_val = if def.available { mp_val(def.realtime) } else { on_label(!realtime_off) };
+            let long = t!("Может идти часами", "Can take hours", ja: "数時間かかることがあります", pt: "Pode levar horas", zh: "可能需要数小时", es: "Puede tardar horas", de: "Kann Stunden dauern", fr: "Peut durer des heures", tr: "Saatler sürebilir", tw: "可能需要數小時", ko: "몇 시간이 걸릴 수 있음", uk: "Може тривати годинами", id: "Bisa berjam-jam");
+            let long = history::last_full(&def.full).map_or(long.to_string(), |last| format!("{last}  ·  {long}"));
             let mut rows = vec![
                 Row::Header(t!("Защита", "Protection", ja: "保護", pt: "Proteção", zh: "保护", es: "Protección", de: "Schutz", fr: "Protection", tr: "Koruma", tw: "保護", ko: "보호", uk: "Захист", id: "Perlindungan").into()),
                 Row::Info(t!("Антивирус", "Antivirus", ja: "ウイルス対策", pt: "Antivírus", zh: "防病毒", es: "Antivirus", de: "Virenschutz", fr: "Antivirus", tr: "Virüsten koruma", tw: "防毒", ko: "바이러스 백신", uk: "Антивірус", id: "Antivirus").into(), health(4)),
@@ -73,7 +76,7 @@ pub(crate) fn rows() -> Vec<Row> {
 
                 Row::Header(t!("Действия", "Actions", ja: "操作", pt: "Ações", zh: "操作", es: "Acciones", de: "Aktionen", fr: "Actions", tr: "İşlemler", tw: "動作", ko: "작업", uk: "Дії", id: "Tindakan").into()),
                 Row::Item(t!("Быстрая проверка", "Quick scan", ja: "クイック スキャン", pt: "Verificação rápida", zh: "快速扫描", es: "Examen rápido", de: "Schnellüberprüfung", fr: "Analyse rapide", tr: "Hızlı tarama", tw: "快速掃描", ko: "빠른 검사", uk: "Швидка перевірка", id: "Pindai cepat").into(), busy(""), Cmd::Defender(&["-Scan", "-ScanType", "1"])),
-                Row::Item(t!("Полная проверка", "Full scan", ja: "フル スキャン", pt: "Verificação completa", zh: "全面扫描", es: "Examen completo", de: "Vollständige Überprüfung", fr: "Analyse complète", tr: "Tam tarama", tw: "完整掃描", ko: "전체 검사", uk: "Повна перевірка", id: "Pindai penuh").into(), busy(t!("Может идти часами", "Can take hours", ja: "数時間かかることがあります", pt: "Pode levar horas", zh: "可能需要数小时", es: "Puede tardar horas", de: "Kann Stunden dauern", fr: "Peut durer des heures", tr: "Saatler sürebilir", tw: "可能需要數小時", ko: "몇 시간이 걸릴 수 있음", uk: "Може тривати годинами", id: "Bisa berjam-jam")), Cmd::Defender(&["-Scan", "-ScanType", "2"])),
+                Row::Item(t!("Полная проверка", "Full scan", ja: "フル スキャン", pt: "Verificação completa", zh: "全面扫描", es: "Examen completo", de: "Vollständige Überprüfung", fr: "Analyse complète", tr: "Tam tarama", tw: "完整掃描", ko: "전체 검사", uk: "Повна перевірка", id: "Pindai penuh").into(), busy(&long), Cmd::Defender(&["-Scan", "-ScanType", "2"])),
                 Row::Item(t!("Проверить папку…", "Scan a folder…", ja: "フォルダーをスキャン…", pt: "Verificar uma pasta…", zh: "扫描文件夹…", es: "Examinar una carpeta…", de: "Ordner überprüfen …", fr: "Analyser un dossier…", tr: "Klasör tara…", tw: "掃描資料夾…", ko: "폴더 검사…", uk: "Перевірити теку…", id: "Pindai folder…").into(), busy(""), Cmd::ScanFolder),
                 Row::Item(t!("Обновить вирусные базы", "Update virus definitions", ja: "ウイルス定義を更新", pt: "Atualizar definições de vírus", zh: "更新病毒定义", es: "Actualizar definiciones de virus", de: "Virendefinitionen aktualisieren", fr: "Mettre à jour les définitions", tr: "Virüs tanımlarını güncelle", tw: "更新病毒定義", ko: "바이러스 정의 업데이트", uk: "Оновити бази вірусів", id: "Perbarui definisi virus").into(), busy(""), Cmd::Defender(&["-SignatureUpdate"])),
 
@@ -81,6 +84,11 @@ pub(crate) fn rows() -> Vec<Row> {
                 Row::Switch(t!("Контролируемый доступ к папкам", "Controlled folder access", ja: "コントロールされたフォルダー アクセス", pt: "Acesso controlado a pastas", zh: "受控文件夹访问", es: "Acceso controlado a carpetas", de: "Überwachter Ordnerzugriff", fr: "Accès contrôlé aux dossiers", tr: "Denetimli klasör erişimi", tw: "受控資料夾存取", ko: "제어된 폴더 액세스", uk: "Контрольований доступ до тек", id: "Akses folder terkontrol").into(), cfa_on, Op::Cfa),
                 Row::Item(t!("Добавить папку в исключения…", "Add folder exclusion…", ja: "除外フォルダーを追加…", pt: "Adicionar pasta às exclusões…", zh: "添加文件夹排除项…", es: "Añadir carpeta a exclusiones…", de: "Ordnerausschluss hinzufügen …", fr: "Ajouter une exclusion de dossier…", tr: "Klasör dışlaması ekle…", tw: "新增資料夾排除項目…", ko: "폴더 제외 추가…", uk: "Додати теку до виключень…", id: "Tambah folder pengecualian…").into(), String::new(), Cmd::AddExclusion),
             ];
+            if let Some(text) = history::LAST.lock().unwrap().clone() {
+                // below the scans
+                let at = rows.iter().position(|r| matches!(r, Row::Item(_, _, Cmd::ScanFolder))).map_or(rows.len(), |i| i + 1);
+                rows.insert(at, Row::Info(text, String::new()));
+            }
             rows.extend(exclusions::rows(def.exclusions.as_ref(), def.available));
             rows.push(Row::Item(t!("Управление исключениями…", "Manage exclusions…", ja: "除外の管理…", pt: "Gerenciar exclusões…", zh: "管理排除项…", es: "Administrar exclusiones…", de: "Ausschlüsse verwalten …", fr: "Gérer les exclusions…", tr: "Dışlamaları yönet…", tw: "管理排除項目…", ko: "제외 관리…", uk: "Керування винятками…", id: "Atur pengecualian…").into(), open_win.into(), Cmd::DefenderUri("windowsdefender://exclusions/")));
             rows.push(Row::Item(t!("Защита от вымогателей…", "Ransomware protection…", ja: "ランサムウェアの防止…", pt: "Proteção contra ransomware…", zh: "勒索软件防护…", es: "Protección contra ransomware…", de: "Ransomware-Schutz …", fr: "Protection contre les rançongiciels…", tr: "Fidye yazılımı koruması…", tw: "勒索軟體防護…", ko: "랜섬웨어 방지…", uk: "Захист від програм-вимагачів…", id: "Perlindungan ransomware…").into(), open_win.into(), Cmd::DefenderUri("windowsdefender://ransomwareprotection/")));
@@ -142,9 +150,10 @@ pub(crate) fn rows() -> Vec<Row> {
                 Row::Item(t!("Открыть полный журнал защиты…", "Open full protection history…", ja: "完全な保護の履歴を開く…", pt: "Abrir histórico completo…", zh: "打开完整保护历史记录…", es: "Abrir historial completo…", de: "Vollständigen Schutzverlauf öffnen …", fr: "Ouvrir l’historique complet…", tr: "Tam koruma geçmişini aç…", tw: "開啟完整保護歷程記錄…", ko: "전체 보호 기록 열기…", uk: "Відкрити повний журнал захисту…", id: "Buka riwayat perlindungan lengkap…").into(), open_win.into(), Cmd::DefenderUri("windowsdefender://history")),
                 Row::Header(t!("Недавние обнаружения", "Recent detections", ja: "最近の検出", pt: "Detecções recentes", zh: "最近的检测", es: "Detecciones recientes", de: "Aktuelle Erkennungen", fr: "Détections récentes", tr: "Son algılamalar", tw: "近期的偵測", ko: "최근 탐지", uk: "Нещодавні виявлення", id: "Temuan terbaru").into()),
             ];
-            match &*THREATS.lock().unwrap() {
-                Some(list) if list.is_empty() => rows.push(Row::Info(t!("Угроз не было", "No threats found", ja: "脅威はありません", pt: "Nenhuma ameaça", zh: "没有发现威胁", es: "Sin amenazas", de: "Keine Bedrohungen", fr: "Aucune menace", tr: "Tehdit yok", tw: "沒有發現威脅", ko: "위협 없음", uk: "Загроз не виявлено", id: "Tidak ada ancaman").into(), String::new())),
-                Some(list) => {
+            match &*history::LOG.lock().unwrap() {
+                Some(Log::Failed) => rows.push(Row::Info(t!("Winy не смогла прочитать журнал Defender. Весь журнал есть в «Безопасности Windows»", "Winy could not read Defender's log. The full history is in Windows Security", ja: "Defender のログを読めませんでした。完全な履歴は Windows セキュリティにあります", pt: "O Winy não conseguiu ler o registro do Defender. O histórico completo está na Segurança do Windows", zh: "Winy 无法读取 Defender 的日志。完整历史记录在 Windows 安全中心", es: "Winy no pudo leer el registro de Defender. El historial completo está en Seguridad de Windows", de: "Winy konnte das Protokoll von Defender nicht lesen. Der ganze Verlauf steht in Windows-Sicherheit", fr: "Winy n’a pas pu lire le journal de Defender. L’historique complet est dans Sécurité Windows", tr: "Winy, Defender günlüğünü okuyamadı. Tüm geçmiş Windows Güvenliği’nde", tw: "Winy 無法讀取 Defender 的記錄。完整歷程記錄在 Windows 安全性", ko: "Winy가 Defender 로그를 읽지 못했습니다. 전체 기록은 Windows 보안에 있습니다", uk: "Winy не змогла прочитати журнал Defender. Увесь журнал є в «Безпеці Windows»", id: "Winy tidak bisa membaca catatan Defender. Riwayat lengkapnya ada di Keamanan Windows").into(), String::new())),
+                Some(Log::List(list)) if list.is_empty() => rows.push(Row::Info(t!("Угроз не было", "No threats found", ja: "脅威はありません", pt: "Nenhuma ameaça", zh: "没有发现威胁", es: "Sin amenazas", de: "Keine Bedrohungen", fr: "Aucune menace", tr: "Tehdit yok", tw: "沒有發現威脅", ko: "위협 없음", uk: "Загроз не виявлено", id: "Tidak ada ancaman").into(), String::new())),
+                Some(Log::List(list)) => {
                     for th in list {
                         let value = format!("{}  ·  {}", th.date, th.action);
                         rows.push(if th.quarantined {
@@ -159,7 +168,7 @@ pub(crate) fn rows() -> Vec<Row> {
                     }
                 }
                 None => {
-                    read_threats();
+                    history::read();
                     rows.push(Row::Info(t!("Читаю журнал…", "Reading the log…", ja: "ログを読み込み中…", pt: "Lendo o registro…", zh: "正在读取日志…", es: "Leyendo el registro…", de: "Protokoll wird gelesen …", fr: "Lecture du journal…", tr: "Günlük okunuyor…", tw: "正在讀取記錄…", ko: "로그를 읽는 중…", uk: "Читаю журнал…", id: "Membaca log…").into(), String::new()));
                 }
             }

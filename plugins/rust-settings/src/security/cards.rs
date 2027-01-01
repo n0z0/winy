@@ -1,6 +1,7 @@
 //! Security home grid: card definitions, responsive layout, hit-testing, and clicks.
 
-use super::defender::{def_snapshot, open_uri, read_defender, read_threats};
+use super::defender::{def_snapshot, open_uri, read_defender};
+use super::history::Log;
 use super::ops::hvci_needs_restart;
 use super::status::{
     fw_domain, fw_private, fw_public, health_code, hvci_on, hvci_running, smartscreen_on,
@@ -37,19 +38,45 @@ pub(super) fn shown_cards() -> Rc<Vec<(usize, CardInfo)>> {
     c
 }
 
-/// No card asks for attention (old entries of the history aside); None until Defender has answered.
-pub(crate) fn all_good() -> Option<bool> {
+/// The one line of the overview about security.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Glance {
+    Good,
+    /// So many things of the last days that a person should see. No fault of the PC, so no warning colour.
+    Look(usize),
+    Bad,
+}
+
+/// For how many days something counts as new.
+const LATELY: u64 = 7;
+
+fn glance(bad: bool, look: usize) -> Glance {
+    match look {
+        _ if bad => Glance::Bad,
+        0 => Glance::Good,
+        n => Glance::Look(n),
+    }
+}
+
+/// None until Defender and its log have answered.
+pub(crate) fn at_a_glance() -> Option<Glance> {
     let list = cards();
     def_snapshot()?;
-    Some(!list.iter().any(|c| c.badge == Badge::Warn && !matches!(c.target, CardTarget::View(SecView::History | SecView::Notices | SecView::Contacts))))
+    let since = winy_common::notices::day(LATELY);
+    let found = match history::LOG.lock().unwrap().as_ref()? {
+        Log::List(l) => history::recent(l, &since),
+        Log::Failed => 0,
+    };
+    let bad = list.iter().any(|c| c.badge == Badge::Warn && !matches!(c.target, CardTarget::View(SecView::History | SecView::Notices | SecView::Contacts)));
+    Some(glance(bad, found + notices::to_look(&winy_common::notices::unread(), &since)))
 }
 
 pub(super) fn cards() -> Vec<CardInfo> {
     if def_snapshot().is_none() {
         read_defender();
     }
-    if THREATS.lock().unwrap().is_none() {
-        read_threats();
+    if history::LOG.lock().unwrap().is_none() {
+        history::read();
     }
     let def = def_snapshot().unwrap_or_default();
     let av_ok = health_code(4).is_none_or(|c| c == 0) && def.realtime.unwrap_or(true);
@@ -78,10 +105,13 @@ pub(super) fn cards() -> Vec<CardInfo> {
         t!("Состояние и параметры аппаратной защиты.", "View status and hardware security.", ja: "ハードウェア セキュリティの状態を表示・管理します。", pt: "Ver status e segurança de hardware.", zh: "查看和管理硬件安全功能。", es: "Ver estado y seguridad de hardware.", de: "Hardware-Sicherheitsfunktionen verwalten.", fr: "Afficher et gérer la sécurité matérielle.", tr: "Donanım güvenliği özelliklerini yönetin.", tw: "檢視與管理硬體安全性功能。", ko: "하드웨어 보안 상태를 확인하고 관리합니다.", uk: "Стан і параметри апаратного захисту.", id: "Lihat status dan keamanan perangkat keras.")
     };
     let noticed = notices::summary();
-    let threats = THREATS.lock().unwrap();
-    let (hist_badge, hist_sub) = match threats.as_ref() {
-        Some(list) if list.is_empty() => (Badge::Ok, recent_detections_text(0)),
-        Some(list) => (Badge::Warn, recent_detections_text(list.len())),
+    let log = history::LOG.lock().unwrap();
+    let (hist_badge, hist_sub) = match log.as_ref() {
+        Some(Log::List(list)) => {
+            let n = history::recent(list, &winy_common::notices::day(LATELY));
+            (if n > 0 { Badge::Warn } else if list.is_empty() { Badge::Ok } else { Badge::None }, recent_detections_text(n))
+        }
+        Some(Log::Failed) => (Badge::None, t!("Не удалось прочитать.", "Could not be read.", ja: "読み取れませんでした。", pt: "Não foi possível ler.", zh: "无法读取。", es: "No se pudo leer.", de: "Konnte nicht gelesen werden.", fr: "Lecture impossible.", tr: "Okunamadı.", tw: "無法讀取。", ko: "읽을 수 없습니다.", uk: "Не вдалося прочитати.", id: "Tidak bisa dibaca.").into()),
         None => (Badge::None, t!("Просмотр последних действий и рекомендаций.", "View latest protection actions.", ja: "最新の保護操作と推奨事項を表示します。", pt: "Ver as ações de proteção mais recentes.", zh: "查看最新的保护操作。", es: "Ver las últimas acciones de protección.", de: "Letzte Schutzaktionen anzeigen.", fr: "Voir les dernières actions de protection.", tr: "Son koruma işlemlerini görüntüle.", tw: "檢視最新的防護動作。", ko: "최신 보호 작업을 확인합니다.", uk: "Перегляд останніх дій і рекомендацій.", id: "Lihat tindakan perlindungan terbaru.").to_string()),
     };
     let ok_sub = t!("Действия не требуются.", "No action needed.", ja: "対応は不要です。", pt: "Nenhuma ação necessária.", zh: "无需操作。", es: "No se requiere ninguna acción.", de: "Keine Aktion erforderlich.", fr: "Aucune action requise.", tr: "İşlem gerekmiyor.", tw: "不需要執行任何動作。", ko: "필요한 작업이 없습니다.", uk: "Дії не потрібні.", id: "Tidak perlu tindakan.");
@@ -242,5 +272,15 @@ pub(crate) fn click_card(hwnd: HWND, idx: usize) -> bool {
             open_uri(hwnd, uri);
             false
         }
+    }
+}
+
+#[cfg(test)]
+mod glance_tests {
+    use super::*;
+
+    #[test]
+    fn a_fault_weighs_more_than_news() {
+        assert_eq!([glance(false, 0), glance(false, 2), glance(true, 0), glance(true, 2)], [Glance::Good, Glance::Look(2), Glance::Bad, Glance::Bad]);
     }
 }

@@ -14,9 +14,6 @@ use std::{
 };
 
 static BUSY: AtomicBool = AtomicBool::new(false);
-/// The threat history; None until it is read (again).
-static THREATS: Mutex<Option<Vec<Threat>>> = Mutex::new(None);
-static READING: AtomicBool = AtomicBool::new(false);
 /// Cached Defender status & preferences; None until read on a background thread.
 static DEF: Mutex<Option<DefState>> = Mutex::new(None);
 static DEF_READING: AtomicBool = AtomicBool::new(false);
@@ -92,15 +89,7 @@ struct DefState {
     cfa: Option<u8>,     // 0 off, 1 on, 2 audit
     version: Option<String>,
     exclusions: Option<exclusions::Listed>,
-}
-
-#[derive(Debug, PartialEq)]
-struct Threat {
-    name: String,
-    date: String,
-    action: String,
-    quarantined: bool,
-    path: String,
+    full: history::Full,
 }
 
 /// What the Time & language page needs administrator rights for.
@@ -198,7 +187,7 @@ fn title_of(view: SecView) -> String {
 
 /// The next look at the page reads Defender state and threat history again.
 pub(super) fn forget() {
-    *THREATS.lock().unwrap() = None;
+    *history::LOG.lock().unwrap() = None;
     *DEF.lock().unwrap() = None;
     shield::forget_state();
 }
@@ -210,6 +199,7 @@ mod control;
 mod defender;
 mod dns;
 mod exclusions;
+mod history;
 mod icons;
 mod lend;
 mod ops;
@@ -227,7 +217,7 @@ mod task_off;
 mod uploads;
 mod wmi;
 
-pub(super) use cards::{all_good, card_at, click_card, home_max_scroll, stale};
+pub(super) use cards::{Glance, at_a_glance, card_at, click_card, home_max_scroll, stale};
 pub(super) use control::{browser_rule, clock_op, secure_dns};
 pub(super) use defender::{defender, open_uri, restore, toggle, toggle_defender};
 pub(super) use exclusions::{add_exclusion, exclusion_back, remove_exclusion};
@@ -249,17 +239,7 @@ pub(super) use task_off::autorun_switch;
 mod tests {
     use super::*;
     use super::cards::*;
-    use super::defender::*;
     use super::ops::*;
-
-    #[test]
-    fn one_row_per_detection_with_its_latest_action() {
-        let event = |id: &str, action: &str| format!("<Event xmlns='x'><EventData><Data Name='Detection ID'>{id}</Data><Data Name='Detection Time'>2026-12-10T13:31:22Z</Data><Data Name='Threat Name'>Trojan:A&amp;B</Data><Data Name='Path'>file:_C:\\x.dll</Data><Data Name='Action Name'>{action}</Data><Data Name='Action ID'>2</Data></EventData></Event>");
-        let got = parse(&(event("1", "Quarantine") + &event("1", "Not Applicable") + &event("2", "Remove")));
-        assert_eq!(got.len(), 2);
-        assert_eq!(got[0], Threat { name: "Trojan:A&B".into(), date: "2026-12-10".into(), action: "Quarantine".into(), quarantined: true, path: r"C:\x.dll".into() });
-        assert!(parse("").is_empty());
-    }
 
     #[test]
     fn parse_op_accepts_only_allowlisted_ops_and_ranges() {

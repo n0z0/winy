@@ -40,6 +40,12 @@ pub(super) fn wmi_get(o: &windows::Win32::System::Wmi::IWbemClassObject, prop: &
     unsafe { o.Get(&windows::core::HSTRING::from(prop), 0, &mut v, None, None).ok().map(|_| v) }
 }
 
+/// Windows has no value for it: not the same as no answer.
+pub(super) fn wmi_is_null(o: &windows::Win32::System::Wmi::IWbemClassObject, prop: &str) -> bool {
+    use windows::Win32::System::Variant::{VT_EMPTY, VT_NULL};
+    wmi_get(o, prop).is_some_and(|v| matches!(v.vt(), VT_EMPTY | VT_NULL))
+}
+
 pub(super) fn wmi_bool(o: &windows::Win32::System::Wmi::IWbemClassObject, prop: &str) -> Option<bool> {
     use windows::Win32::System::Variant::{VARIANT_NOVALUEPROP, VT_BOOL, VT_EMPTY, VT_NULL, VariantChangeType};
     let v = wmi_get(o, prop)?;

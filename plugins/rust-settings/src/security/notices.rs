@@ -25,6 +25,16 @@ pub(super) fn summary() -> (String, bool) {
     }
 }
 
+/// How many of `unread` since that day are worth a look from the overview. Not each thing that starts by itself: then no PC was calm.
+pub(super) fn to_look(unread: &[Notice], since: &str) -> usize {
+    let odd = |n: &&Notice| match n.kind {
+        Kind::Mismatch | Kind::Exclusion => true,
+        Kind::Autorun => matches!(by(&n.by).1, Tone::Todo) || imitated(n).is_some(),
+        _ => false,
+    };
+    unread.iter().filter(|n| n.when.as_str() >= since).filter(odd).count()
+}
+
 pub(super) fn what(k: Kind) -> &'static str {
     match k {
         Kind::Autorun => t!("Теперь запускается само", "Now starts by itself", ja: "自動で起動するようになりました", pt: "Agora inicia sozinho", zh: "现在会自行启动", es: "Ahora se inicia solo", de: "Startet jetzt von selbst", fr: "Démarre maintenant tout seul", tr: "Artık kendiliğinden başlıyor", tw: "現在會自行啟動", ko: "이제 스스로 시작됨", uk: "Тепер запускається саме", id: "Sekarang berjalan sendiri"),
@@ -276,6 +286,22 @@ mod tests {
         }
         assert_eq!(rows(Kind::Mismatch, "Run", "mismatch", "Up"), (false, true));
         assert_eq!(rows(Kind::Autorun, "Service", "unsigned", "Up"), (false, true));
+    }
+
+    #[test]
+    fn only_what_is_odd_and_new_calls_from_the_overview() {
+        let n = |kind, by: &str, when: &str| Notice { by: by.into(), when: when.into(), ..Notice::new(kind, "Up", r"C:\x\up.exe") };
+        let list = [
+            n(Kind::Autorun, "+Vendor Inc", "2026-12-30 08:00"),
+            n(Kind::Autorun, "winy", "2026-12-30 08:00"),
+            n(Kind::Usage, "+Vendor Inc", "2026-12-30 08:00"),
+            n(Kind::Autorun, "unsigned", "2026-12-30 08:00"),
+            n(Kind::Autorun, "tool", "2026-12-25 00:01"),
+            n(Kind::Mismatch, "mismatch", "2026-12-26 08:00"),
+            n(Kind::Exclusion, "", "2026-12-26 08:00"),
+            n(Kind::Mismatch, "mismatch", "2026-12-24 23:59"),
+        ];
+        assert_eq!(to_look(&list, "2026-12-25"), 4);
     }
 
     #[test]

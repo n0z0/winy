@@ -7,7 +7,7 @@ use super::status::{
     cfa_on, edge_pua_on, edge_smartscreen_on, fw_domain, fw_private, fw_public, hvci_on,
     hvci_running, pua_on, smartscreen_on,
 };
-use super::wmi::{wmi_bool, wmi_connect_ns, wmi_first, wmi_i32_list, wmi_str, wmi_u8};
+use super::wmi::{wmi_bool, wmi_connect_ns, wmi_first, wmi_i32_list, wmi_is_null, wmi_str, wmi_u8};
 use super::*;
 use std::sync::atomic::Ordering::SeqCst;
 
@@ -18,13 +18,17 @@ pub(super) fn read_defender() {
     std::thread::spawn(|| {
         let mut st = DefState::default();
         if let Some(svc) = wmi_connect_ns(DEFENDER_NS) {
-            if let Some(cs) = wmi_first(&svc, "SELECT IsTamperProtected, RealTimeProtectionEnabled, BehaviorMonitorEnabled, IoavProtectionEnabled, AntivirusSignatureVersion FROM MSFT_MpComputerStatus") {
+            if let Some(cs) = wmi_first(&svc, "SELECT IsTamperProtected, RealTimeProtectionEnabled, BehaviorMonitorEnabled, IoavProtectionEnabled, AntivirusSignatureVersion, AntivirusEnabled, FullScanEndTime FROM MSFT_MpComputerStatus") {
                 st.available = true;
                 st.tamper = wmi_bool(&cs, "IsTamperProtected").unwrap_or(false);
                 st.realtime = wmi_bool(&cs, "RealTimeProtectionEnabled");
                 st.behavior = wmi_bool(&cs, "BehaviorMonitorEnabled");
                 st.ioav = wmi_bool(&cs, "IoavProtectionEnabled");
                 st.version = wmi_str(&cs, "AntivirusSignatureVersion");
+                // with another antivirus in charge Defender's own dates say nothing
+                if wmi_bool(&cs, "AntivirusEnabled") == Some(true) {
+                    st.full = if wmi_is_null(&cs, "FullScanEndTime") { history::Full::Never } else { wmi_str(&cs, "FullScanEndTime").map_or(history::Full::Unknown, |d| history::full_scan(&d)) };
+                }
             }
             if let Some(pr) = wmi_first(&svc, "SELECT DisableRealtimeMonitoring, DisableBehaviorMonitoring, DisableIOAVProtection, DisableScriptScanning, MAPSReporting, SubmitSamplesConsent, PUAProtection, EnableControlledFolderAccess, ExclusionPath, ExclusionProcess, ExclusionExtension FROM MSFT_MpPreference") {
                 st.available = true;
@@ -54,46 +58,6 @@ pub(super) fn read_defender() {
 pub(super) fn def_snapshot() -> Option<DefState> {
     DEF.lock().unwrap().clone()
 }
-
-/// The newest detections out of `wevtutil ... /f:xml` (newest event first; one detection logs several events).
-pub(super) fn parse(xml: &str) -> Vec<Threat> {
-    let (mut seen, mut out) = (vec![], vec![]);
-    for event in xml.split("<Event ").skip(1) {
-        let data = |name: &str| {
-            let start = format!("<Data Name='{name}'>");
-            let v = event.split_once(&start).and_then(|x| x.1.split_once("</Data>")).map_or("", |x| x.0);
-            v.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
-        };
-        let id = data("Detection ID");
-        if id.is_empty() || seen.contains(&id) || out.len() == 8 {
-            continue;
-        }
-        seen.push(id);
-        let date: String = data("Detection Time").chars().take(10).collect();
-        let path = data("Path");
-        // one detection may list several things ("file:_a; process:_..."): the first is the file
-        let first = path.split("; ").next().unwrap_or("");
-        out.push(Threat { name: data("Threat Name"), date, action: data("Action Name"), quarantined: data("Action ID") == "2", path: first.split_once(":_").map_or(first, |x| x.1).to_string() });
-    }
-    out
-}
-
-pub(super) fn read_threats() {
-    if READING.swap(true, SeqCst) {
-        return;
-    }
-    std::thread::spawn(|| {
-        use std::os::windows::process::CommandExt;
-        let exe = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default()).join(r"System32\wevtutil.exe");
-        let args = ["qe", "Microsoft-Windows-Windows Defender/Operational", "/q:*[System[(EventID=1116 or EventID=1117)]]", "/c:100", "/rd:true", "/f:xml", "/uni:true"];
-        let xml = std::process::Command::new(exe).args(args).creation_flags(NO_WINDOW).output().map_or_else(|_| vec![], |o| o.stdout);
-        let wide: Vec<u16> = xml.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
-        *THREATS.lock().unwrap() = Some(parse(&String::from_utf16_lossy(&wide)));
-        READING.store(false, SeqCst);
-        ping();
-    });
-}
-
 
 pub(crate) fn open_uri(hwnd: HWND, uri: &str) {
     if !is_defender_uri(uri) {
@@ -214,18 +178,25 @@ pub(crate) fn defender(args: Vec<String>) {
     if BUSY.swap(true, SeqCst) {
         return;
     }
+    *history::LAST.lock().unwrap() = None;
     std::thread::spawn(move || {
         use std::os::windows::process::CommandExt;
         let exe = std::path::PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_default()).join(r"Windows Defender\MpCmdRun.exe");
+        let scan = args[0] == "-Scan";
+        let mark = if scan { history::mark() } else { None };
         let ok = std::process::Command::new(exe).args(&args).creation_flags(NO_WINDOW).status().is_ok_and(|s| s.success());
+        let text = if scan {
+            let text = history::said(ok, history::after(mark));
+            *history::LAST.lock().unwrap() = Some(text.clone());
+            text
+        } else if ok {
+            t!("Вирусные базы обновлены", "Virus definitions updated", ja: "ウイルス定義を更新しました", pt: "Definições de vírus atualizadas", zh: "病毒定义已更新", es: "Definiciones de virus actualizadas", de: "Virendefinitionen aktualisiert", fr: "Définitions de virus à jour", tr: "Virüs tanımları güncellendi", tw: "病毒定義已更新", ko: "바이러스 정의를 업데이트했습니다", uk: "Вірусні бази оновлено", id: "Definisi virus diperbarui").into()
+        } else {
+            history::failed().into()
+        };
         BUSY.store(false, SeqCst);
         forget();
-        note(match (ok, args[0].as_str()) {
-            (true, "-Scan") => t!("Готово: угроз не найдено", "Done: no threats found", ja: "完了: 脅威は見つかりませんでした", pt: "Concluído: nenhuma ameaça encontrada", zh: "完成：未发现威胁", es: "Listo: no se encontraron amenazas", de: "Fertig: keine Bedrohungen gefunden", fr: "Terminé : aucune menace détectée", tr: "Tamamlandı: tehdit bulunamadı", tw: "完成：未發現威脅", ko: "완료: 위협이 없습니다", uk: "Готово: загроз не виявлено", id: "Selesai: tidak ada ancaman"),
-            (true, _) => t!("Вирусные базы обновлены", "Virus definitions updated", ja: "ウイルス定義を更新しました", pt: "Definições de vírus atualizadas", zh: "病毒定义已更新", es: "Definiciones de virus actualizadas", de: "Virendefinitionen aktualisiert", fr: "Définitions de virus à jour", tr: "Virüs tanımları güncellendi", tw: "病毒定義已更新", ko: "바이러스 정의를 업데이트했습니다", uk: "Вірусні бази оновлено", id: "Definisi virus diperbarui"),
-            (false, _) => t!("Не получилось или найдены угрозы: откройте окно защиты", "Failed or threats found: open the protection window", ja: "失敗したか脅威が見つかりました: 保護の画面を開いてください", pt: "Falhou ou há ameaças: abra a janela de proteção", zh: "失败或发现威胁：请打开保护窗口", es: "Error o amenazas: abre la ventana de protección", de: "Fehlgeschlagen oder Bedrohungen gefunden: Schutzfenster öffnen", fr: "Échec ou menaces détectées : ouvrez la fenêtre de protection", tr: "Başarısız ya da tehdit bulundu: koruma penceresini açın", tw: "失敗或發現威脅：請開啟保護視窗", ko: "실패했거나 위협이 있습니다: 보호 창을 여세요", uk: "Не вдалося або знайдено загрози: відкрийте вікно захисту", id: "Gagal atau ada ancaman: buka jendela perlindungan"),
-        }
-        .into());
+        note(text);
     });
     ping();
 }

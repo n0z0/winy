@@ -173,7 +173,12 @@ pub(crate) unsafe fn paint(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32, scrol
                         let page = TILES[k];
                         glass::field(g, r, t, rd(18), lit);
                         let (sub, ok) = match page {
-                            SECURITY_PAGE => (snap.secure.map(|ok| if ok { t!("Система защищена", "System protected", ja: "システムは保護されています", pt: "Sistema protegido", zh: "系统受保护", cs: "Systém je chráněn", es: "Sistema protegido", de: "System geschützt", fr: "Système protégé", tr: "Sistem korunuyor", tw: "系統受保護", ko: "시스템이 보호됨", uk: "Систему захищено", id: "Sistem terlindungi") } else { t!("Требует внимания", "Needs attention", ja: "確認が必要です", pt: "Requer atenção", zh: "需要注意", cs: "Vyžaduje pozornost", es: "Requiere atención", de: "Aktion erforderlich", fr: "Attention requise", tr: "Dikkat gerekiyor", tw: "需要注意", ko: "주의 필요", uk: "Потребує уваги", id: "Perlu perhatian") }.to_string()), snap.secure),
+                            SECURITY_PAGE => match snap.secure {
+                                Some(security::Glance::Good) => (Some(t!("Система защищена", "System protected", ja: "システムは保護されています", pt: "Sistema protegido", zh: "系统受保护", cs: "Systém je chráněn", es: "Sistema protegido", de: "System geschützt", fr: "Système protégé", tr: "Sistem korunuyor", tw: "系統受保護", ko: "시스템이 보호됨", uk: "Систему захищено", id: "Sistem terlindungi").to_string()), Some(true)),
+                                Some(security::Glance::Look(_)) => (Some(t!("Есть на что взглянуть", "Something to look at", ja: "確認したいことがあります", pt: "Há algo para ver", zh: "有内容需要查看", cs: "Je na co se podívat", es: "Hay algo que mirar", de: "Es gibt etwas anzusehen", fr: "Quelque chose à regarder", tr: "Bakılacak bir şey var", tw: "有內容需要查看", ko: "살펴볼 것이 있습니다", uk: "Є на що глянути", id: "Ada yang perlu dilihat").to_string()), None),
+                                Some(security::Glance::Bad) => (Some(t!("Требует внимания", "Needs attention", ja: "確認が必要です", pt: "Requer atenção", zh: "需要注意", cs: "Vyžaduje pozornost", es: "Requiere atención", de: "Aktion erforderlich", fr: "Attention requise", tr: "Dikkat gerekiyor", tw: "需要注意", ko: "주의 필요", uk: "Потребує уваги", id: "Perlu perhatian").to_string()), Some(false)),
+                                None => (None, None),
+                            },
                             SHORTCUTS_PAGE if snap.shortcuts > 0 => (Some(tf!("Активно: {}", "{} active", ja: "有効: {}", pt: "{} ativos", zh: "已启用 {} 个", cs: "Aktivních: {}", es: "{} activos", de: "{} aktiv", fr: "{} actifs", tr: "{} etkin", tw: "已啟用 {} 個", ko: "{}개 사용 중", uk: "Активних: {}", id: "{} aktif", snap.shortcuts)), None),
                             _ => (None, None),
                         };

@@ -100,6 +100,11 @@ pub fn days() -> (String, String) {
     (local(0)[..10].into(), local(1)[..10].into())
 }
 
+/// The date so many days ago, as it stands in `when`.
+pub fn day(back: u64) -> String {
+    local(back)[..10].into()
+}
+
 pub fn add(new: &[Notice]) {
     static WRITING: Mutex<()> = Mutex::new(()); // the bar has a thread for each thing it watches
     let _one = WRITING.lock();

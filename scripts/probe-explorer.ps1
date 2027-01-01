@@ -47,26 +47,35 @@ function Stage($title, $steps) {
     foreach ($s in $steps) { if ($s -is [int]) { Start-Sleep $s; $out += "$([int]$t.Elapsed.TotalSeconds) s: $(Look)" } else { & $s | Out-Null; $out += "-- $("$s".Trim())" } }
     Write-Host "::notice title=$title::$($out -join '%0A')"
 }
+# does a page of Settings show when what frames it (ApplicationFrameHost) is older than the shell
+Add-Type @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class F {
+  delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+  public static string Frames() { var v = new List<string>(); EnumWindows((h, l) => { var c = new StringBuilder(80); GetClassName(h, c, 80); if (c.ToString() != "ApplicationFrameWindow") return true; var s = new StringBuilder(200); GetWindowText(h, s, 200); int k; DwmGetWindowAttribute(h, 14, out k, 4); uint p; GetWindowThreadProcessId(h, out p); v.Add("'" + s + "' " + (!IsWindowVisible(h) ? "hidden" : k != 0 ? "cloaked " + k : "SEEN") + " host " + p); return true; }, IntPtr.Zero); return string.Join("; ", v); }
+}
+'@
 $exe = "$tmp\Winy.exe"; $version = Latest-Release
 Invoke-WebRequest "$releases/download/$version/Winy.exe" -OutFile $exe -UseBasicParsing
-$first = Look
 foreach ($w in 'topbar', 'rust-settings', 'rust-explorer') { if ((Winy $exe 'install', $w, '--yes') -ne 0) { throw $said } }
-$t = [Diagnostics.Stopwatch]::StartNew()
+$fm = "$pf\winy-explorer\winy-explorer.exe"; $out = [Collections.Generic.List[string]]::new(); $t = [Diagnostics.Stopwatch]::StartNew()
+function Say($what) { $s = [U]::Shell(); $out.Add("$([int]$t.Elapsed.TotalSeconds) s, $what`: frames $([F]::Frames()); shell $(if ($s) { (Get-Process -Id $s -ErrorAction SilentlyContinue).Name }); ApplicationFrameHost $(@(Get-Process ApplicationFrameHost -ErrorAction SilentlyContinue | ForEach-Object Id) -join ','); Settings $(@(Get-Process SystemSettings -ErrorAction SilentlyContinue).Count); bare explorer $(@(Explorers | Where-Object { Bare $_ }).Count)") }
+function Open-Page($what) { Start-Process $fm '--settings ms-settings:easeofaccess-display'; foreach ($n in 4, 8, 12) { Start-Sleep $n; Say "$what" } }
+function Close-Page { [U]::CloseAll('ApplicationFrameWindow'); Start-Sleep 4 }
+Open-Page 'page while Explorer is the shell'; Close-Page; Say 'closed'
+$calc = Get-AppxPackage Microsoft.WindowsCalculator -ErrorAction SilentlyContinue
+if ($calc) { Start-Process explorer.exe "shell:AppsFolder\$($calc.PackageFamilyName)!App"; Start-Sleep 8; Say 'calculator' } else { Say 'no calculator' }
 while (@(Explorers | Where-Object { Bare $_ }).Count -and $t.Elapsed.TotalSeconds -lt 240) { Start-Sleep 2 }
-Write-Host "::notice title=$version on $([Environment]::OSVersion.Version)::before: $first%0Aafter $([int]$t.Elapsed.TotalSeconds) s: $(Look)"
-# what Windows calls its own pages: that is what Winy has to recognize
-function Pages { $sh = New-Object -ComObject Shell.Application; @(foreach ($w in $sh.Windows()) { $path = try { $w.Document.Folder.Self.Path } catch { "error: $_" }; $view = try { $w.Document.GetType().Name + '/' + $w.Document.ViewMode } catch { 'no view' }; "name '$($w.LocationName)' url '$($w.LocationURL)' path '$path' view $view hwnd $($w.HWND)" }) -join '; ' }
-function Page($title, $open) {
-    [U]::CloseAll('CabinetWClass'); Start-Sleep 2; Explorers | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    $t = [Diagnostics.Stopwatch]::StartNew(); & $open | Out-Null; $out = @("-- $("$open".Trim())"); $last = ''
-    while ($t.Elapsed.TotalSeconds -lt 14) { $now = Pages; if ($now -ne $last) { $out += "$([math]::Round($t.Elapsed.TotalSeconds, 1)) s: $now"; $last = $now }; Start-Sleep -Milliseconds 150 }
-    $out += Look; Write-Host "::notice title=$title::$($out -join '%0A')"
-}
-$lnk = @(Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu", "$env:ProgramData\Microsoft\Windows\Start Menu" -Recurse -Filter '*xplorer*.lnk' | ForEach-Object FullName)
-Write-Host "::notice title=shortcuts::$($lnk -join '%0A')"
-Page 'explorer alone' { Start-Process explorer.exe }
-Page 'This PC' { Start-Process explorer.exe 'shell:MyComputerFolder' }
-Page 'quick access' { Start-Process explorer.exe 'shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}' }
-Page 'the recycle bin' { Start-Process explorer.exe 'shell:RecycleBinFolder' }
-Page 'the shortcut in Start' { $f = $lnk | Where-Object { $_ -match 'File Explorer' } | Select-Object -First 1; (New-Object -ComObject Shell.Application).ShellExecute($f) }
-Page 'the app by its id' { Start-Process explorer.exe 'shell:AppsFolder\Microsoft.Windows.Explorer' }
+Start-Sleep 12; Say 'Explorer was ended, the stand-in runs'
+Open-Page 'page with the old frame host'; Close-Page; Say 'closed'
+Open-Page 'the same again'; Close-Page; Say 'closed'
+Stop-Process -Name ShellAppRuntime -Force; Start-Sleep 45; Say 'the stand-in was ended and started again by the watcher'
+Open-Page 'page after that'; Close-Page; Say 'closed'
+Open-Page 'the same again'
+Write-Host "::notice title=$version, frames::$($out -join '%0A')"

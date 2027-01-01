@@ -38,6 +38,7 @@ pub(super) fn quick_menu(h: HWND, paths: &[PathBuf], extra: &[(u32, &str)], shor
         // the short menu lacked what Windows' own offers on programs and scripts (#1376)
         if let [p] = paths {
             let (run, edit) = script_verbs(p);
+            let run = run || link_path(p).is_some_and(|to| script_verbs(&to).0); // a shortcut: its program, with what the shortcut says
             if run && p.is_file() {
                 add(MENU_RUNAS, "\u{E7EF}", t!("Запуск от имени администратора", "Run as administrator", ja: "管理者として実行", pt: "Executar como administrador", zh: "以管理员身份运行", es: "Ejecutar como administrador", de: "Als Administrator ausführen", fr: "Exécuter en tant qu’administrateur", tr: "Yönetici olarak çalıştır", tw: "以系統管理員身分執行", ko: "관리자 권한으로 실행", uk: "Запуск від імені адміністратора", id: "Jalankan sebagai administrator"));
             }

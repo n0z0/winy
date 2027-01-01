@@ -1,11 +1,15 @@
 use crate::*;
 
-pub(crate) unsafe fn open(h: HWND, reveal: bool) {
+pub(crate) unsafe fn open(h: HWND, how: Enter) {
     if st(|s| s.run) {
         let Some(line) = st(|s| s.results.get(s.sel).cloned()) else { return };
-        return run_selected(h, &line, reveal && GetKeyState(VK_SHIFT as i32) < 0); // Ctrl+Shift+Enter
+        return run_selected(h, &line, how == Enter::Admin);
     }
     let Some(p) = st(|s| if s.rename.is_some() { None } else { s.results.get(s.sel).cloned() }) else { return };
+    if how == Enter::Admin && let Some(a) = admin::of(&p) {
+        return admin::start(h, &p, a);
+    }
+    let reveal = how != Enter::Open;
     AllowSetForegroundWindow(u32::MAX); // while we are still in front: what opens may come to the front (#272)
     hide(h);
     if let Some((.., act)) = quick::split(&p) {

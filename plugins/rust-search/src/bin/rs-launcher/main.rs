@@ -67,6 +67,7 @@ use windows_sys::Win32::{
 
 use winy_common::content;
 use winy_common::style::{pal, style, ui_face};
+mod admin;
 mod format;
 mod hotkeys;
 mod ime;

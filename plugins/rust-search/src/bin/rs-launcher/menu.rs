@@ -109,17 +109,23 @@ pub(crate) fn menu_hit(x: i32, y: i32) -> Option<Option<usize>> {
     })
 }
 
+/// What the menu of a row offers, as indexes into `menu_labels`. An app or a tool has no file to show, rename or delete.
+fn menu_items(row: &str, admin: bool) -> Vec<usize> {
+    let all = if quick::split(row).is_some() { vec![0, 1] } else if winy_common::apps::id_of(row).is_some() { vec![0, 1, 4, 5] } else { (0..menu_labels().len()).collect() };
+    all.into_iter().filter(|&i| admin || i != 1).collect()
+}
+
 pub(crate) unsafe fn open_menu(h: HWND, row: usize, x: i32, y: i32) {
+    // asks Windows, so before the state is borrowed
+    let admin = st(|s| (!s.run).then(|| s.results.get(row).cloned()).flatten()).is_some_and(|p| admin::of(&p).is_some());
     st(|s| {
         if let Some(path) = s.results.get(row).cloned() {
             s.sel = row;
             s.enter = None; // the user went on with the mouse
             let items: Vec<usize> = if s.run {
                 (0..run::menu_len(&path)).collect()
-            } else if winy_common::apps::id_of(&path).is_some() {
-                vec![0, 4, 5] // open, add to Start, pin in search
             } else {
-                (0..menu_labels().len()).collect()
+                menu_items(&path, admin)
             };
             s.menu = Some(MenuSt { x, y, hot: 0, path, len: items.len(), items });
             s.th = target_height(s); // room for the menu even under a single result
@@ -145,15 +151,11 @@ pub(crate) unsafe fn run_menu(h: HWND, i: usize) {
         return run_selected(h, &p, item == 1);
     }
     match item {
-        0 => open(h, false),
+        0 => open(h, Enter::Open),
         1 => {
-            hide(h);
-            if quick::split(&p).is_none() {
-                recent::remember(&p);
-            }
-            ShellExecuteW(null_mut(), wide("runas").as_ptr(), wide(&p).as_ptr(), null(), null(), SW_SHOWNORMAL);
+            if let Some(a) = admin::of(&p) { admin::start(h, &p, a); }
         }
-        2 => open(h, true),
+        2 => open(h, Enter::Folder),
         3 => set_clip(&format!("\"{p}\"")), // quoted, as Explorer writes it (#847)
         4 => start_toggle(&p),
         5 => match winy_common::search::toggle_pin(&p) {

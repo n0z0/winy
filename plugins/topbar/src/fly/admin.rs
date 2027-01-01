@@ -1,13 +1,7 @@
 //! Start and taskbar pins use the shell item's own elevation verb. AppContainer apps may have no such verb.
 use super::*;
 use super::start_pins_ui::visible_pin_count;
-use windows::{
-    Win32::UI::{
-        Shell::{BHID_SFUIObject, CMINVOKECOMMANDINFO, CMF_NORMAL, GCS_VERBA, IContextMenu, IShellItem, SHCreateItemFromParsingName},
-        WindowsAndMessaging::HMENU as Menu,
-    },
-    core::{PCSTR, PSTR},
-};
+use winy_common::apps::AdminVerb;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum LaunchVerb {
@@ -45,7 +39,7 @@ pub(crate) fn diff_user_label() -> &'static str {
 pub(crate) enum Launcher {
     File(Vec<u16>),
     Terminal(&'static str, String),
-    Packaged(IContextMenu, usize),
+    Packaged(AdminVerb),
 }
 
 // A pin made from a running Terminal can have only the private WindowsTerminal.exe
@@ -84,7 +78,7 @@ impl Launcher {
     pub(crate) fn for_different_user(&self) -> Option<Self> {
         match self {
             Self::File(path) => Some(Self::File(path.clone())),
-            Self::Terminal(..) | Self::Packaged(..) => None,
+            Self::Terminal(..) | Self::Packaged(_) => None,
         }
     }
 
@@ -104,22 +98,7 @@ impl Launcher {
         let id = text.strip_prefix(r"shell:AppsFolder\")?;
         if let Some(family) = terminal(id, "") { return Some(Self::Terminal(family, String::new())); }
         // Ask only on demand. Never resolve a package's private executable or elevate a command interpreter.
-        unsafe {
-            let item: IShellItem = SHCreateItemFromParsingName(PCWSTR(path.as_ptr()), None).ok()?;
-            let menu: IContextMenu = item.BindToHandler(None, &BHID_SFUIObject).ok()?;
-            let popup = CreatePopupMenu();
-            if popup.is_null() { return None; }
-            let result = menu.QueryContextMenu(Menu(popup), 0, 1, 0x7fff, CMF_NORMAL);
-            let command = if result.is_ok() {
-                (0..(result.0 as usize & 0xffff)).find(|&offset| {
-                    let mut verb = [0u8; 64];
-                    menu.GetCommandString(offset, GCS_VERBA, None, PSTR(verb.as_mut_ptr()), verb.len() as u32).is_ok()
-                        && verb[..6].eq_ignore_ascii_case(b"runas\0")
-                })
-            } else { None };
-            DestroyMenu(popup);
-            command.map(|offset| Self::Packaged(menu, offset))
-        }
+        AdminVerb::of(text).map(Self::Packaged)
     }
 
     pub(crate) fn launch(self) {
@@ -144,17 +123,8 @@ impl Launcher {
                 Self::File(path) => {
                     ShellExecuteW(null_mut(), verb.verb().as_ptr(), path.as_ptr(), null(), null(), SW_SHOWNORMAL);
                 }
-                Self::Packaged(menu, offset) if verb == LaunchVerb::Admin => {
-                    // Numeric command offsets belong to the same IContextMenu that supplied the verb.
-                    let info = CMINVOKECOMMANDINFO {
-                        cbSize: size_of::<CMINVOKECOMMANDINFO>() as u32,
-                        lpVerb: PCSTR(offset as *const u8),
-                        nShow: SW_SHOWNORMAL,
-                        ..Default::default()
-                    };
-                    let _ = menu.InvokeCommand(&info);
-                }
-                Self::Packaged(..) => {}
+                Self::Packaged(app) if verb == LaunchVerb::Admin => app.start(),
+                Self::Packaged(_) => {}
             }
         }
     }

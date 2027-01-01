@@ -22,6 +22,7 @@ pub(crate) struct View {
     pub(crate) purge: Option<PView>,
     pub(crate) run: bool,
     pub(crate) recent: bool, // rows are the search history (empty query)
+    pub(crate) admin: bool, // the selected row can be started as administrator
 }
 
 /// What the purge panel shows, snapshotted for one paint.

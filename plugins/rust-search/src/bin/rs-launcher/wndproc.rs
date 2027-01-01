@@ -116,8 +116,8 @@ pub(crate) unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, lp: LP
                 match wp as u16 {
                     VK_ESCAPE => close_menu(h),
                     VK_RETURN => {
-                        let admin = st(|s| s.run) && GetKeyState(VK_CONTROL as i32) < 0 && GetKeyState(VK_SHIFT as i32) < 0;
-                        run_menu(h, if admin { 1 } else { st(|s| s.menu.as_ref().map_or(0, |m| m.hot)) });
+                        let admin = Enter::held() == Enter::Admin;
+                        run_menu(h, st(|s| s.menu.as_ref().map_or(0, |m| m.items.iter().position(|&i| admin && i == 1).unwrap_or(m.hot))));
                     }
                     k @ (VK_UP | VK_DOWN) => {
                         st(|s| {
@@ -137,7 +137,7 @@ pub(crate) unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, lp: LP
                     if st(|s| s.rename.is_some()) { end_rename(h, None) } else { hide(h) }
                 }
                 VK_RETURN => {
-                    if st(|s| s.rename.is_some()) { finish_rename(h) } else if let Some(ctrl) = st(|s| s.press_enter(ctrl, Instant::now())) { open(h, ctrl) }
+                    if st(|s| s.rename.is_some()) { finish_rename(h) } else if let Some(how) = st(|s| s.press_enter(Enter::held(), Instant::now())) { open(h, how) }
                 }
                 VK_DOWN => move_sel(1),
                 VK_UP => move_sel(-1),
@@ -211,7 +211,7 @@ pub(crate) unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, lp: LP
                 if seq == QUERY_SEQ.load(std::sync::atomic::Ordering::SeqCst) && st(|s| s.ta > 0.0 && s.rename.is_none()) {
                     let enter = st(|s| s.waiting_enter(Instant::now()));
                     apply_results(h, res);
-                    if let Some(ctrl) = enter { open(h, ctrl) }
+                    if let Some(how) = enter { open(h, how) }
                 }
             }
             0

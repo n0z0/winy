@@ -132,7 +132,7 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
                     return 1;
                 }
                 // later: a slow folder must not hold up the sender
-                if wm::TAB.post(h as isize, s).is_ok() { TAB_QUEUED } else { 0 }
+                if wm::TAB.post(h as isize, s).is_err() { 0 } else if sh::menu_is_open() { TAB_TAKEN } else { TAB_QUEUED }
             }
             WM_TAB_DRAG if !desk() => {
                 let (sx, sy) = (wp as isize as i32, lp as i32);

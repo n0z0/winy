@@ -1,7 +1,7 @@
 use std::{ffi::c_void, path::PathBuf};
 use windows::{core::*, Win32::{Foundation::*, System::Ole::*, UI::{Shell::*, WindowsAndMessaging::*}}};
 use super::{is_portable, clip::{selection_ui, ui}, menu_util::{CMIC_MASK_ASYNCOK, CMIC_MASK_NOASYNC, QUERY_TIMEOUT_MS, MenuMessages, SHELL_MENU_BUSY, MENU_HOST_REG, MenuMessagesGuard, row_text, strip_system_zip, hide_shell_pins, MenuChoice, command_verb, shell_verb_is_read_only, invoke_shell_verb, menu_host_proc}};
-use super::menu_wait::wait_menu_event;
+use super::menu_wait::{Waited, Wanted, wait_menu_event};
 #[cfg(test)]
 use super::menu_util::is_plain_command;
 
@@ -50,7 +50,7 @@ unsafe fn show_inline(hwnd: HWND, paths: &[PathBuf], extra: &[(u32, &str)], pt: 
 }
 
 pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option<windows_sys::Win32::Foundation::POINT>, undoable: bool) -> Result<MenuChoice> {
-    use std::sync::{Arc, atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed}, mpsc};
+    use std::sync::{Arc, atomic::Ordering::Relaxed, mpsc};
     use windows_sys::Win32::System::Threading::{CreateEventW, SetEvent};
     if SHELL_MENU_BUSY.swap(true, Relaxed) { return Ok(MenuChoice::Dismissed); }
     struct BusyGuard;
@@ -87,10 +87,8 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
         let dpi = (crate::ui::sc(96) as u32).max(96);
         let paths_owned = paths.to_vec();
         let extra_owned: Vec<(u32, String)> = extra.iter().map(|&(id, s)| (id, s.to_string())).collect();
-        let ready = Arc::new(AtomicBool::new(false));
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let menu_host = Arc::new(AtomicIsize::new(0));
-        let (ready_w, cancel_w, host_w) = (Arc::clone(&ready), Arc::clone(&cancelled), Arc::clone(&menu_host));
+        let wanted = Arc::new(Wanted::default());
+        let wanted_w = Arc::clone(&wanted);
         let (tx, rx) = mpsc::channel::<Result<MenuChoice>>();
 
         let spawned = std::thread::Builder::new().name("rx-shell-menu".into()).spawn(move || {
@@ -135,7 +133,7 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
                 Ok(v) => v,
                 Err(e) => { signal(Err(e)); return; }
             };
-            if cancel_w.load(Relaxed) { return; }
+            if wanted_w.given_up() { return; }
 
             strip_system_zip(menu);
             if extra_owned.iter().any(|&(id, _)| id == crate::MENU_PIN) { hide_shell_pins(&cm, menu); }
@@ -150,8 +148,7 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
             let msg = if crate::menu::themed_shell_active() { cm.cast::<IContextMenu3>().ok().map(MenuMessages::Themed) } else { None };
             let _guard = MenuMessagesGuard::set(msg.or_else(|| cm.cast::<IContextMenu2>().ok().map(MenuMessages::Native)));
 
-            host_w.store(host_raw as isize, Relaxed);
-            ready_w.store(true, Relaxed);
+            if !wanted_w.show(host_raw as isize) { return; }
             let _ = SetForegroundWindow(host);
             let id = TrackPopupMenuEx(menu, TPM_RETURNCMD.0 | TPM_RIGHTBUTTON.0, pt.x, pt.y, host, None).0;
             let _ = PostMessageW(Some(host), WM_NULL, WPARAM(0), LPARAM(0));
@@ -198,9 +195,11 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
         if spawned.is_err() {
             return show_inline(hwnd, paths, extra, pt, shift, themed, undoable);
         }
-        let finished = wait_menu_event(ev.raw(), &ready, &cancelled, &menu_host, QUERY_TIMEOUT_MS);
-        if !finished { return Err(E_ABORT.into()); }
-        rx.recv().unwrap_or(Ok(MenuChoice::Dismissed))
+        match wait_menu_event(ev.raw(), &wanted, (pt.x, pt.y), QUERY_TIMEOUT_MS) {
+            Waited::Answered => rx.recv().unwrap_or(Ok(MenuChoice::Dismissed)),
+            Waited::NotWanted => Ok(MenuChoice::Dismissed),
+            Waited::TooSlow => Ok(MenuChoice::TooSlow),
+        }
     }
 }
 
@@ -270,7 +269,6 @@ pub fn menu_dump(paths: &[PathBuf]) -> Vec<String> {
 #[cfg(test)]
 mod menu_hang_tests {
     use super::*;
-    use std::sync::{Arc, atomic::{AtomicBool, Ordering::Relaxed}};
 
     #[test]
     fn plain_command_filter_skips_submenus_separators_and_owner_draw() {
@@ -297,18 +295,6 @@ mod menu_hang_tests {
             assert_eq!(GetMenuItemID(m, 0), 1);
             assert_eq!(GetMenuItemID(m, 1), 3);
             let _ = DestroyMenu(m);
-        }
-    }
-
-    #[test]
-    fn wait_menu_event_times_out_and_cancels_hanging_query() {
-        unsafe {
-            let ev = windows_sys::Win32::System::Threading::CreateEventW(std::ptr::null(), 1, 0, std::ptr::null());
-            let ready = Arc::new(AtomicBool::new(false));
-            let cancelled = Arc::new(AtomicBool::new(false));
-            assert!(!wait_menu_event(ev, &ready, &cancelled, &std::sync::atomic::AtomicIsize::new(0), 60));
-            assert!(cancelled.load(Relaxed));
-            windows_sys::Win32::Foundation::CloseHandle(ev);
         }
     }
 }

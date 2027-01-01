@@ -1,46 +1,177 @@
 //! What the window does while the shell's menu is built and shown by a thread of its own.
+use std::sync::atomic::{AtomicIsize, AtomicU8, Ordering::*};
+use windows_sys::Win32::{Foundation::HANDLE, UI::WindowsAndMessaging::*};
 
-pub(super) fn wait_menu_event(done_ev: windows_sys::Win32::Foundation::HANDLE, ready: &std::sync::atomic::AtomicBool, cancelled: &std::sync::atomic::AtomicBool, host: &std::sync::atomic::AtomicIsize, timeout_ms: u64) -> bool {
-    use std::sync::atomic::Ordering::Relaxed;
-    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+const BUILDING: u8 = 0;
+const SHOWN: u8 = 1;
+const GIVEN_UP: u8 = 2;
+
+/// The thread that builds the menu and the window that waits for it. Only one of them can be first: a menu that opened after the window
+/// had given it up would have rows that do nothing.
+#[derive(Default)]
+pub(super) struct Wanted {
+    state: AtomicU8,
+    host: AtomicIsize,
+}
+
+impl Wanted {
+    /// The menu is ready. False: nobody waits for it any more, and it must not open.
+    pub(super) fn show(&self, host: isize) -> bool {
+        self.host.store(host, Relaxed);
+        self.state.compare_exchange(BUILDING, SHOWN, AcqRel, Acquire).is_ok()
+    }
+
+    /// False: too late, the menu opens.
+    fn give_up(&self) -> bool {
+        self.state.compare_exchange(BUILDING, GIVEN_UP, AcqRel, Acquire).is_ok()
+    }
+
+    pub(super) fn given_up(&self) -> bool {
+        self.state.load(Acquire) == GIVEN_UP
+    }
+
+    /// The menu's own thread never hears of a click beside it.
+    fn end(&self) {
+        unsafe { PostMessageW(self.host.load(Relaxed) as _, WM_CANCELMODE, 0, 0) };
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub(super) enum Waited {
+    /// The menu was there, and the answer is too.
+    Answered,
+    /// Escape, or a click somewhere else, before there was a menu.
+    NotWanted,
+    /// Something that adds rows to the menu holds it up.
+    TooSlow,
+}
+
+/// `at`: where the click was, on the screen.
+pub(super) fn wait_menu_event(done_ev: HANDLE, menu: &Wanted, at: (i32, i32), timeout_ms: u64) -> Waited {
     let started = std::time::Instant::now();
+    let near = crate::ui::sc(8);
+    let mut again = false; // the button of a repeated click is still down
     loop {
-        let is_ready = ready.load(Relaxed);
-        let wait_ms = if is_ready {
+        let shown = menu.state.load(Acquire) == SHOWN;
+        let wait_ms = if shown {
             100u32
         } else {
             let elapsed = started.elapsed().as_millis() as u64;
-            if elapsed >= timeout_ms {
-                cancelled.store(true, Relaxed);
-                return false;
+            if elapsed >= timeout_ms && menu.give_up() {
+                return Waited::TooSlow;
             }
-            (timeout_ms - elapsed).min(50) as u32
+            timeout_ms.saturating_sub(elapsed).min(50) as u32
         };
         let r = unsafe { MsgWaitForMultipleObjects(1, &done_ev, 0, wait_ms, QS_PAINT | QS_TIMER | QS_SENDMESSAGE | QS_KEY | QS_MOUSE) };
-        if r == 0 { return true; } // WAIT_OBJECT_0: worker finished
+        if r == 0 { return Waited::Answered; } // WAIT_OBJECT_0: worker finished
         unsafe {
             let mut msg: MSG = std::mem::zeroed();
+            let mut next = |m: u32, how: u32| (PeekMessageW(&mut msg, std::ptr::null_mut(), m, m, how) != 0).then_some(msg);
             // Keep the main window painting and responsive to DWM/SendMessage while QueryContextMenu runs off-thread.
-            while PeekMessageW(&mut msg, std::ptr::null_mut(), WM_PAINT, WM_PAINT, PM_REMOVE) != 0 { DispatchMessageW(&msg); }
-            while PeekMessageW(&mut msg, std::ptr::null_mut(), WM_TIMER, WM_TIMER, PM_REMOVE) != 0 { DispatchMessageW(&msg); }
-            while PeekMessageW(&mut msg, std::ptr::null_mut(), WM_KEYDOWN, WM_KEYDOWN, PM_REMOVE) != 0 {
-                if msg.wParam == 0x1B && !ready.load(Relaxed) {
-                    cancelled.store(true, Relaxed);
-                    return false;
+            while let Some(m) = next(WM_PAINT, PM_REMOVE) { DispatchMessageW(&m); }
+            while let Some(m) = next(WM_TIMER, PM_REMOVE) { DispatchMessageW(&m); }
+            while let Some(m) = next(WM_KEYDOWN, PM_REMOVE) {
+                if m.wParam == 0x1B && !shown {
+                    if menu.give_up() { return Waited::NotWanted; }
+                    menu.end();
                 }
             }
             // The pointer passes over the window while the menu is open. Moves that nobody reads for 5 seconds make Windows take the
             // window for hung and lay one of its own over it, with the old white title bar.
             for m in [WM_MOUSEMOVE, WM_NCMOUSEMOVE, WM_MOUSEWHEEL, WM_MOUSEHWHEEL] {
-                while PeekMessageW(&mut msg, std::ptr::null_mut(), m, m, PM_REMOVE) != 0 {}
+                while next(m, PM_REMOVE).is_some() {}
             }
-            // A click beside the menu ends it and then does what it does without a menu. The menu's own thread never hears of it.
-            if is_ready && [WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN, WM_NCLBUTTONDOWN, WM_NCRBUTTONDOWN].iter()
-                .any(|&m| PeekMessageW(&mut msg, std::ptr::null_mut(), m, m, PM_NOREMOVE) != 0)
-            {
-                PostMessageW(host.load(Relaxed) as _, WM_CANCELMODE, 0, 0);
+            // Nothing came yet and somebody clicks once more on the same place: the menu is on its way. Left in the queue, the click would
+            // end the menu as soon as it opens.
+            if !shown {
+                for m in [WM_RBUTTONDOWN, WM_RBUTTONDBLCLK] {
+                    while next(m, PM_NOREMOVE).is_some_and(|c| (c.pt.x - at.0).abs() <= near && (c.pt.y - at.1).abs() <= near) {
+                        next(m, PM_REMOVE);
+                        again = true;
+                    }
+                }
+            }
+            // without its press, the release of the button would open a second menu after this one
+            if again {
+                while let Some(up) = next(WM_RBUTTONUP, PM_NOREMOVE) {
+                    if next(WM_RBUTTONDOWN, PM_NOREMOVE).is_some_and(|down| down.time < up.time) { break; } // the release of a later click
+                    next(WM_RBUTTONUP, PM_REMOVE);
+                    again = false;
+                }
+            }
+            // Any other click ends the menu, or the wait for it, and then does what it does without a menu.
+            if [WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_RBUTTONDBLCLK, WM_MBUTTONDOWN, WM_NCLBUTTONDOWN, WM_NCRBUTTONDOWN].iter().any(|&m| next(m, PM_NOREMOVE).is_some()) {
+                if !shown && menu.give_up() { return Waited::NotWanted; }
+                menu.end();
             }
             let _ = PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{sync::{Arc, Barrier}, time::{Duration, Instant}};
+    use windows_sys::Win32::{Foundation::{CloseHandle, POINT}, System::Threading::CreateEventW};
+
+    fn event() -> HANDLE { unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) } }
+
+    #[test]
+    fn a_menu_that_was_given_up_does_not_open() {
+        let ev = event();
+        let menu = Wanted::default();
+        assert_eq!(wait_menu_event(ev, &menu, (0, 0), 60), Waited::TooSlow);
+        assert!(menu.given_up() && !menu.show(1));
+        unsafe { CloseHandle(ev) };
+    }
+
+    #[test]
+    fn only_one_of_them_is_first() {
+        for _ in 0..300 {
+            let (menu, start) = (Arc::new(Wanted::default()), Arc::new(Barrier::new(2)));
+            let (m, s) = (Arc::clone(&menu), Arc::clone(&start));
+            let worker = std::thread::spawn(move || { s.wait(); m.show(7) });
+            start.wait();
+            let gone = menu.give_up();
+            assert_ne!(worker.join().unwrap(), gone);
+        }
+    }
+
+    /// A window of this thread with one click with the right button in its queue.
+    fn clicked() -> (windows_sys::Win32::Foundation::HWND, (i32, i32)) {
+        unsafe {
+            let h = CreateWindowExW(0, crate::w("STATIC").as_ptr(), std::ptr::null(), WS_POPUP, 0, 0, 9, 9, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null());
+            assert!(!h.is_null());
+            PostMessageW(h, WM_RBUTTONDOWN, 0, 0);
+            PostMessageW(h, WM_RBUTTONUP, 0, 0);
+            let mut pt: POINT = std::mem::zeroed();
+            GetCursorPos(&mut pt);
+            (h, (pt.x, pt.y))
+        }
+    }
+
+    fn queued(m: u32) -> bool {
+        let mut msg: MSG = unsafe { std::mem::zeroed() };
+        unsafe { PeekMessageW(&mut msg, std::ptr::null_mut(), m, m, PM_NOREMOVE) != 0 }
+    }
+
+    #[test]
+    fn a_second_click_on_the_same_place_waits_for_the_menu() {
+        let ev = event();
+        let (h, at) = clicked();
+        assert_eq!(wait_menu_event(ev, &Wanted::default(), at, 200), Waited::TooSlow);
+        assert!(!queued(WM_RBUTTONDOWN) && !queued(WM_RBUTTONUP), "it does not come back after the menu");
+        unsafe { DestroyWindow(h); CloseHandle(ev); }
+    }
+
+    #[test]
+    fn a_click_somewhere_else_ends_the_wait_and_is_kept() {
+        let ev = event();
+        let ((h, at), t) = (clicked(), Instant::now());
+        assert_eq!(wait_menu_event(ev, &Wanted::default(), (at.0 + 500, at.1), 20_000), Waited::NotWanted);
+        assert!(t.elapsed() < Duration::from_secs(10));
+        assert!(queued(WM_RBUTTONDOWN) && queued(WM_RBUTTONUP));
+        unsafe { DestroyWindow(h); CloseHandle(ev); }
     }
 }

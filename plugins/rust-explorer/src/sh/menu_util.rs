@@ -14,6 +14,8 @@ pub(super) enum MenuMessages {
 
 thread_local! { static MENU_MESSAGES: RefCell<Option<MenuMessages>> = const { RefCell::new(None) }; }
 pub(super) static SHELL_MENU_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Until it ends, the window gets to nothing that was posted to it.
+pub fn menu_is_open() -> bool { SHELL_MENU_BUSY.load(std::sync::atomic::Ordering::Relaxed) }
 pub(super) static MENU_HOST_REG: std::sync::Once = std::sync::Once::new();
 
 pub(super) struct MenuMessagesGuard;
@@ -131,7 +133,8 @@ pub(crate) fn keep_on_screen(before: Vec<isize>) {
     });
 }
 
-pub enum MenuChoice { Dismissed, Shell { mutates: bool }, Delete, Rename, Paste, Custom(u32) }
+/// TooSlow: something that adds rows to the menu did not answer in time, and nothing was shown.
+pub enum MenuChoice { Dismissed, TooSlow, Shell { mutates: bool }, Delete, Rename, Paste, Custom(u32) }
 
 pub(super) fn command_verb(cm: &IContextMenu, id: i32) -> Option<String> {
     unsafe {

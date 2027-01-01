@@ -169,8 +169,10 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
     });
     // Windows' menu waits for every extension before it shows. It comes first only when there is nothing of ours to offer
     // (a phone, a running job), with Shift, which asks for its extended verbs, or when the user prefers it (#1425).
-    let picked = if extra.is_empty() || unsafe { GetKeyState(0x10) } < 0 || full_menu_marker().exists() {
-        sh::show(h, paths, extra, at, true)
+    let long = (extra.is_empty() || unsafe { GetKeyState(0x10) } < 0 || full_menu_marker().exists()).then(|| sh::show(h, paths, extra, at, true));
+    // rather the short menu than none when an extension of another program does not answer
+    let picked = if let Some(r) = long.filter(|r| extra.is_empty() || !matches!(r, Ok(sh::MenuChoice::TooSlow))) {
+        r
     } else {
         let (id, share_entries) = quick_menu(h, paths, extra, can_make_shortcuts(paths, dir), at);
         match id {
@@ -243,6 +245,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
             let to = if id == MENU_EXTRACT { jobs::To::Here } else { jobs::To::Folder };
             unpack_all(h, paths.iter().map(|p| (p.clone(), item_folder(dir, p, searching).to_path_buf())).collect(), to);
         }
+        Ok(sh::MenuChoice::TooSlow) => warn(h, t!("Меню Windows не открылось: одна из программ, которые добавляют в него строки, не отвечает. Попробуйте ещё раз чуть позже.", "The menu of Windows did not open: a program that adds rows to it does not answer. Try again in a moment.", ja: "Windows のメニューを開けませんでした。メニューに項目を追加するプログラムが応答していません。少し待ってからもう一度お試しください。", pt: "O menu do Windows não abriu: um programa que adiciona itens a ele não responde. Tente de novo daqui a pouco.", zh: "Windows 菜单未能打开：某个向其中添加项目的程序没有响应。请稍后再试。", es: "El menú de Windows no se abrió: un programa que le añade opciones no responde. Inténtalo de nuevo en un momento.", de: "Das Windows-Menü wurde nicht geöffnet: Ein Programm, das Einträge hinzufügt, antwortet nicht. Versuchen Sie es gleich noch einmal.", fr: "Le menu de Windows ne s’est pas ouvert : un programme qui y ajoute des entrées ne répond pas. Réessayez dans un instant.", tr: "Windows menüsü açılmadı: menüye öğe ekleyen bir program yanıt vermiyor. Biraz sonra yeniden deneyin.", tw: "Windows 選單未能開啟：某個在其中加入項目的程式沒有回應。請稍後再試。", ko: "Windows 메뉴가 열리지 않았습니다. 메뉴에 항목을 추가하는 프로그램이 응답하지 않습니다. 잠시 후 다시 시도하세요.", uk: "Меню Windows не відкрилося: програма, яка додає до нього рядки, не відповідає. Спробуйте ще раз трохи згодом.", id: "Menu Windows tidak terbuka: ada program yang menambah baris di menu itu tetapi tidak menjawab. Coba lagi sebentar lagi.")),
         Ok(sh::MenuChoice::Dismissed) | Err(_) if desk() => {} // keep the desktop selection when no command ran
         _ => reload(h),
     }

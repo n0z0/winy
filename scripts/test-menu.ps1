@@ -91,6 +91,18 @@ function Read-Alone {
         Start-Sleep 1
     }
 }
+# a folder that another program opens while the menu is open: one tab in this window. Up to v0.8.54 it came twice, as a window too
+function Second-Start {
+    Close-All; Set-Content "$own\full-menu" 1; $b = 'C:\dua'; New-Item -ItemType Directory $b -Force | Out-Null
+    Start-Process $exe $a; $null = Until 25 { [E]::Windows('RustExplorer').Count -gt 0 }; Start-Sleep 3
+    $h = [E]::Windows('RustExplorer')[0]; $null = [E]::ShowWindow($h, 3); Start-Sleep 1
+    foreach ($try in 1..3) { [E]::Click(330, 125, $true); $menu = Until 10 { [E]::Windows('#32768').Count -gt 0 }; if ($menu) { break } }
+    Start-Process $exe $b; Start-Sleep 6; $open = [E]::Windows('#32768').Count -gt 0; $many = [E]::Windows('RustExplorer').Count
+    if ($open) { [E]::Click(290, 420, $false) }
+    $there = Until 10 { [E]::Title($h) -eq $b }; Start-Sleep 1; $then = @([E]::Windows('RustExplorer') | ForEach-Object { [E]::Title($_) })
+    [E]::Escape(); Remove-Item "$own\full-menu"; Close-All
+    @{ ok = $menu -and $many -eq 1 -and $there -and $then.Count -eq 1; text = "menu $menu, still open after 6 s $open, windows then $many, the folder came $there, at the end: $($then -join ', ')" }
+}
 # a new Windows 11 asks for an account, over everything
 if ([E]::Title([E]::GetForegroundWindow()) -eq 'Microsoft account') { Stop-Process -Id ([E]::Owner([E]::GetForegroundWindow())) -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
 
@@ -109,4 +121,5 @@ Check $is.menu "the long menu opens and stays: $($is.text)"
 Check ($is.hung -eq 0 -and $is.ghosts -eq 0) "the window is never taken for hung: $($is.text)"
 Check ($is.worst -lt 25) "the tabs stay to be seen: $($is.text)"
 Check ($is.ended -and $is.after -lt 25 -and -not $is.still) "a click beside the menu ends it: $($is.text)"
+$two = Second-Start; Check $two.ok "a folder from another program comes once: $($two.text)"; Write-Host "::notice title=a folder while the menu is open::$($two.text)"
 Finish 'a menu that stays open'

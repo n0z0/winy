@@ -55,8 +55,10 @@ pub(crate) fn opened(h: HWND, turn: Option<Turn>, new_window: bool) {
 
 /// How many folders this window has taken from other starts, as a property of the window: also a program with fewer rights may read it.
 const TAKEN: &str = "WinyTabsTaken";
-/// The open window's answer to WM_COPYDATA: the folder is in its queue, and `TAKEN` goes up when it gets there. (1: up to 0.8.44, no count.)
+/// The open window's answer to WM_COPYDATA: the folder is in its queue, and `TAKEN` goes up when it gets there.
 pub(crate) const TAB_QUEUED: isize = 2;
+/// The same while the long menu is open: the folder comes when that ends, and nobody waits for it. (Up to 0.8.44 the only answer.)
+pub(crate) const TAB_TAKEN: isize = 1;
 
 fn taken(h: HWND) -> usize { unsafe { GetPropW(h, w(TAKEN).as_ptr()) as usize } }
 
@@ -84,7 +86,7 @@ fn give_to_open_window() -> bool {
         let c = COPYDATASTRUCT { dwData: TAB_MAGIC, cbData: (text.len() * 2) as u32, lpData: text.as_ptr() as *mut _ };
         let (mut r, before) = (0usize, taken(open));
         if SendMessageTimeoutW(open, WM_COPYDATA, 0, &c as *const _ as isize, SMTO_ABORTIFHUNG, 3000, &mut r) == 0 { return false; }
-        r == 1 || r as isize == TAB_QUEUED && wait_until(|| taken(open) != before, || std::thread::sleep(std::time::Duration::from_millis(10)))
+        r as isize == TAB_TAKEN || r as isize == TAB_QUEUED && wait_until(|| taken(open) != before, || std::thread::sleep(std::time::Duration::from_millis(10)))
     }
 }
 

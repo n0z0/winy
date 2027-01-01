@@ -1,0 +1,40 @@
+# The files of the user, written by a program with administrator rights: with the change and without it. Nothing is released here.
+name: probe
+on:
+  push:
+    branches: ['probe-*']
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+        way: [with, without]
+    name: ${{ matrix.way }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Test on this machine
+        shell: powershell
+        run: |
+          if ('${{ matrix.way }}' -eq 'without') {
+            $f = 'common\src\as_user.rs'; $t = [IO.File]::ReadAllText("$pwd\$f")
+            $u = $t.Replace('if inside() || !crate::launch::elevated() {', 'if inside() || !crate::launch::elevated() || f_only() {').Replace('mod token {', "fn f_only() -> bool { true }`nmod token {")
+            if ($u -eq $t) { throw 'nothing replaced' }; [IO.File]::WriteAllText("$pwd\$f", $u)
+          }
+          $made = cargo test --locked -p winy-common --lib --no-run --message-format=json | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.executable -and $_.profile.test }
+          $exe = @($made)[0].executable; if (-not $exe) { throw 'not built' }
+          $script:told = @(); $script:bad = 0
+          function Ask-It($test, $what, $more) {
+            $p = Start-Process $exe "$test $more --exact --nocapture" -PassThru -NoNewWindow -Wait -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+            $text = (@(Get-Content out.txt, err.txt -Encoding UTF8) | Where-Object { "$_".Trim() }) -join ' | '; if ($p.ExitCode) { $script:bad++ }
+            $script:told += "${what}: exit $($p.ExitCode) $text"
+          }
+          Ask-It 'as_user::tests::a_folder_for_administrators_is_closed_inside_and_open_again_after' 'the folder for administrators' ''
+          & scripts\test-own-files.ps1 -Ask { param($test, $what) Ask-It $test $what '--ignored' }
+          $script:told += "there now: $((Get-ChildItem "$env:ProgramFiles\winy-link-test").Name -join ', ')"
+          Write-Host "::notice title=${{ matrix.way }} on ${{ matrix.os }}::$(($script:told -join '%0A') -replace "[\r\n]+", ' ')"
+          if ($script:bad) { exit 1 }

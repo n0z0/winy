@@ -210,8 +210,8 @@ pub(super) unsafe fn reset_rows() -> Vec<Row> {
             crate::barmon::set_chosen("");
             crate::set_power_shown(true);
             crate::set_stick(false);
-            _ = std::fs::remove_file(crate::barmenu::file()); // the menu's order and the lock go back to their own defaults too
-            _ = std::fs::remove_file(crate::arrange::lock_file());
+            _ = as_user::remove(crate::barmenu::file()); // the menu's order and the lock go back to their own defaults too
+            _ = as_user::remove(crate::arrange::lock_file());
             crate::arrange::LOCK.store(0xFF, Relaxed);
             second::set_enabled(true);
             second::invalidate();

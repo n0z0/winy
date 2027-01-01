@@ -219,7 +219,7 @@ impl App {
                             lay.perf_content_h, ui.scroll, max_scroll, lay.perf_last_bottom
                         );
                     }
-                    let _ = std::fs::write(path, t);
+                    let _ = winy_common::as_user::write(path, t);
                 }
                 ui.lay = Some(lay);
             }

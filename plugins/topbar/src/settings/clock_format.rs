@@ -35,7 +35,7 @@ fn load() -> Format {
 fn save(f: Format) {
     let flags = f.seconds as u8 | (f.weekday as u8) << 1 | (f.inline as u8) << 2 | (f.date_first as u8) << 3 | (f.week as u8) << 4;
     let path = path();
-    if !path.is_some_and(|p| std::fs::write(p, [1, f.hour, f.date, flags]).is_ok()) {
+    if !path.is_some_and(|p| as_user::write(p, [1, f.hour, f.date, flags]).is_ok()) {
         unsafe { MessageBoxW(WIN.get(), wide(t!("Не удалось сохранить", "Could not save", tw: "無法儲存", zh: "无法保存", ja: "保存できません", ko: "저장 실패", de: "Speichern fehlgeschlagen", fr: "Échec de l’enregistrement", es: "Error al guardar", pt: "Falha ao salvar", cs: "Nelze uložit", tr: "Kaydedilemedi", uk: "Не вдалося зберегти", id: "Tidak bisa disimpan")).as_ptr(), wide(label()).as_ptr(), MB_ICONERROR); }
         return;
     }

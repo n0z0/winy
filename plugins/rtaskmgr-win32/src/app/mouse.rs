@@ -177,7 +177,7 @@ impl App {
         unsafe { KillTimer(hwnd, 77) };
         let Some(tip) = self.pending_tip().borrow_mut().take() else { return };
         if let Some(log) = std::env::var_os("RTASKMGR_TIP_LOG").filter(|_| !sys::is_admin()) {
-            let _ = std::fs::write(log, &tip.0); // только для автотестов: какой текст показала бы подсказка
+            let _ = winy_common::as_user::write(log, &tip.0); // только для автотестов: какой текст показала бы подсказка
         }
         self.ui.borrow_mut().tip = Some(tip);
         self.invalidate();

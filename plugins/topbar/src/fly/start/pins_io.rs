@@ -30,7 +30,7 @@ pub(in crate::fly) fn pinned_load() {
 
 pub(in crate::fly) fn save_pins(layout: &crate::start_pins::PinLayout) {
     PINNED_GEN.set(PINNED_GEN.get().wrapping_add(1));
-    let _ = winy_common::style::write_atomic_bytes(&pin_file(), layout.serialize().as_bytes()); // never half a list
+    let _ = winy_common::as_user::replace(&pin_file(), layout.serialize().as_bytes()); // never half a list
 }
 
 pub fn start_pinned(path: &str) -> bool {

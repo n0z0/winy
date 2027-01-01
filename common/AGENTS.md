@@ -23,6 +23,7 @@ Use it with `#[macro_use] extern crate winy_common;` at the crate root.
 | `shortcuts/` | centralized keyboard shortcut registry (`%APPDATA%\Winy\shortcuts.txt`), `get`/`cached`/`reload`, conflict checks (`mod.rs`, `catalog.rs`, `store.rs`). Guide: `docs/agents/shortcuts.md` |
 | `install/`, `store/` | Winy install/update/stale-copy helpers (`install/{mod,updates,stale}.rs`) and Store package index/install (`store/{mod,index,install}.rs`) |
 | `reg.rs`, `startup.rs`, `svc.rs`, `proc.rs` | registry, Run/StartupApproved helpers, services, processes without starting `reg.exe` / `sc.exe` / PowerShell |
+| `as_user.rs` | files in the folders of the user, written by a program with administrator rights with the rights of the user |
 | `journal.rs` | format of the installer's change journal (old value first); pure, with tests |
 | `mft.rs`, `mft_walk.rs`, `mft_runs.rs` | NTFS MFT reader and data-run decoding, directory-walk fallback for ReFS/other file systems (rust-search, wiztree, rs-du) |
 | `search/`, `apps/`, `content.rs`, `extract.rs` | rust-search pipe client and exclusion/pin rules (`search/{mod,rules}.rs`), Start Menu / AppsFolder catalog (`apps/{mod,shell}.rs`, feature `apps`), search inside files, text extraction |
@@ -55,3 +56,5 @@ Use it with `#[macro_use] extern crate winy_common;` at the crate root.
 - Logic with no Windows call stays pure and gets a test in the same file.
 - A program reads its arguments with `launch::args()`: `std::env::args()` panics on a file name with half a surrogate pair.
 - A new public module is added to `src/lib.rs`; a Cargo feature is used only when a dependency is heavy (`audio`, `autoruns`, `dwrite`, `apps`, `radios`).
+- Files in %APPDATA%, %LOCALAPPDATA% or the profile are written through `as_user` (`write`, `replace`, `copy`, `remove`, or `as_the_user` around a few file calls): the bar and Task Manager have administrator rights there. Only file calls belong inside, never a program start or COM that opens files by itself. `scripts/check-own-files.py` (CI) finds the places that do not.
+- A program that can have administrator rights calls `launch::true_folders()` first in `main`.

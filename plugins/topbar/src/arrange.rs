@@ -30,7 +30,7 @@ pub(crate) fn locked() -> bool {
 
 pub(crate) fn set_locked(on: bool) {
     LOCK.store(on as u8, Relaxed);
-    let _ = std::fs::write(lock_file(), if on { "1" } else { "0" });
+    let _ = as_user::write(lock_file(), if on { "1" } else { "0" });
 }
 
 /// Would Windows take `w` for one of the taskbar's arrangements? Only app windows: visible, not minimized, not

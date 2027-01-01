@@ -58,7 +58,7 @@ pub(crate) fn stick() -> bool {
 
 pub(crate) fn set_stick(on: bool) {
     STICK.store(on as u8, Relaxed);
-    let _ = std::fs::write(stick_file(), if on { "1" } else { "0" });
+    let _ = as_user::write(stick_file(), if on { "1" } else { "0" });
 }
 
 /// Would the edge snap above take this drop (the pointer on a screen edge)?

@@ -200,6 +200,7 @@ fn apply(od: bool, edge: bool, progress: bool, resume: bool) -> Result<(), Strin
 }
 
 fn main() {
+    winy_common::launch::true_folders();
     winy_common::utf8_console();
     let a: Vec<String> = winy_common::launch::args().skip(1).collect();
     let has = |f: &str| a.iter().any(|x| x == f);

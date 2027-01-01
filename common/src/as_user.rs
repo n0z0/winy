@@ -27,7 +27,8 @@ pub fn as_the_user<T>(f: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
 }
 
 /// Makes the folder too.
-pub fn write(path: &Path, bytes: impl AsRef<[u8]>) -> io::Result<()> {
+pub fn write(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> io::Result<()> {
+    let path = path.as_ref();
     as_the_user(|| {
         if let Some(dir) = path.parent() { std::fs::create_dir_all(dir)?; }
         std::fs::write(path, bytes)
@@ -39,8 +40,20 @@ pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     as_the_user(|| crate::style::write_atomic_bytes(path, bytes))
 }
 
-pub fn remove(path: &Path) -> io::Result<()> {
+pub fn remove(path: impl AsRef<Path>) -> io::Result<()> {
     as_the_user(|| std::fs::remove_file(path))
+}
+
+pub fn copy(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<u64> {
+    as_the_user(|| std::fs::copy(from, to))
+}
+
+pub fn make_dir(path: impl AsRef<Path>) -> io::Result<()> {
+    as_the_user(|| std::fs::create_dir_all(path))
+}
+
+pub fn read(path: impl AsRef<Path>) -> io::Result<String> {
+    as_the_user(|| std::fs::read_to_string(path))
 }
 
 /// Groups that open more than a standard account may: administrators of this PC and of its domain, and the helpers of both.
@@ -175,16 +188,15 @@ mod tests {
     fn a_folder_for_administrators_is_closed_inside_and_open_again_after() {
         let dir = std::env::temp_dir().join(format!("winy-as-user-{}", std::process::id()));
         let (closed, open) = (dir.join("closed"), dir.join("open"));
-        std::fs::create_dir_all(&closed).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(as_the_user(|| Ok(7)).unwrap(), 7);
-        write(&open.join("a.txt"), "a").unwrap();
+        write(open.join("a.txt"), "a").unwrap();
         replace(&open.join("a.txt"), b"b").unwrap();
         assert_eq!(std::fs::read(open.join("a.txt")).unwrap(), b"b");
         if crate::launch::elevated() {
-            let ok = std::process::Command::new("icacls").arg(&closed).args(["/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F"]).output().unwrap();
-            assert!(ok.status.success());
+            for_administrators(&closed);
             let try_it = |n: &str| std::fs::write(closed.join(n), "x").map_err(|e| e.kind());
-            assert_eq!(write(&closed.join("one.txt"), "x").unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+            assert_eq!(write(closed.join("one.txt"), "x").unwrap_err().kind(), io::ErrorKind::PermissionDenied);
             as_the_user(|| {
                 assert_eq!(try_it("two.txt"), Err(io::ErrorKind::PermissionDenied));
                 as_the_user(|| Ok(())).unwrap();
@@ -199,6 +211,19 @@ mod tests {
             assert_eq!(std::fs::read_dir(&closed).unwrap().count(), 1);
         }
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Nobody else has an entry there, also not the account of the test.
+    fn for_administrators(dir: &Path) {
+        use windows_sys::Win32::{Foundation::LocalFree, Security::{Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW, SECURITY_ATTRIBUTES}, Storage::FileSystem::CreateDirectoryW};
+        let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        unsafe {
+            let mut sd = std::ptr::null_mut();
+            assert_ne!(ConvertStringSecurityDescriptorToSecurityDescriptorW(w("O:BAD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)").as_ptr(), 1, &mut sd, std::ptr::null_mut()), 0);
+            let sa = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd, bInheritHandle: 0 };
+            assert_ne!(CreateDirectoryW(w(&dir.to_string_lossy()).as_ptr(), &sa), 0);
+            LocalFree(sd);
+        }
     }
 
     /// scripts/test-live.ps1: %APPDATA%\Winy leads to a folder for administrators, and this program has their rights.

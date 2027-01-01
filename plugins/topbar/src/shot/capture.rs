@@ -96,19 +96,16 @@ pub(crate) unsafe fn save_bitmap(bmp: HBITMAP, app: &str) -> Option<String> {
     let mut saved = String::new();
     let mut sent = false;
     if disk || upload {
-        let dir = if disk { folder(&c) } else { std::env::temp_dir() };
-        let _ = std::fs::create_dir_all(&dir);
+        let dir = folder(&c);
         // a series within one second must not overwrite itself
         let path = (1..).map(|n| dir.join(if n == 1 { format!("{stem}.{ext}") } else { format!("{stem} ({n}).{ext}") })).find(|p| !p.exists()).unwrap_or_default();
-        if encode(bmp, &path, ext) {
-            if upload && let Ok(bytes) = std::fs::read(&path) {
+        if let Some(bytes) = encoded(bmp, ext) {
+            if disk && as_user::write(&path, &bytes).is_ok() {
+                saved = path.to_string_lossy().into_owned();
+            }
+            if upload {
                 send(c, format!("{stem}.{ext}"), mime, bytes);
                 sent = true;
-            }
-            if disk {
-                saved = path.to_string_lossy().into_owned();
-            } else {
-                let _ = std::fs::remove_file(&path);
             }
         }
     }
@@ -143,14 +140,21 @@ pub(crate) unsafe fn copy_bitmap(bmp: HBITMAP) -> bool {
     ok
 }
 
+/// Writes the picture as a file of that kind, with the rights of the user.
 pub(crate) unsafe fn encode(bmp: HBITMAP, path: &std::path::Path, ext: &str) -> bool {
-    use windows_sys::Win32::Graphics::GdiPlus::{EncoderParameter, EncoderParameters, GdipCreateBitmapFromHBITMAP, GdipDisposeImage, GdipSaveImageToFile, GpBitmap, GpImage};
+    encoded(bmp, ext).is_some_and(|b| as_user::write(path, b).is_ok())
+}
+
+/// The same in memory: only what the bar writes by itself goes to the disk as the user.
+unsafe fn encoded(bmp: HBITMAP, ext: &str) -> Option<Vec<u8>> {
+    use windows::{Win32::{System::Com::{STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET}, UI::Shell::SHCreateMemStream}, core::Interface};
+    use windows_sys::Win32::Graphics::GdiPlus::{EncoderParameter, EncoderParameters, GdipCreateBitmapFromHBITMAP, GdipDisposeImage, GdipSaveImageToStream, GpBitmap, GpImage};
     if ext == "webp" {
-        return webp(bmp, path);
+        return webp(bmp);
     }
     let mut gb: *mut GpBitmap = null_mut();
     if GdipCreateBitmapFromHBITMAP(bmp, null_mut(), &mut gb) != 0 || gb.is_null() {
-        return false;
+        return None;
     }
     let jpg = ext == "jpg";
     let codec = windows_sys::core::GUID { data1: if jpg { 0x557c_f401 } else { 0x557c_f406 }, data2: 0x1a04, data3: 0x11d3, data4: [0x9a, 0x73, 0x00, 0x00, 0xf8, 0x1e, 0xf3, 0x2e] };
@@ -164,16 +168,23 @@ pub(crate) unsafe fn encode(bmp: HBITMAP, path: &std::path::Path, ext: &str) -> 
             Value: &mut quality as *mut u32 as _,
         }],
     };
-    let ok = GdipSaveImageToFile(gb as *mut GpImage, wide(&path.to_string_lossy()).as_ptr(), &codec, if jpg { &params } else { null() }) == 0;
+    let stream = SHCreateMemStream(None);
+    let ok = stream.as_ref().is_some_and(|s| GdipSaveImageToStream(gb as *mut GpImage, s.as_raw(), &codec, if jpg { &params } else { null() }) == 0);
     GdipDisposeImage(gb as *mut GpImage);
-    ok
+    let stream = stream.filter(|_| ok)?;
+    let (mut about, mut got): (STATSTG, u32) = (zeroed(), 0);
+    stream.Stat(&mut about, STATFLAG_NONAME).ok()?;
+    stream.Seek(0, STREAM_SEEK_SET, None).ok()?;
+    let mut bytes = vec![0u8; about.cbSize as usize];
+    stream.Read(bytes.as_mut_ptr().cast(), bytes.len() as u32, Some(&mut got)).ok().ok()?;
+    (got as usize == bytes.len() && got > 0).then_some(bytes)
 }
 
 /// Lossless WebP (GDI+ has no encoder for it).
-unsafe fn webp(bmp: HBITMAP, path: &std::path::Path) -> bool {
+unsafe fn webp(bmp: HBITMAP) -> Option<Vec<u8>> {
     let mut b: BITMAP = zeroed();
     if GetObjectW(bmp as _, size_of::<BITMAP>() as i32, &mut b as *mut _ as *mut _) == 0 {
-        return false;
+        return None;
     }
     let (w, h) = (b.bmWidth, b.bmHeight);
     let mut bi: BITMAPINFO = zeroed();
@@ -183,6 +194,6 @@ unsafe fn webp(bmp: HBITMAP, path: &std::path::Path) -> bool {
     let lines = GetDIBits(dc, bmp, 0, h as u32, px.as_mut_ptr().cast(), &mut bi, DIB_RGB_COLORS);
     ReleaseDC(null_mut(), dc);
     let rgb: Vec<u8> = px.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect();
-    let Ok(file) = std::fs::File::create(path) else { return false };
-    lines == h && image_webp::WebPEncoder::new(std::io::BufWriter::new(file)).encode(&rgb, w as u32, h as u32, image_webp::ColorType::Rgb8).is_ok()
+    let mut out = vec![];
+    (lines == h && image_webp::WebPEncoder::new(&mut out).encode(&rgb, w as u32, h as u32, image_webp::ColorType::Rgb8).is_ok()).then_some(out)
 }

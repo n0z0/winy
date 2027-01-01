@@ -100,6 +100,7 @@ fn scan_args<'a>(args: impl IntoIterator<Item = &'a str>) -> Option<(char, usize
 }
 
 fn main() {
+    winy_common::launch::true_folders();
     winy_common::utf8_console();
     let a: Vec<String> = winy_common::launch::args().skip(1).collect();
     let flag = |f: &str| a.iter().any(|x| x == f);

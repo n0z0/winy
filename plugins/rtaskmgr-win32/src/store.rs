@@ -1,5 +1,6 @@
 //! Настройки, правила и история в %APPDATA%\rtaskmgr (обычные текстовые файлы).
 use std::{collections::HashMap, fs, io::Write, path::PathBuf};
+use winy_common::as_user;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum RuleAct {
@@ -185,8 +186,7 @@ pub fn load() -> Settings {
 }
 
 pub fn save(s: &Settings) {
-    let _ = fs::create_dir_all(dir());
-    let _ = fs::write(dir().join("settings.ini"), render(s));
+    let _ = as_user::write(dir().join("settings.ini"), render(s));
 }
 
 // ---------- история: одна строка в минуту, поля через ';' ----------
@@ -195,18 +195,18 @@ fn hist_path() -> PathBuf {
 }
 
 pub fn append_history(line: &str) {
-    let _ = fs::create_dir_all(dir());
-    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(hist_path()) {
+    let open = || fs::create_dir_all(dir()).and_then(|()| fs::OpenOptions::new().create(true).append(true).open(hist_path()));
+    if let Ok(mut f) = as_user::as_the_user(open) {
         let _ = writeln!(f, "{line}");
     }
 }
 
 /// Оставляет в файле последние `max` строк (≈ 7 суток при max = 10080).
 pub fn trim_history(max: usize) {
-    let Ok(t) = fs::read_to_string(hist_path()) else { return };
+    let Ok(t) = as_user::read(hist_path()) else { return };
     let lines: Vec<&str> = t.lines().collect();
     if lines.len() > max {
-        let _ = fs::write(hist_path(), lines[lines.len() - max..].join("\n") + "\n");
+        let _ = as_user::write(hist_path(), lines[lines.len() - max..].join("\n") + "\n");
     }
 }
 

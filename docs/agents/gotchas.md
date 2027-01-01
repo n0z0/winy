@@ -26,6 +26,13 @@ installer logic lives in modules registered as extra `[[test]]` targets in the r
 (`%ProgramData%\plugin-launcher\install.log`, UTF-8: `Get-Content -Encoding UTF8`). Success is `<plugin>: updated` or `installed`;
 warnings follow `|`. Failure is `ERROR` (`ОШИБКА` in Russian).
 
+## Files of the user and administrator rights
+
+The bar runs with administrator rights and keeps its files in folders that every program of the user may change. A write there with
+those rights can be led to any place of the PC by a junction. Use `winy_common::as_user` for them: Windows then checks the place
+against the rights of the user, however the path came about. It answers "access denied" when the rights cannot be given up, and
+then nothing is written. `%ProgramData%` and `%ProgramFiles%` are not folders of the user: `as_user` does not belong there.
+
 ## Replacing running exes
 
 Packages and component ids kept their first names (`rust-explorer`, `rs-shell`); the installed programs are called `winy-...`

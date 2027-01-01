@@ -294,6 +294,6 @@ pub(super) fn picture(file: &std::path::Path, frame: &[u32], w: i32, h: i32) {
         out.extend_from_slice(&v.to_le_bytes());
     }
     out.extend(frame.iter().flat_map(|p| p.to_le_bytes()));
-    let _ = std::fs::write(file, out);
+    let _ = as_user::write(file, out);
 }
 

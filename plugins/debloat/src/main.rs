@@ -33,6 +33,7 @@ use undo::undo;
 use winy_common::{t, tf};
 
 fn main() {
+    winy_common::launch::true_folders();
     winy_common::utf8_console();
     let args: Vec<String> = winy_common::launch::args().skip(1).collect();
     let names: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();

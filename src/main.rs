@@ -242,6 +242,7 @@ thread_local! { static SETTINGS: Cell<Option<usize>> = const { Cell::new(None) }
 thread_local! { static HOVER: Cell<Option<usize>> = const { Cell::new(None) }; }
 
 fn main() {
+    winy_common::launch::true_folders();
     let args: Vec<String> = winy_common::launch::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("--apply-uri") {
         let raw = args.get(1).map(String::as_str).unwrap_or("");

@@ -31,6 +31,8 @@ jobs:
         run: python -X utf8 scripts/check-zh-tw.py
       - name: Check ADR-0001 300-line file ceiling
         run: python -X utf8 scripts/check-adr-lines.py
+      - name: Check that files of the user are written with the rights of the user
+        run: python -X utf8 scripts/check-own-files.py
       - name: Test the signature check of install.ps1 in both PowerShells
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-install.ps1

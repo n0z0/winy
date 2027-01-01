@@ -102,7 +102,7 @@ pub(crate) fn drag_shown(key: &str, target: &str) {
     // "show every icon": what is on the bar need not be in the list yet
     let keys: Vec<String> = TAPPS.with_borrow(|t| bar_idx().into_iter().map(|i| t[i].key.clone()).collect());
     move_registered(&mut cur, keys, key, target);
-    let _ = std::fs::write(appdata_file("topbar-tray.txt"), cur.join("\n"));
+    let _ = as_user::write(appdata_file("topbar-tray.txt"), cur.join("\n"));
     SHOWN.set(Some(cur));
 }
 
@@ -219,7 +219,7 @@ pub(crate) fn drag_overflow(keys: impl IntoIterator<Item = String>, key: &str, t
             let base = k.split('\0').next().unwrap_or_default();
             if !base.is_empty() && !saved.contains(&base) { saved.push(base); }
         }
-        let _ = std::fs::write(&order.file, saved.join("\n"));
+        let _ = as_user::write(&order.file, saved.join("\n"));
     });
 }
 
@@ -247,15 +247,15 @@ pub(super) fn flip_shown(cur: &mut Vec<String>, key: &str) {
 
 /// Back to the icons a fresh install keeps on the bar.
 pub(crate) fn reset_shown() {
-    let _ = std::fs::remove_file(appdata_file("topbar-tray.txt"));
+    let _ = as_user::remove(appdata_file("topbar-tray.txt"));
     SHOWN.set(windows_promoted());
-    OVER_ORDER.with_borrow_mut(|order| { let _ = std::fs::remove_file(&order.file); order.keys.clear(); });
+    OVER_ORDER.with_borrow_mut(|order| { let _ = as_user::remove(&order.file); order.keys.clear(); });
 }
 
 pub(crate) fn toggle_shown(key: &str) {
     let mut cur = SHOWN.with_borrow(|s| s.clone()).unwrap_or_else(|| TAPPS.with_borrow(|t| bar_idx().into_iter().map(|i| t[i].key.clone()).collect()));
     flip_shown(&mut cur, key);
-    let _ = std::fs::write(appdata_file("topbar-tray.txt"), cur.join("\n"));
+    let _ = as_user::write(appdata_file("topbar-tray.txt"), cur.join("\n"));
     SHOWN.set(Some(cur));
 }
 

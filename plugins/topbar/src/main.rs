@@ -17,7 +17,7 @@ use std::{
 };
 #[macro_use]
 extern crate winy_common;
-use winy_common as i18n;
+use winy_common::{self as i18n, as_user};
 use winy_common::style::{Style, card, on_accent, pal, rgb, style, ui_face};
 mod app_icon; // the app-icon size rule, pure so it can be tested on any host
 mod clip;
@@ -214,6 +214,7 @@ const WINX_POWER: [(&str, &str, &str, &str, &str, &str); 5] = [
 const WINX_KEYS: [&str; 21] = ["b", "f", "o", "v", "y", "m", "w", "k", "g", "i", "t", "n", "e", "r", "d", "", "", "us", "uh", "ur", "uu"];
 
 fn main() {
+    winy_common::launch::true_folders();
     winy_common::crash::log_panics("topbar");
     startup::run();
 }

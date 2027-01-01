@@ -196,7 +196,7 @@ pub(crate) fn order() -> Vec<Entry> {
 }
 
 pub(crate) fn save(entries: &[Entry]) {
-    let _ = std::fs::write(file(), serialize(entries));
+    let _ = as_user::write(file(), serialize(entries));
 }
 
 /// The menu as the bar shows it: each shown item with whether a divider stands above its row. The items that

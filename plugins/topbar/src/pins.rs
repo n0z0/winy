@@ -57,7 +57,7 @@ pub(super) fn set_manager_unpinned(unpin: bool) -> bool {
     }
     let mut text: String = text.lines().filter(|l| *l != file_manager::UNPINNED).map(|l| format!("{l}\n")).collect();
     if unpin { text.push_str(file_manager::UNPINNED); text.push('\n'); }
-    std::fs::create_dir_all(appdata_file("topbar-taskband")).is_ok() && std::fs::write(file, text).is_ok()
+    as_user::write(file, text).is_ok()
 }
 
 pub(super) unsafe fn unpin(i: usize) {
@@ -75,12 +75,11 @@ pub(super) unsafe fn unpin(i: usize) {
         let mut t = std::fs::read_to_string(unpinned_file()).unwrap_or_default();
         t.push_str(&key_line(&key));
         t.push('\n');
-        let _ = std::fs::create_dir_all(appdata_file("topbar-taskband"));
-        let _ = std::fs::write(unpinned_file(), t);
+        let _ = as_user::write(unpinned_file(), t);
     }
     let lnk = PathBuf::from(String::from_utf16_lossy(&p.lnk[..n]));
     if lnk.parent().is_some_and(real_dir) {
-        let _ = std::fs::remove_file(lnk);
+        let _ = as_user::remove(lnk);
     }
     DestroyIcon(p.icon);
 }
@@ -119,6 +118,12 @@ unsafe fn new_pin(lnk: Vec<u16>, exe: &str, args: String, file_manager: bool) ->
     Pin { lnk, target: exe.to_string(), args, aumid, icon, file_manager }
 }
 
+/// Writes a shortcut with the rights of the user. The object is made before: only the file itself is work for those.
+pub(crate) unsafe fn save_link(sl: &IShellLinkW, file: &std::path::Path) -> windows::core::Result<()> {
+    let (link, name) = (sl.cast::<IPersistFile>()?, wide(&file.to_string_lossy()));
+    as_user::as_the_user(|| Ok(link.Save(PCWSTR(name.as_ptr()), true)?)).map_err(Into::into)
+}
+
 /// A free name: two pins of one exe with different arguments (two browser profiles) must not overwrite each other.
 fn free_pin_file(name: &str) -> Option<PathBuf> {
     (1..).map(|n| pin_dir().join(if n == 1 { format!("{name}.lnk") } else { format!("{name} ({n}).lnk") })).find(|p| !p.exists())
@@ -128,7 +133,7 @@ fn free_pin_file(name: &str) -> Option<PathBuf> {
 fn forget_unpinned(key: &(String, String)) {
     let line = key_line(key);
     if let Ok(t) = std::fs::read_to_string(unpinned_file()) {
-        let _ = std::fs::write(unpinned_file(), t.lines().filter(|l| *l != line).map(|l| format!("{l}\n")).collect::<String>());
+        let _ = as_user::write(unpinned_file(), t.lines().filter(|l| *l != line).map(|l| format!("{l}\n")).collect::<String>());
     }
 }
 
@@ -157,10 +162,10 @@ pub(super) unsafe fn pin_exe(path: &str, args: &str) {
     }
     let stem = std::path::Path::new(if is_lnk { path } else { exe }).file_stem().unwrap_or_default().to_string_lossy().to_string();
     let name: String = stem.chars().enumerate().map(|(i, c)| if i == 0 { c.to_ascii_uppercase() } else { c }).collect();
-    let _ = std::fs::create_dir_all(pin_dir());
+    let _ = as_user::make_dir(pin_dir());
     let Some(file) = free_pin_file(&name) else { return };
     let lnk = wide(&file.to_string_lossy());
-    let ok = if is_lnk && std::fs::copy(path, &file).is_ok() {
+    let ok = if is_lnk && as_user::copy(path, &file).is_ok() {
         Some(())
     } else {
         (|| -> Option<()> {
@@ -169,7 +174,7 @@ pub(super) unsafe fn pin_exe(path: &str, args: &str) {
             if !args.is_empty() {
                 sl.SetArguments(PCWSTR(wide(&args).as_ptr())).ok()?;
             }
-            sl.cast::<IPersistFile>().ok()?.Save(PCWSTR(lnk.as_ptr()), true).ok()
+            save_link(&sl, &file).ok()
         })()
     };
     if ok.is_some() {

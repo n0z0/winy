@@ -43,7 +43,7 @@ pub(crate) fn start(r: Rt, sound: bool) {
 /// Videos\Screen Recordings, where Windows' own recorder puts them.
 fn new_file() -> Result<PathBuf, String> {
     let dir = PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(r"Videos\Screen Recordings");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    as_user::make_dir(&dir).map_err(|e| e.to_string())?;
     let mut t: SYSTEMTIME = unsafe { zeroed() };
     unsafe { GetLocalTime(&mut t) };
     let stem = shotcfg::file_name("Recording %Y-%m-%d %H-%M-%S", [t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond], "");
@@ -222,7 +222,7 @@ pub(super) unsafe fn capture(r: Rt, sound: bool, path: &Path, until: &AtomicBool
         CARD_REFUSED.store(matches!(result, Ok(None)), Relaxed); // not when both ways fail, as on a full disk
     }
     if result.is_err() {
-        let _ = std::fs::remove_file(path);
+        let _ = as_user::remove(path);
     }
     result
 }

@@ -185,7 +185,7 @@ pub(crate) fn set_opt(o: Opt, v: u32) {
         if !bar.is_null() { unsafe { PostMessageW(bar, DIM_CHANGED, 0, 0); } }
     }
     let f = appdata_file(OPTS[o as usize].1);
-    let _ = if v == 0 { std::fs::remove_file(f) } else { std::fs::write(f, v.to_string()) };
+    let _ = if v == 0 { as_user::remove(f) } else { as_user::write(f, v.to_string()) };
     if matches!(o, Opt::StartProgram) {
         start_program::forget();
     }
@@ -197,7 +197,7 @@ pub(crate) fn set_opt(o: Opt, v: u32) {
     if matches!(o, Opt::IslandRest) {
         for legacy in [Opt::IslandSlim, Opt::IslandKeepOpen] {
             opt_vals()[legacy as usize].store(0, Relaxed);
-            let _ = std::fs::remove_file(appdata_file(OPTS[legacy as usize].1));
+            let _ = as_user::remove(appdata_file(OPTS[legacy as usize].1));
         }
     }
 }
@@ -257,7 +257,7 @@ pub(super) fn stamp(name: &str) {
         all.truncate(200);
         m.extend(all);
     }
-    let _ = std::fs::write(appdata_file("topbar-recent.txt"), m.iter().map(|(k, n)| format!("{k}\t{n}\n")).collect::<String>());
+    let _ = as_user::write(appdata_file("topbar-recent.txt"), m.iter().map(|(k, n)| format!("{k}\t{n}\n")).collect::<String>());
     RECENT_GEN.fetch_add(1, Relaxed);
 }
 

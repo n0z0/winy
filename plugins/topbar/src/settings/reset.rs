@@ -73,8 +73,8 @@ pub(super) unsafe fn reset_section(h: HWND, s: usize) {
         }
         // the Bar menu section: its order, lock and hints, nothing else
         9 => {
-            _ = std::fs::remove_file(crate::barmenu::file());
-            _ = std::fs::remove_file(crate::arrange::lock_file());
+            _ = as_user::remove(crate::barmenu::file());
+            _ = as_user::remove(crate::arrange::lock_file());
             crate::arrange::LOCK.store(0xFF, Relaxed);
             off!(Opt::NoMenuHints);
         }

@@ -40,7 +40,7 @@ pub(super) fn load() -> Mode {
 }
 
 pub(super) fn save(mode: Mode) {
-    let _ = winy_common::style::write_atomic_bytes(&crate::appdata_file(FILE), encode(mode).as_bytes());
+    let _ = winy_common::as_user::replace(&crate::appdata_file(FILE), encode(mode).as_bytes());
 }
 
 fn next(mode: Mode, selected: bool, editing: bool) -> Option<Mode> {

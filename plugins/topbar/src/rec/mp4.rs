@@ -1,5 +1,6 @@
 //! Screen recording: the MP4 file (H.264 and AAC) through Media Foundation, Windows' own encoders.
 use super::plan::{FPS, HZ, bitrate};
+use winy_common::as_user;
 use std::{ffi::c_void, path::Path, ptr::null_mut};
 use windows::{
     Win32::{Graphics::Direct3D11::{ID3D11Device, ID3D11Texture2D}, Media::MediaFoundation::*},
@@ -16,6 +17,7 @@ pub(super) struct Mf {
     sample: Create,
     buffer: unsafe extern "system" fn(u32, *mut *mut c_void) -> HRESULT,
     attributes: unsafe extern "system" fn(*mut *mut c_void, u32) -> HRESULT,
+    file: unsafe extern "system" fn(i32, i32, i32, PCWSTR, *mut *mut c_void) -> HRESULT,
     writer: unsafe extern "system" fn(PCWSTR, *mut c_void, *mut c_void, *mut *mut c_void) -> HRESULT,
     manager: unsafe extern "system" fn(*mut u32, *mut *mut c_void) -> HRESULT,
     surface: unsafe extern "system" fn(*const GUID, *mut c_void, u32, i32, *mut *mut c_void) -> HRESULT,
@@ -43,6 +45,7 @@ impl Mf {
             sample: std::mem::transmute(GetProcAddress(plat, c"MFCreateSample".as_ptr().cast())?),
             buffer: std::mem::transmute(GetProcAddress(plat, c"MFCreateMemoryBuffer".as_ptr().cast())?),
             attributes: std::mem::transmute(GetProcAddress(plat, c"MFCreateAttributes".as_ptr().cast())?),
+            file: std::mem::transmute(GetProcAddress(plat, c"MFCreateFile".as_ptr().cast())?),
             writer: std::mem::transmute(GetProcAddress(rw, c"MFCreateSinkWriterFromURL".as_ptr().cast())?),
             manager: std::mem::transmute(GetProcAddress(plat, c"MFCreateDXGIDeviceManager".as_ptr().cast())?),
             surface: std::mem::transmute(GetProcAddress(plat, c"MFCreateDXGISurfaceBuffer".as_ptr().cast())?),
@@ -110,13 +113,17 @@ pub(super) struct Mp4<'a> {
 impl<'a> Mp4<'a> {
     /// `gpu`: let the graphics card encode, and take pictures that are on it (`frame_on_gpu`). Pictures are `w` x `h` (even) 32-bit BGRX, the top row first.
     pub(super) unsafe fn create(mf: &'a Mf, path: &Path, w: i32, h: i32, sound: bool, gpu: Option<&IMFDXGIDeviceManager>) -> Result<Mp4<'a>> {
-        let a: IMFAttributes = made(|p| (mf.attributes)(p, 2))?;
+        let a: IMFAttributes = made(|p| (mf.attributes)(p, 3))?;
+        a.SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_MPEG4)?;
         if let Some(gpu) = gpu {
             a.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1)?;
             a.SetUnknown(&MF_SINK_WRITER_D3D_MANAGER, gpu)?;
         }
         let url = crate::wide(&path.to_string_lossy());
-        let out: IMFSinkWriter = made(|p| (mf.writer)(PCWSTR(url.as_ptr()), null_mut(), a.as_raw(), p))?;
+        // opened here with the rights of the user: the writer has threads of its own, and those have all of the bar's
+        let open = || made(|p| (mf.file)(MF_ACCESSMODE_READWRITE.0, MF_OPENMODE_DELETE_IF_EXIST.0, MF_FILEFLAGS_NONE.0, PCWSTR(url.as_ptr()), p));
+        let file: IMFByteStream = as_user::as_the_user(|| Ok(open()?))?;
+        let out: IMFSinkWriter = made(|p| (mf.writer)(PCWSTR(url.as_ptr()), file.as_raw(), a.as_raw(), p))?;
 
         let coded = mf.picture(&MFVideoFormat_H264, w, h)?;
         coded.SetUINT32(&MF_MT_AVG_BITRATE, bitrate(w, h))?;

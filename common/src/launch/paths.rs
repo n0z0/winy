@@ -80,6 +80,23 @@ fn known(folder: &windows_sys::core::GUID, otherwise: &str) -> String {
     s
 }
 
+/// Programs without administrator rights may change the environment that this account starts with, and these names lead to programs that
+/// are started. Call it first in `main`, before there is a second thread. Does nothing without administrator rights.
+pub fn true_folders() {
+    use windows_sys::Win32::UI::Shell::FOLDERID_ProgramFilesCommon;
+    if !super::elevated() { return; }
+    let set = |names: &[&str], dir: &str| names.iter().for_each(|n| unsafe { std::env::set_var(n, dir) });
+    let windows = windows_dir();
+    // first: Windows itself puts these into the paths of the others
+    set(&["SystemDrive"], windows.get(..2).unwrap_or("C:"));
+    set(&["SystemRoot", "windir"], &windows);
+    set(&["ComSpec"], &format!(r"{}\cmd.exe", system32_dir()));
+    set(&["ProgramData", "ALLUSERSPROFILE"], &program_data_dir());
+    set(&["ProgramFiles", "ProgramW6432"], &program_files_dir());
+    set(&["ProgramFiles(x86)"], &program_files_x86_dir());
+    set(&["CommonProgramFiles", "CommonProgramW6432"], &known(&FOLDERID_ProgramFilesCommon, r"C:\Program Files\Common Files"));
+}
+
 pub fn program_files_dir() -> String {
     known(&windows_sys::Win32::UI::Shell::FOLDERID_ProgramFiles, r"C:\Program Files")
 }
@@ -191,4 +208,31 @@ pub(super) fn quoted_arg(arg: &str) -> String {
     out.extend(std::iter::repeat_n('\\', 2 * slashes));
     out.push('"');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    const NAMES: [&str; 5] = ["windir", "ComSpec", "ProgramFiles", "CommonProgramFiles", "ProgramData"];
+
+    #[test]
+    fn a_changed_environment_leads_nowhere() {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        NAMES.iter().for_each(|n| _ = child.env(n, r"C:\elsewhere"));
+        let out = child.args(["--ignored", "--exact", "launch::paths::tests::a_changed_environment_child"]).output().unwrap();
+        assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    }
+
+    #[test]
+    #[ignore = "run by a_changed_environment_leads_nowhere"]
+    fn a_changed_environment_child() {
+        let now = || NAMES.map(|n| std::env::var(n).unwrap());
+        assert_eq!(now(), [r"C:\elsewhere"; 5]);
+        super::true_folders();
+        if super::super::elevated() {
+            assert_eq!(now(), [super::windows_dir(), format!(r"{}\cmd.exe", super::system32_dir()), super::program_files_dir(), format!(r"{}\Common Files", super::program_files_dir()), super::program_data_dir()]);
+            assert!(now().iter().all(|d| std::path::Path::new(d).exists()));
+        } else {
+            assert_eq!(now(), [r"C:\elsewhere"; 5], "a program of the person itself keeps what it was given");
+        }
+    }
 }

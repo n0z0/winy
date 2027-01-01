@@ -50,7 +50,7 @@ fn read(path: &Path) -> io::Result<Snapshot> {
 }
 
 fn write(path: &Path, snapshot: Snapshot) -> io::Result<()> {
-    let mut file = fs::File::create_new(path)?;
+    let mut file = as_user::as_the_user(|| fs::File::create_new(path))?;
     file.write_all(snapshot.encode().as_bytes())?;
     file.sync_all()?;
     drop(file);
@@ -85,7 +85,7 @@ fn restore(path: &Path, scope: usize) -> io::Result<PathBuf> {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     let dir = folder()?;
-    fs::create_dir_all(&dir)?;
+    as_user::make_dir(&dir)?;
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
     let backup = dir.join(format!("before-{stamp}.wrbar"));
     write(&backup, old)?;

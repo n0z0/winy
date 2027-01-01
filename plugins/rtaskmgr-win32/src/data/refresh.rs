@@ -69,19 +69,20 @@ impl Data {
 
         // ---- processes and suspicious activity ----
         static WINDIR: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        let windir = WINDIR.get_or_init(|| std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into()));
+        let windir = WINDIR.get_or_init(winy_common::launch::windows_dir);
         let lang = lang!();
         for p in src.sys.processes().values() {
             let pid = p.pid().as_u32();
             let exe = p.exe().map(|e| e.display().to_string()).filter(|e| !e.is_empty());
-            let parent = p.parent().and_then(|pp| src.sys.process(pp)).map(|x| x.name().to_string_lossy());
+            // Windows gives the PID of an ended process to a new one: what started after the process did not start it
+            let parent = p.parent().and_then(|pp| src.sys.process(pp)).filter(|x| p.start_time() == 0 || x.start_time() <= p.start_time()).map(|x| x.name().to_string_lossy());
             let exists = !slow.gone.contains(&pid);
             let sig = match exe.as_deref() {
-                Some(e) if !(e.len() >= windir.len() && e.as_bytes()[..windir.len()].eq_ignore_ascii_case(windir.as_bytes())) => self.sig.get(e),
+                Some(e) if !winy_common::inside::inside(e, windir) => self.sig.get(e),
                 _ => suspect::Sig::Unknown,
             };
             let name = p.name().to_string_lossy().into_owned();
-            let facts = suspect::Facts { name: &name, exe: exe.as_deref(), parent: parent.as_deref(), exists, sig, windir };
+            let facts = suspect::Facts { name: &name, exe: exe.as_deref(), parent: parent.as_deref(), exists, sig, windir, busy: suspect::busy_tool(&name, p.run_time(), p.accumulated_cpu_time()) };
             let reasons = self.assessed.reasons(pid, &facts, lang, suspect::assess);
             let d = p.disk_usage();
             self.procs.push(Proc {

@@ -28,6 +28,7 @@ pub mod fg;
 pub mod files;
 pub mod hive;
 pub mod icons;
+pub mod inside;
 pub mod install;
 pub mod journal;
 pub mod launch;

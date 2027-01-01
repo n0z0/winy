@@ -53,7 +53,7 @@ pub(super) fn exe_target(target: &str) -> String {
 
 /// The Windows folder as Windows itself reports it: the environment of an elevated process comes from whoever
 /// started it, so %SystemRoot% / %ProgramFiles% cannot be trusted to name the system folders.
-pub(super) fn windows_dir() -> String {
+pub fn windows_dir() -> String {
     let mut buf = [0u16; 260];
     let n = unsafe { windows_sys::Win32::System::SystemInformation::GetWindowsDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
     if n == 0 || n >= buf.len() { return r"C:\Windows".into(); }
@@ -67,11 +67,12 @@ pub(super) fn system32_dir() -> String {
     String::from_utf16_lossy(&buf[..n])
 }
 
-pub fn program_files_dir() -> String {
-    use windows_sys::Win32::{System::Com::CoTaskMemFree, UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath}};
+/// A folder as Windows reports it, not as the environment says.
+fn known(folder: &windows_sys::core::GUID, otherwise: &str) -> String {
+    use windows_sys::Win32::{System::Com::CoTaskMemFree, UI::Shell::SHGetKnownFolderPath};
     let mut p: *mut u16 = std::ptr::null_mut();
-    if unsafe { SHGetKnownFolderPath(&FOLDERID_ProgramFiles, 0, std::ptr::null_mut(), &mut p) } != 0 || p.is_null() {
-        return r"C:\Program Files".into();
+    if unsafe { SHGetKnownFolderPath(folder, 0, std::ptr::null_mut(), &mut p) } != 0 || p.is_null() {
+        return otherwise.into();
     }
     let n = unsafe { (0..).take_while(|&i| *p.add(i) != 0).count() };
     let s = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(p, n) });
@@ -79,17 +80,17 @@ pub fn program_files_dir() -> String {
     s
 }
 
-/// `%ProgramData%` as Windows reports it, not as the launcher environment says.
+pub fn program_files_dir() -> String {
+    known(&windows_sys::Win32::UI::Shell::FOLDERID_ProgramFiles, r"C:\Program Files")
+}
+
+/// The same as `program_files_dir` on a 32-bit Windows.
+pub fn program_files_x86_dir() -> String {
+    known(&windows_sys::Win32::UI::Shell::FOLDERID_ProgramFilesX86, r"C:\Program Files (x86)")
+}
+
 pub fn program_data_dir() -> String {
-    use windows_sys::Win32::{System::Com::CoTaskMemFree, UI::Shell::{FOLDERID_ProgramData, SHGetKnownFolderPath}};
-    let mut p: *mut u16 = std::ptr::null_mut();
-    if unsafe { SHGetKnownFolderPath(&FOLDERID_ProgramData, 0, std::ptr::null_mut(), &mut p) } != 0 || p.is_null() {
-        return r"C:\ProgramData".into();
-    }
-    let n = unsafe { (0..).take_while(|&i| *p.add(i) != 0).count() };
-    let s = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(p, n) });
-    unsafe { CoTaskMemFree(p as *mut _) };
-    s
+    known(&windows_sys::Win32::UI::Shell::FOLDERID_ProgramData, r"C:\ProgramData")
 }
 
 /// The full path of a Windows tool for a caller that may run elevated: CreateProcess searches the caller's own

@@ -43,7 +43,7 @@ fn names_of(names: &HashMap<String, String>, id: &str) -> Vec<String> {
 /// Runs `script` in a hidden Windows PowerShell: what it wrote, or Windows' reason for the failure.
 fn powershell(script: &str) -> Result<String, String> {
     const BELOW_NORMAL: u32 = 0x4000;
-    let script = format!("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new(); try {{ {script} }} catch {{ $_.Exception.Message; exit 1 }}");
+    let script = format!("$env:PSModulePath=$PSHOME+'\\Modules'; $ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new(); try {{ {script} }} catch {{ $_.Exception.Message; exit 1 }}");
     let out = Command::new(winy_common::launch::system_program("powershell.exe")).args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .creation_flags(NO_WINDOW | BELOW_NORMAL).output().map_err(|e| e.to_string())?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();

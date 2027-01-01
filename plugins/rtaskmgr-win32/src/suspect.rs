@@ -58,6 +58,19 @@ pub struct Facts<'a> {
     pub exists: bool,
     pub sig: Sig,
     pub windir: &'a str,
+    pub busy: Option<u64>, // see `busy_tool`
+}
+
+/// Developer tools of .NET that malware likes to run inside: the file on the disk is the genuine one, so neither its name nor its
+/// signature says anything. MSBuild and aspnet_compiler are left out: long builds are normal.
+const HOST_TOOLS: [&str; 6] = ["addinprocess.exe", "addinprocess32.exe", "regasm.exe", "regsvcs.exe", "installutil.exe", "applaunch.exe"];
+
+/// Minutes since the start of such a tool when it has run for over 10 minutes and used at least half a core on average. The
+/// average is over its whole life (Windows counts the CPU time), so it is known at the first tick. Whole minutes: `Assessed`
+/// assesses again when this changes.
+pub fn busy_tool(name: &str, run_secs: u64, cpu_ms: u64) -> Option<u64> {
+    let busy = run_secs > 600 && cpu_ms >= run_secs.saturating_mul(500);
+    (busy && HOST_TOOLS.iter().any(|t| name.eq_ignore_ascii_case(t))).then_some(run_secs / 60)
 }
 
 fn short(p: &str) -> String {
@@ -73,11 +86,7 @@ pub fn assess(f: &Facts) -> Vec<Reason> {
 
     if let Some(exe) = f.exe {
         let e = exe.to_lowercase().replace('/', "\\");
-        let mut windir_prefix = f.windir.to_lowercase().replace('/', "\\");
-        if !windir_prefix.ends_with('\\') {
-            windir_prefix.push('\\');
-        }
-        let in_windows = e.starts_with(&windir_prefix);
+        let in_windows = winy_common::inside::inside(exe, f.windir);
         if SYSTEM_NAMES.contains(&name.as_str()) && !in_windows {
             add(3, tf!("Имя совпадает с системным процессом «{}», но файл лежит не в папке Windows: {}", "The name matches the system process '{}' but the file is not in the Windows folder: {}", ja: "名前がシステム プロセス '{}' と一致しますが、ファイルが Windows フォルダーにありません: {}", pt: "O nome coincide com o do processo do sistema '{}', mas o arquivo não está na pasta do Windows: {}", zh: "名称与系统进程「{}」相同，但文件不在 Windows 文件夹中：{}", es: "El nombre coincide con el proceso del sistema «{}», pero el archivo no está en la carpeta de Windows: {}", de: "Der Name entspricht dem Systemprozess „{}“, aber die Datei liegt nicht im Windows-Ordner: {}", fr: "Le nom correspond au processus système '{}', mais le fichier ne se trouve pas dans le dossier Windows : {}", tr: "Adı '{}' sistem işlemiyle aynı ama dosya Windows klasöründe değil: {}", tw: "名稱與系統處理程序「{}」相同，但檔案不在 Windows 資料夾中：{}", uk: "Ім'я збігається із системним процесом «{}», але файл лежить не в теці Windows: {}", f.name, short(exe)));
         }
@@ -95,6 +104,12 @@ pub fn assess(f: &Facts) -> Vec<Reason> {
                 Sig::Unsigned => add(1, t!("Файл не имеет цифровой подписи (издатель не подтверждён) — для самописных и портативных программ это нормально", "The file has no digital signature (publisher not verified) - normal for home-made and portable programs", ja: "ファイルにデジタル署名がありません (発行元が未確認) - 自作やポータブル プログラムでは普通のことです", pt: "O arquivo não tem assinatura digital (editor não verificado) - normal para programas caseiros e portáteis", zh: "该文件没有数字签名（发布者未验证）——自制和便携程序属于正常情况", es: "El archivo no tiene firma digital (editor sin verificar); es normal en programas caseros y portables", de: "Die Datei hat keine digitale Signatur (Herausgeber nicht überprüft) - normal für selbstgeschriebene und portable Programme", fr: "Le fichier ne possède pas de signature numérique (éditeur non vérifié) — situation normale pour les programmes faits maison et portables", tr: "Dosyanın dijital imzası yok (yayıncı doğrulanmamış); kişisel ve taşınabilir programlarda normal olabilir", tw: "檔案沒有數位簽章（未驗證發行者）——自製或可攜式程式屬於正常情況", uk: "Файл не має цифрового підпису (видавця не підтверджено) — для самописних і портативних програм це нормально").into()),
                 _ => {}
             }
+        } else if let Some(min) = f.busy {
+            let mut text = tf!("Этот инструмент Windows для разработчиков с момента запуска ({min} мин назад) занимал в среднем не меньше половины ядра процессора. Внутри таких инструментов иногда работают вредоносные программы", "On average this Windows tool for developers has used at least half a processor core since it started {min} min ago. Malware sometimes runs inside such tools", ja: "この開発者向け Windows ツールは、{min} 分前に起動してから平均でプロセッサの 0.5 コア以上を使っています。こうしたツールの中でマルウェアが動くことがあります", pt: "Em média, esta ferramenta do Windows para desenvolvedores usou pelo menos meio núcleo do processador desde que foi iniciada, há {min} min. Às vezes malware é executado dentro dessas ferramentas", zh: "这个面向开发人员的 Windows 工具自 {min} 分钟前启动以来，平均至少占用半个处理器核心。恶意软件有时会在此类工具中运行", es: "De media, esta herramienta de Windows para desarrolladores ha usado al menos medio núcleo del procesador desde que se inició hace {min} min. A veces el malware se ejecuta dentro de estas herramientas", de: "Dieses Windows-Werkzeug für Entwickler hat seit dem Start vor {min} Min. im Schnitt mindestens einen halben Prozessorkern belegt. Manchmal läuft Schadsoftware in solchen Werkzeugen", fr: "En moyenne, cet outil Windows pour développeurs a utilisé au moins un demi-cœur du processeur depuis son lancement il y a {min} min. Des logiciels malveillants s’exécutent parfois dans ces outils", tr: "Geliştiricilere yönelik bu Windows aracı, {min} dk önce başladığından beri ortalama en az yarım işlemci çekirdeği kullandı. Zararlı yazılımlar bazen bu tür araçların içinde çalışır", tw: "這個供開發人員使用的 Windows 工具自 {min} 分鐘前啟動以來，平均至少占用半個處理器核心。惡意軟體有時會在這類工具中執行", ko: "이 개발자용 Windows 도구는 {min}분 전에 시작된 뒤로 평균 프로세서 코어 절반 이상을 사용했습니다. 악성 코드가 이런 도구 안에서 실행되기도 합니다", uk: "Цей інструмент Windows для розробників від запуску ({min} хв тому) займав у середньому щонайменше половину ядра процесора. Усередині таких інструментів іноді працюють шкідливі програми", id: "Sejak dimulai {min} menit yang lalu, alat Windows untuk pengembang ini rata-rata memakai sedikitnya setengah inti prosesor. Malware kadang berjalan di dalam alat seperti ini");
+            if let Some(p) = f.parent {
+                text += &tf!(". Его запустил процесс «{p}»", ". It was started by '{p}'", ja: "。起動元: '{p}'", pt: ". Foi iniciada por '{p}'", zh: "。启动它的进程：「{p}」", es: ". La inició «{p}»", de: ". Gestartet von „{p}“", fr: ". Il a été lancé par « {p} »", tr: ". Başlatan: '{p}'", tw: "。啟動它的處理程序：「{p}」", ko: ". 시작한 프로세스: '{p}'", uk: ". Його запустив процес «{p}»", id: ". Dimulai oleh '{p}'");
+            }
+            add(3, text);
         }
     }
     match (name.as_str(), parent.as_deref()) {
@@ -179,7 +194,7 @@ mod tests {
     use super::*;
 
     fn facts<'a>(name: &'a str, exe: &'a str, parent: Option<&'a str>, exists: bool, sig: Sig) -> Facts<'a> {
-        Facts { name, exe: Some(exe), parent, exists, sig, windir: r"C:\Windows" }
+        Facts { name, exe: Some(exe), parent, exists, sig, windir: r"C:\Windows", busy: None }
     }
     fn sev(r: &[Reason]) -> u8 {
         r.iter().map(|x| x.sev).max().unwrap_or(0)
@@ -241,7 +256,34 @@ mod tests {
         assert_eq!(sev(&r), 3);
         let r2 = assess(&facts("lsass.exe", r"C:\Windows2\lsass.exe", Some("wininit.exe"), true, Sig::Unsigned));
         assert_eq!(sev(&r2), 3);
-        let trailing = Facts { name: "svchost.exe", exe: Some(r"C:\Windows\System32\svchost.exe"), parent: Some("services.exe"), exists: true, sig: Sig::Unknown, windir: r"C:\Windows\" };
+        let trailing = Facts { name: "svchost.exe", exe: Some(r"C:\Windows\System32\svchost.exe"), parent: Some("services.exe"), exists: true, sig: Sig::Unknown, windir: r"C:\Windows\", busy: None };
         assert!(assess(&trailing).is_empty());
+    }
+
+    #[test]
+    fn a_tool_is_busy_after_ten_minutes_with_half_a_core() {
+        assert_eq!(busy_tool("AddInProcess.exe", 601, 601 * 500), Some(10));
+        assert_eq!(busy_tool("addinprocess32.EXE", 504 * 60, 504 * 60 * 1000), Some(504));
+        assert_eq!(busy_tool("AddInProcess.exe", 600, 600 * 4000), None, "not long enough");
+        assert_eq!(busy_tool("AddInProcess.exe", 601, 601 * 500 - 1), None, "not busy enough");
+        for n in ["MSBuild.exe", "aspnet_compiler.exe", "game.exe"] {
+            assert_eq!(busy_tool(n, 7200, 7_200_000), None, "{n}");
+        }
+        assert_eq!(busy_tool("RegAsm.exe", 1_800_000_000, 0), None, "a process that cannot be opened");
+        assert_eq!(busy_tool("RegAsm.exe", 0, 9000), None, "the clock was set back");
+    }
+
+    #[test]
+    fn a_busy_tool_of_windows_is_high_and_names_who_started_it() {
+        let tool = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\AddInProcess.exe";
+        let calm = facts("AddInProcess.exe", tool, Some("up.exe"), true, Sig::Unknown);
+        assert!(assess(&calm).is_empty());
+        let r = assess(&Facts { busy: Some(504), ..facts("AddInProcess.exe", tool, Some("up.exe"), true, Sig::Unknown) });
+        assert_eq!((r.len(), r[0].sev), (1, 3));
+        assert!(r[0].text.contains("504 мин") && r[0].text.contains("up.exe"), "{}", r[0].text);
+        let r = assess(&Facts { busy: Some(11), ..facts("AddInProcess.exe", tool, None, true, Sig::Unknown) });
+        assert!(!r[0].text.contains("запустил"), "{}", r[0].text);
+        let other = Facts { busy: Some(504), ..facts("AppLaunch.exe", r"C:\Program Files\Shop\AppLaunch.exe", None, true, Sig::Signed) };
+        assert!(assess(&other).is_empty(), "no tool of Windows");
     }
 }

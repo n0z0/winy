@@ -1,5 +1,5 @@
 use std::ptr::null_mut;
-use winapi::um::libloaderapi::{FreeLibrary, GetProcAddress, LoadLibraryW};
+use winapi::um::libloaderapi::{FreeLibrary, GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32};
 use super::wide;
 
 // ======================= GPU: реестр и NVML =======================
@@ -64,9 +64,10 @@ struct NvmlMemory {
 impl Nvml {
     pub fn new() -> Option<Nvml> {
         unsafe {
-            let mut lib = LoadLibraryW(wide("nvml.dll").as_ptr());
+            let mut lib = LoadLibraryExW(wide("nvml.dll").as_ptr(), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
             if lib.is_null() {
-                lib = LoadLibraryW(wide(r"C:\Program Files\NVIDIA Corporation\NVSMI\nvml.dll").as_ptr());
+                let old = format!(r"{}\NVIDIA Corporation\NVSMI\nvml.dll", winy_common::launch::program_files_dir()); // drivers before 2019
+                lib = LoadLibraryExW(wide(&old).as_ptr(), null_mut(), LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
             }
             if lib.is_null() {
                 return None;

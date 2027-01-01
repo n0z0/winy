@@ -19,7 +19,6 @@ use explorer::{
     settings_shell, showing, w, wait,
 };
 use std::{
-    os::windows::process::CommandExt,
     process::{Command, Stdio},
     thread::sleep,
     time::Duration,
@@ -206,11 +205,8 @@ pub fn open_native(uri: &str) {
 
 fn open_with(uri: &str, own: bool) {
     if let (true, Some(target), Some(exe)) = (own, own_page(uri), own_exe()) {
-        let mut cmd = Command::new(exe);
-        if let Own::Page(page) = target {
-            cmd.arg(page);
-        }
-        if cmd.stdin(Stdio::null()).creation_flags(0x0800_0000).spawn().is_ok() {
+        let page: &[&str] = match &target { Own::Page(p) => &[p], _ => &[] };
+        if crate::launch::executable_args(&exe, page) {
             return;
         }
     }

@@ -172,9 +172,11 @@ pub(super) fn note(s: String) {
 
 
 mod commands;
+mod fonts;
 mod nav;
 
-pub(super) use commands::{run_cmd, sync_ui_font_row};
+pub(super) use commands::run_cmd;
+pub(super) use fonts::sync_ui_font_row;
 pub(super) use nav::{
     clamp_scroll, go_home, goto, refresh_page, start_drag, view_max,
 };

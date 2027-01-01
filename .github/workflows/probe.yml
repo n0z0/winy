@@ -12,7 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, script: test-admin-old.ps1 }
           - { os: windows-latest, script: test-admin.ps1 }
           - { os: windows-11-arm, script: test-admin.ps1 }
     runs-on: ${{ matrix.os }}

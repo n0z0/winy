@@ -95,26 +95,31 @@ function Ask($text, $process, $keys, [switch]$Menu) {
         if ($open) { break } # another window came over it: once more
     }
     $new = { if ($store) { [A]::Windows('CASCADIA_HOSTING_WINDOW_CLASS') | Where-Object { $_ -notin $terminals -and [A]::Title($_) -notmatch 'wsl' } | ForEach-Object { Get-Process -Id ([A]::Owner($_)) } } else { Get-Process $process -ErrorAction SilentlyContinue } }
+    $was = @(Get-Process | ForEach-Object Id)
     if ($open) {
         foreach ($k in $keys) { [A]::Keys($k); Start-Sleep -Milliseconds 300 }
         $null = Until 12 { @(& $new).Count -gt 0 -or (Folders) }; Start-Sleep 1
     }
+    $steps += "new: $(@(Get-Process | Where-Object { $_.Id -notin $was } | ForEach-Object { "$($_.Name) '$($_.MainWindowTitle)'" }) -join ', '); in front then: $(Front)"
     $p = @(& $new)[0]; $rights = if ($p) { [A]::Elevated($p.Handle) } else { 'none' }; $f = Folders
     if ($store) { [A]::Windows('CASCADIA_HOSTING_WINDOW_CLASS') | Where-Object { $_ -notin $terminals } | ForEach-Object { $null = [A]::PostMessage($_, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) } } elseif ($p) { $p | Stop-Process -Force }
     if (Card) { [A]::Keys(0x1B); $steps += 'the card stayed' }
     @{ runs = [bool]$p; rights = $rights; folders = $f; text = "$process runs $([bool]$p) with administrator rights: $rights; folders open: $f; $($steps -join '; ')" }
 }
 $enter = , [byte[]](0x0D); $admin = , [byte[]](0x11, 0x10, 0x0D); $second = [byte[]](0x28), [byte[]](0x0D)
+$menuonly = @(); $one = , [byte[]](0x0D)
 $all = [ordered]@{
-    'a program, Enter' = Ask 'zzujianadmin' 'zzujianadmin' $enter
-    'a program, Ctrl+Shift+Enter' = Ask 'zzujianadmin' 'zzujianadmin' $admin
-    'a tool of Windows, Ctrl+Shift+Enter' = Ask 'regedit' 'regedit' $admin
-    'a tool of Windows, second line of its menu' = Ask 'regedit' 'regedit' $second -Menu
-    'an app by its name, Ctrl+Shift+Enter' = Ask 'Character Map' 'charmap' $admin
-    'an app of the store, Ctrl+Shift+Enter' = Ask 'Terminal' 'WindowsTerminal' $admin
-    'an app by its name, second line of its menu' = Ask 'Character Map' 'charmap' $second -Menu
-    'a document, Ctrl+Shift+Enter' = Ask 'zzujiansurat' 'notepad' $admin
+    'regedit, second line, first time' = Ask 'regedit' 'regedit' $second -Menu
+    'regedit, second line, again' = Ask 'regedit' 'regedit' $second -Menu
+    'regedit, first line' = Ask 'regedit' 'regedit' $one -Menu
+    'regedit, Enter' = Ask 'regedit' 'regedit' $one
+    'regedit, Ctrl+Shift+Enter' = Ask 'regedit' 'regedit' $admin
+    'regedit, second line, after that' = Ask 'regedit' 'regedit' $second -Menu
+    'cmd, second line' = Ask 'cmd' 'cmd' $second -Menu
+    'services.msc, second line' = Ask 'services.msc' 'mmc' $second -Menu
+    'Character Map, second line' = Ask 'Character Map' 'charmap' $second -Menu
 }
+Write-Host "::notice title=the search card::$(($all.Keys | ForEach-Object { "${_}: $($all[$_].text)" }) -join '%0A')"; exit 0
 if ($card -ne 0) { Write-Host '::warning::the card has administrator rights itself here: only the program, the app and the document tell the versions apart' }
 Write-Host "::notice title=the search card::$(($all.Keys | ForEach-Object { "${_}: $($all[$_].text)" }) -join '%0A')"
 

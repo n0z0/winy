@@ -97,9 +97,13 @@ if ($at.Count -eq 2) {
     # holds a whole Rust toolchain on these machines. `failure` is written last (empty: all went well), and only when that program has
     # ended does Winy Explorer open Settings
     $t = [Diagnostics.Stopwatch]::StartNew()
+    # the window of the folder is closed meanwhile. Up to v0.8.54 Settings never came then
+    Close-All 'RustExplorer'; $closed = @([U]::Windows('RustExplorer')).Count -eq 0 -and $null -eq (State failure)
+    Check $closed "the folder was closed during the work: $(Seen); $(Programs)"
     $done = Until 240 { $null -ne (State failure) }; $took = [int]$t.Elapsed.TotalSeconds
     Check ($done -and -not (State failure)) "the work for it ended well, $took s after the folder was named: $(State failure); profile: $(Test-Path C:\Users\Pinjam); $(Programs)"
     Check (Until 25 { @([U]::Windows('WinySettings')).Count -eq 1 }) "Settings shows it, after $took s of work: $(Seen); $(Programs); $(Get-Content "$env:LOCALAPPDATA\Winy\rust-settings-crash.log" -TotalCount 1 -ErrorAction SilentlyContinue)"
+    Check (Until 10 { @(Get-Process winy-files -ErrorAction SilentlyContinue).Count -eq 0 }) "then nothing stays behind of the closed window: $(Programs)"
     Check ([bool](Get-LocalUser Pinjam -ErrorAction SilentlyContinue)) 'the account is there'
     $at = Menu
     Check ($at.Count -eq 2) 'the menu offers to take it back'
@@ -107,20 +111,6 @@ if ($at.Count -eq 2) {
     Check (Until 60 { -not (State folders) }) "it is an ordinary folder again: $(State folders)"
     Check (-not (Get-LocalUser Pinjam).Enabled) 'nobody can sign in to the account'
     Check (Until 25 { @([U]::Windows('WinySettings')).Count -eq 1 }) "Settings shows that too: $(Seen)" # and must not come up later, among the next checks
-    # somebody closes the window of the folder while it is still being worked on. Up to v0.8.54 Settings never came then
-    $early = $false; $what = 'not tried'
-    foreach ($try in 1..3) {
-        $at = Menu; if ($at.Count -ne 2) { continue }
-        $at_work = { @(Get-Process Winy -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -gt $since }).Count -gt 0 }; $since = Get-Date
-        [U]::Click($at[0], $at[1], $false); $began = Until 10 $at_work
-        foreach ($h in [U]::Windows('RustExplorer')) { $null = [U]::PostMessage($h, 0x10, 0, 0) }
-        $null = Until 3 { @([U]::Windows('RustExplorer')).Count -eq 0 }; $closed = @([U]::Windows('RustExplorer')).Count -eq 0; $early = $closed -and (& $at_work)
-        $t = [Diagnostics.Stopwatch]::StartNew(); $null = Until 240 { -not (& $at_work) }
-        $what = "try ${try}: at work $began, closed $closed, still at work then $early, ended after $([int]$t.Elapsed.TotalSeconds) s"
-        if ($early) { break }
-    }
-    Check ($early -and (Until 25 { @([U]::Windows('WinySettings')).Count -eq 1 })) "the folder was closed too early, and Settings comes all the same: $what; $(Seen); $(Programs)"
-    Check (Until 10 { @(Get-Process winy-files -ErrorAction SilentlyContinue).Count -eq 0 }) "nothing stays behind of it: $(Programs)"
 }
 [U]::Key(27); Close-All 'RustExplorer'; Close-All 'WinySettings'
 

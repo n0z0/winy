@@ -1,6 +1,6 @@
 //! What the window does while the shell's menu is built and shown by a thread of its own.
 use std::sync::atomic::{AtomicIsize, AtomicU8, Ordering::*};
-use windows_sys::Win32::{Foundation::HANDLE, UI::WindowsAndMessaging::*};
+use windows_sys::Win32::{Foundation::{HANDLE, POINT}, Graphics::Gdi::ClientToScreen, UI::WindowsAndMessaging::*};
 
 const BUILDING: u8 = 0;
 const SHOWN: u8 = 1;
@@ -55,6 +55,13 @@ fn in_front() -> Option<bool> {
     }
 }
 
+/// Where a click was, on the screen. Not `pt`: that is 0, 0 in a click that a program has posted (measured).
+fn place(click: &MSG) -> (i32, i32) {
+    let mut p = POINT { x: click.lParam as i16 as i32, y: (click.lParam >> 16) as i16 as i32 };
+    unsafe { ClientToScreen(click.hwnd, &mut p) };
+    (p.x, p.y)
+}
+
 /// `at`: where the click was, on the screen.
 pub(super) fn wait_menu_event(done_ev: HANDLE, menu: &Wanted, at: (i32, i32), timeout_ms: u64) -> Waited {
     wait_while(done_ev, menu, at, timeout_ms, in_front)
@@ -100,7 +107,7 @@ fn wait_while(done_ev: HANDLE, menu: &Wanted, at: (i32, i32), timeout_ms: u64, i
             // end the menu as soon as it opens.
             if !shown {
                 for m in [WM_RBUTTONDOWN, WM_RBUTTONDBLCLK] {
-                    while next(m, PM_NOREMOVE).is_some_and(|c| (c.pt.x - at.0).abs() <= near && (c.pt.y - at.1).abs() <= near) {
+                    while next(m, PM_NOREMOVE).is_some_and(|c| { let (x, y) = place(&c); (x - at.0).abs() <= near && (y - at.1).abs() <= near }) {
                         next(m, PM_REMOVE);
                         again = true;
                     }
@@ -128,7 +135,7 @@ fn wait_while(done_ev: HANDLE, menu: &Wanted, at: (i32, i32), timeout_ms: u64, i
 mod tests {
     use super::*;
     use std::{sync::{Arc, Barrier}, time::{Duration, Instant}};
-    use windows_sys::Win32::{Foundation::{CloseHandle, POINT}, System::Threading::CreateEventW};
+    use windows_sys::Win32::{Foundation::CloseHandle, System::Threading::CreateEventW};
 
     fn event() -> HANDLE { unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) } }
 
@@ -171,13 +178,12 @@ mod tests {
     /// A window of this thread with one click with the right button in its queue.
     fn clicked() -> (windows_sys::Win32::Foundation::HWND, (i32, i32)) {
         unsafe {
-            let h = CreateWindowExW(0, crate::w("STATIC").as_ptr(), std::ptr::null(), WS_POPUP, 0, 0, 9, 9, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null());
+            let h = CreateWindowExW(0, crate::w("STATIC").as_ptr(), std::ptr::null(), WS_POPUP, 40, 30, 9, 9, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null());
             assert!(!h.is_null());
-            PostMessageW(h, WM_RBUTTONDOWN, 0, 0);
-            PostMessageW(h, WM_RBUTTONUP, 0, 0);
-            let mut pt: POINT = std::mem::zeroed();
-            GetCursorPos(&mut pt);
-            (h, (pt.x, pt.y))
+            let inside = (3 << 16) | 5; // 5 from the left, 3 from the top
+            PostMessageW(h, WM_RBUTTONDOWN, 0, inside);
+            PostMessageW(h, WM_RBUTTONUP, 0, inside);
+            (h, (45, 33))
         }
     }
 

@@ -168,6 +168,34 @@ pub(super) fn soon(is: impl Fn() -> bool) -> bool {
     })
 }
 
+/// Does `act` again while Defender is away. Every month or so it puts a new version of itself in place and does nothing it is asked
+/// for 8 to 16 seconds (measured): that is no refusal.
+pub(super) fn patiently(act: impl Fn() -> bool) -> bool {
+    again(act, away, std::time::Duration::from_secs(1), std::time::Duration::from_secs(30))
+}
+
+/// It may go just after `away` was asked, or come back just before: one more try then.
+fn again(act: impl Fn() -> bool, away: impl Fn() -> bool, pause: std::time::Duration, most: std::time::Duration) -> bool {
+    let (begin, mut before) = (std::time::Instant::now(), false);
+    loop {
+        if act() {
+            return true;
+        }
+        let now = away();
+        if !(now || before) || begin.elapsed() >= most {
+            return false;
+        }
+        before = now;
+        std::thread::sleep(pause);
+    }
+}
+
+/// Its service does not run at this moment, or nobody answers.
+fn away() -> bool {
+    let on = || wmi_bool(&wmi_first(&wmi_connect_ns(DEFENDER_NS)?, "SELECT AMServiceEnabled FROM MSFT_MpComputerStatus")?, "AMServiceEnabled");
+    on() != Some(true)
+}
+
 /// False: it was refused. True only says that it was not, since Tamper Protection or a policy can refuse without a word: whoever
 /// calls this has to look at what is there afterwards.
 fn wmi_exec_mp(method: &str, prop: &str, val: windows::Win32::System::Variant::VARIANT) -> bool {
@@ -206,24 +234,30 @@ fn mp_now(prop: &str) -> Option<windows::Win32::System::Wmi::IWbemClassObject> {
 
 pub(super) fn wmi_set_mp_bool(prop: &str, value: bool) -> bool {
     use windows::Win32::System::Variant::{VARIANT, VT_BOOL};
-    let mut v = VARIANT::default();
-    unsafe {
-        let inner = &mut *v.Anonymous.Anonymous;
-        inner.vt = VT_BOOL;
-        inner.Anonymous.boolVal = value.into();
-    }
-    wmi_exec_mp("Set", prop, v) && soon(|| mp_now(prop).and_then(|o| wmi_bool(&o, prop)) == Some(value))
+    let given = || {
+        let mut v = VARIANT::default();
+        unsafe {
+            let inner = &mut *v.Anonymous.Anonymous;
+            inner.vt = VT_BOOL;
+            inner.Anonymous.boolVal = value.into();
+        }
+        v
+    };
+    patiently(|| wmi_exec_mp("Set", prop, given()) && soon(|| mp_now(prop).and_then(|o| wmi_bool(&o, prop)) == Some(value)))
 }
 
 pub(super) fn wmi_set_mp_u8(prop: &str, value: u8) -> bool {
     use windows::Win32::System::Variant::{VARIANT, VT_UI1};
-    let mut v = VARIANT::default();
-    unsafe {
-        let inner = &mut *v.Anonymous.Anonymous;
-        inner.vt = VT_UI1;
-        inner.Anonymous.bVal = value;
-    }
-    wmi_exec_mp("Set", prop, v) && soon(|| mp_now(prop).and_then(|o| wmi_u8(&o, prop)) == Some(value))
+    let given = || {
+        let mut v = VARIANT::default();
+        unsafe {
+            let inner = &mut *v.Anonymous.Anonymous;
+            inner.vt = VT_UI1;
+            inner.Anonymous.bVal = value;
+        }
+        v
+    };
+    patiently(|| wmi_exec_mp("Set", prop, given()) && soon(|| mp_now(prop).and_then(|o| wmi_u8(&o, prop)) == Some(value)))
 }
 
 /// As `wmi_exec_mp`: the lists themselves say whether it was done.
@@ -257,3 +291,27 @@ pub(super) fn wmi_mp_exclusion(add: bool, property: &str, value: &str) -> bool {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{cell::Cell, time::Duration};
+
+    #[test]
+    fn a_defender_that_is_away_is_asked_again() {
+        let (tries, asked) = (Cell::new(0), Cell::new(0));
+        let next = |c: &Cell<usize>| c.replace(c.get() + 1);
+        // `works`: which try does it; `away`: what is said after each that did not
+        let run = |works: usize, away: &[bool], most: u64| {
+            tries.set(0);
+            asked.set(0);
+            let ok = again(|| next(&tries) == works, || away.get(next(&asked)).copied().unwrap_or(false), Duration::ZERO, Duration::from_millis(most));
+            (ok, tries.get())
+        };
+        assert_eq!(run(0, &[], 5000), (true, 1));
+        assert_eq!(run(9, &[false], 5000), (false, 1), "refused: said at once");
+        assert_eq!(run(3, &[true, true, true], 5000), (true, 4));
+        assert_eq!(run(2, &[true, false], 5000), (true, 3), "it came back in between");
+        assert_eq!(run(9, &[true, false, false], 5000), (false, 3), "back, and it says no");
+        assert_eq!(run(9, &[true; 20], 0), (false, 1), "not for ever");
+    }
+}

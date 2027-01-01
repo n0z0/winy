@@ -1,6 +1,6 @@
 //! What Microsoft Defender does not check: the lists on the page "Virus & threat protection", and the dangerous ones that the bar
 //! noticed (`common::exclusions`). Taken out with administrator rights, and put back from there too.
-use super::{defender::blocked_text, ops::{dispatch_op, is_admin, valid_exclusion}, wmi::{soon, wmi_mp_exclusion, wmi_str_list}, *};
+use super::{defender::blocked_text, ops::{dispatch_op, is_admin, valid_exclusion}, wmi::{patiently, soon, wmi_mp_exclusion, wmi_str_list}, *};
 use windows::Win32::System::Wmi::IWbemClassObject;
 use winy_common::{exclusions::{self, List, Places, TAKEN, risk}, notices::{self, Notice}, reg};
 
@@ -29,7 +29,7 @@ fn listed(list: List, value: &str) -> Option<exclusions::Entry> {
 }
 
 fn leave_out(list: List, value: &str) -> bool {
-    wmi_mp_exclusion(true, list.property(), value) && soon(|| listed(list, value).is_some())
+    patiently(|| wmi_mp_exclusion(true, list.property(), value) && soon(|| listed(list, value).is_some()))
 }
 
 /// As administrator. What is taken out is kept first, so that it can be put back. One that somebody took out already is fine too, and
@@ -47,7 +47,8 @@ pub(super) fn take_out(list: List, value: &str) -> bool {
     if !reg::set_text(TAKEN, &name, &notices::now_ms().to_string()) {
         return false;
     }
-    let ok = wmi_mp_exclusion(false, list.property(), value) && exclusions::readable() && soon(|| there().is_none());
+    let gone = || exclusions::readable() && there().is_none();
+    let ok = patiently(|| gone() || wmi_mp_exclusion(false, list.property(), value) && soon(gone));
     if !ok {
         reg::delete_value(TAKEN, &name);
     }

@@ -11,8 +11,9 @@ const AFTER_START: Duration = Duration::from_secs(90);
 /// Several are written in a row: they become one notice.
 const SETTLE: Duration = Duration::from_secs(10);
 const AGAIN: Duration = Duration::from_secs(5);
-/// Asked again whether Defender is back, only while something waits for it: the time doubles, as another antivirus may be there for good.
-const WAIT: Duration = Duration::from_secs(10 * 60);
+/// Asked again whether Defender is back, only while something waits for it. Soon at first, as it is away for seconds when it puts a new
+/// version of itself in place; the time doubles, as another antivirus may be there for good.
+const WAIT: Duration = Duration::from_secs(30);
 const LONGEST: Duration = Duration::from_secs(4 * 60 * 60);
 const SHOWN: usize = 4;
 const DEFENDER: &str = r"root\Microsoft\Windows\Defender";

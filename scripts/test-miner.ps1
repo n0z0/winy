@@ -163,9 +163,16 @@ Check ((Sec 'task', '\winy-test\Other', '1') -eq 1 -and (State '\winy-test\Other
 
 Write-Host '== Defender checks it again'
 function Out-Of($name) { @((Get-MpPreference).ExclusionProcess) -contains $name }
-Check ((Sec 'excl-rm', 'process', 'powershell.exe') -eq 0 -and -not (Out-Of 'powershell.exe')) 'powershell.exe is checked again'
+# what Defender itself says when it does not do what it is asked: the same with its own command, its state and its last events
+function Defender($ask) {
+    $own = try { & $ask; 'its own command works now' } catch { "its own command: $($_.Exception.Message)" }
+    $s = Get-MpComputerStatus; $last = @(Get-WinEvent 'Microsoft-Windows-Windows Defender/Operational' -MaxEvents 6 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated.ToString('HH:mm:ss')) $($_.Id) $(($_.Message -split "`n")[0].Trim())" })
+    (("$own; now $(Get-Date -Format 'HH:mm:ss'), $($s.AMRunningMode), service $($s.AMServiceEnabled), engine $($s.AMEngineVersion), signatures of $($s.AntivirusSignatureLastUpdated); $($last -join ' / ')" -replace '\s+', ' ') -replace '%', '%25')
+}
+function Change([string[]]$a, $is, $ask) { $code = Sec $a; $ok = $code -eq 0 -and (& $is); $script:why = if ($ok) { '' } else { " (exit $code, as wanted $(& $is); $(Defender $ask))" }; $ok }
+Check (Change ('excl-rm', 'process', 'powershell.exe') { -not (Out-Of 'powershell.exe') } { Remove-MpPreference -ExclusionProcess 'powershell.exe' -ErrorAction Stop }) "powershell.exe is checked again$why"
 Check ((Sec 'excl-add', 'C:\') -eq 1 -and (Sec 'excl-add', 'C:\Users') -eq 1 -and (Sec 'excl-add', 'C:\*\*\AppData') -eq 1) 'a whole drive and all profiles cannot be left out'
-$folder = 'C:\winy-test-folder'; Check ((Sec 'excl-add', $folder) -eq 0 -and @((Get-MpPreference).ExclusionPath) -contains $folder) 'an ordinary folder can'
+$folder = 'C:\winy-test-folder'; Check (Change ('excl-add', $folder) { @((Get-MpPreference).ExclusionPath) -contains $folder } { Add-MpPreference -ExclusionPath $folder -ErrorAction Stop }) "an ordinary folder can$why"
 Check ((Sec 'excl-rm', 'path', $folder) -eq 0 -and @((Get-MpPreference).ExclusionPath) -notcontains $folder) 'and is checked again'
 foreach ($v in 1, 0) { Check ((Sec 'mp-u8', 'pua', "$v") -eq 0 -and (Get-MpPreference).PUAProtection -eq $v) "unwanted programs are blocked: $v" }
 $tamper = (Get-MpComputerStatus).IsTamperProtected # then Windows refuses, and Winy has to say so
@@ -173,7 +180,8 @@ foreach ($v in $true, $false) { $was = (Get-MpPreference).DisableScriptScanning;
 Check ((Sec 'excl-rm', 'process', 'cmd.exe') -eq 0) 'one that is not there any more is fine'
 Check ((Sec 'excl-back', 'process', 'cmd.exe') -eq 1 -and -not (Out-Of 'cmd.exe')) 'only what Winy took out is put back'
 if ($guards) {
-    $before = @(Told 'exclusion').Count; Add-MpPreference -ExclusionProcess 'powershell.exe'
+    # Defender does not answer for some seconds when it puts a new version of itself in place
+    $before = @(Told 'exclusion').Count; $null = Until 40 { try { Add-MpPreference -ExclusionProcess 'powershell.exe' -ErrorAction Stop; $true } catch { $false } }
     Check (Until 60 { @(Told 'exclusion').Count -gt $before }) 'when a program sets it again, that is told too'
     Check ((Sec 'excl-rm', 'process', 'powershell.exe') -eq 0) 'and taken out again'
 }

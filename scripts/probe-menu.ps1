@@ -84,7 +84,7 @@ function Read-Menu($how) {
     Start-Sleep 2; $after = [Math]::Abs([E]::Strip($h) - $before); $still = [E]::IsHungAppWindow($h)
     [E]::Escape(); Remove-Item "$own\full-menu"; Close-All
     Get-Process WindowsTerminal, notepad, Notepad -ErrorAction SilentlyContinue | Stop-Process -Force
-    "$(if ($menu -and $open) { 'open' } else { 'CLOSED' }) [$how] try $try, $took ms, hung $hung: $($seen -join ' | ')"
+    "$(if ($menu -and $open) { 'open' } else { 'CLOSED' }) [$how] try $try, $took ms, hung ${hung}: $($seen -join ' | ')"
 }
 if ([E]::Title([E]::GetForegroundWindow()) -eq 'Microsoft account') { Stop-Process -Id ([E]::Owner([E]::GetForegroundWindow())) -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
 if ((Winy $new 'install', 'rust-explorer-app', '--yes') -ne 0) { throw $said }

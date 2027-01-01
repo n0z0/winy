@@ -29,7 +29,14 @@ pub(crate) fn of(row: &str) -> Option<Admin> {
     if let Some(id) = apps::id_of(row) {
         return AdminVerb::of(row).map(Admin::App).or_else(|| apps::program_path(id).filter(|p| run::can_admin(p)).map(Admin::File));
     }
-    run::can_admin(row).then(|| Admin::File(row.into()))
+    // a shortcut that names no file starts an app; one to a document or a folder, and a folder called "a.com", cannot start so
+    let program = run::can_admin(row) && !std::path::Path::new(row).is_dir() && apps::shortcut_file(row).is_none_or(|to| run::can_admin(&to));
+    program.then(|| Admin::File(row.into()))
+}
+
+/// Ctrl+Shift+Enter before the rows were there: the first of them may be any file with such a name, and nobody has seen it.
+pub(crate) fn unseen(row: &str) -> bool {
+    quick::split(row).is_some() || apps::id_of(row).is_some()
 }
 
 pub(crate) unsafe fn start(h: HWND, row: &str, how: Admin) {
@@ -66,6 +73,7 @@ mod tests {
         for act in ["run:format c:", r"run:C:\mods\own.exe", "run:ms-settings:display", "run:shell:startup", "run:%temp%", "copy:4", "kill:12", "store"] {
             assert!(!likely(&instant(act)) && of(&instant(act)).is_none(), "{act}");
         }
+        assert!(unseen(&instant("run:cmd")) && unseen(r"shell:AppsFolder\Some.App_x!App") && !unseen(r"C:\a\setup.exe"));
         for row in [r"C:\a\letter.pdf", r"C:\a\folder", r"C:\a\note.txt"] {
             assert!(!likely(row) && of(row).is_none(), "{row}");
         }

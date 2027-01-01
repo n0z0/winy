@@ -117,7 +117,8 @@ pub(crate) unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, lp: LP
                     VK_ESCAPE => close_menu(h),
                     VK_RETURN => {
                         let admin = Enter::held() == Enter::Admin;
-                        run_menu(h, st(|s| s.menu.as_ref().map_or(0, |m| m.items.iter().position(|&i| admin && i == 1).unwrap_or(m.hot))));
+                        let i = st(|s| s.menu.as_ref().and_then(|m| m.items.iter().position(|&i| admin && i == 1).or((!admin || !s.run).then_some(m.hot))));
+                        if let Some(i) = i { run_menu(h, i) }
                     }
                     k @ (VK_UP | VK_DOWN) => {
                         st(|s| {
@@ -211,7 +212,8 @@ pub(crate) unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, lp: LP
                 if seq == QUERY_SEQ.load(std::sync::atomic::Ordering::SeqCst) && st(|s| s.ta > 0.0 && s.rename.is_none()) {
                     let enter = st(|s| s.waiting_enter(Instant::now()));
                     apply_results(h, res);
-                    if let Some(how) = enter { open(h, how) }
+                    let first = st(|s| s.results.first().cloned());
+                    if let Some(how) = enter.filter(|e| *e != Enter::Admin || first.is_some_and(|r| admin::unseen(&r))) { open(h, how) }
                 }
             }
             0

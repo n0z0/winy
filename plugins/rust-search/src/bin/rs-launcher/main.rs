@@ -144,6 +144,8 @@ fn main() {
         std::process::exit(if ok { 0 } else { 1 });
     }
     unsafe {
+        // the menu of an app is asked on this thread (admin.rs)
+        windows_sys::Win32::System::Com::CoInitializeEx(null(), windows_sys::Win32::System::Com::COINIT_APARTMENTTHREADED as u32);
         SetProcessDPIAware();
         let dc = GetDC(null_mut());
         let scale = GetDeviceCaps(dc, LOGPIXELSX as i32) as f32 / 96.0;

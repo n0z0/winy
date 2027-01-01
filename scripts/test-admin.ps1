@@ -25,6 +25,8 @@ public static class A {
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint m, uint k);
+  [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
   [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
   [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
   [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr p, uint a, out IntPtr t);
@@ -38,6 +40,8 @@ public static class A {
   // 1: with administrator rights, 0: without, -1: cannot tell
   public static int Elevated(IntPtr process) { IntPtr t; if (!OpenProcessToken(process, 8, out t)) return -1; int v, n; bool ok = GetTokenInformation(t, 20, out v, 4, out n); CloseHandle(t); return ok ? v : -1; }
   public static void Click(int x, int y, bool right) { SetCursorPos(x, y); Thread.Sleep(250); mouse_event(right ? 8u : 2u, 0, 0, 0, IntPtr.Zero); Thread.Sleep(80); mouse_event(right ? 16u : 4u, 0, 0, 0, IntPtr.Zero); }
+  // whether another program has Alt+Space
+  public static bool Taken() { if (!RegisterHotKey(IntPtr.Zero, 77, 1, 0x20)) return true; UnregisterHotKey(IntPtr.Zero, 77); return false; }
   // all down, all up in the other order
   public static void Keys(params byte[] k) { foreach (var x in k) { keybd_event(x, 1, 0, IntPtr.Zero); Thread.Sleep(40); } Array.Reverse(k); foreach (var x in k) { keybd_event(x, 1, 2, IntPtr.Zero); Thread.Sleep(40); } }
   public static uint[] Menu() { var v = new List<uint>(); foreach (var h in Windows("#32768")) { var m = SendMessage(h, 0x1E1, IntPtr.Zero, IntPtr.Zero); int n = GetMenuItemCount(m); for (int i = 0; i < n; i++) v.Add(GetMenuItemID(m, i)); } return v.ToArray(); }
@@ -50,9 +54,11 @@ if ([A]::Title([A]::GetForegroundWindow()) -eq 'Microsoft account') { Stop-Proce
 
 # a program of its own with a name that nothing else has, before the files are listed
 $where = 'C:\ujian'; New-Item -ItemType Directory $where -Force | Out-Null
-Copy-Item "$env:windir\System32\charmap.exe" "$where\zzujianadmin.exe"; Set-Content "$where\zzujiansurat.txt" 'text'
+Add-Type -TypeDefinition 'class P { static void Main() { System.Threading.Thread.Sleep(90000); } }' -OutputAssembly "$where\zzujianadmin.exe" -OutputType WindowsApplication; Set-Content "$where\zzujiansurat.txt" 'text'
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut("$where\pintas.lnk"); $s.TargetPath = "$where\zzujianadmin.exe"; $s.Save()
 if ((Winy $new 'install', 'rust-search', 'rust-explorer-app', '--yes') -ne 0) { throw $said }
+$listed = Until 60 { "$(& "$pf\winy-search\winy-search.exe" zzujian)" -match 'zzujianadmin.exe[\s\S]*|zzujiansurat.txt' -and "$(& "$pf\winy-search\winy-search.exe" zzujiansurat)" -match 'zzujiansurat.txt' }
+Check $listed "the search has listed the files: $(& "$pf\winy-search\winy-search.exe" zzujian)"
 
 # the card with the rights of a person who is no administrator right now, as after signing in
 Get-Process winy-launcher -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
@@ -64,29 +70,43 @@ Start-Sleep 5; $card = [A]::Elevated((Get-Process winy-launcher).Handle)
 $lua = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').PSObject.Properties | Where-Object Name -in 'EnableLUA', 'ConsentPromptBehaviorAdmin' | ForEach-Object { "$($_.Name)=$($_.Value)" }
 Write-Host "::notice title=rights::the card has administrator rights: $card; $($lua -join ', ')"
 
-# types into the card and presses the keys; what runs then
-function Ask($text, $process, [byte[]]$keys) {
+# Windows 11 opens a terminal, its search or Start by itself on these machines
+function Clear-Way { foreach ($i in 1..4) { $h = [A]::GetForegroundWindow(); $n = (Get-Process -Id ([A]::Owner($h)) -ErrorAction SilentlyContinue).Name
+    if ($n -eq 'WindowsTerminal') { Stop-Process -Name WindowsTerminal -Force -ErrorAction SilentlyContinue } elseif ($n -match 'StartMenu|SearchHost|ShellExperience') { [A]::Keys(0x1B) } else { return }; Start-Sleep 1 } }
+function Folders { @(@([A]::Windows('RustExplorer')) + @([A]::Windows('CabinetWClass')) | ForEach-Object { [A]::Title($_) }) -join ', ' }
+# types into the card, clicks the first row with the right button or not, and presses the keys; what runs then
+function Ask($text, $process, $keys, [switch]$Menu) {
     Get-Process $process -ErrorAction SilentlyContinue | Stop-Process -Force
-    foreach ($h in [A]::Windows('RustExplorer')) { $null = [A]::PostMessage($h, 0x10, 0, 0) }
-    foreach ($try in 1..3) {
+    foreach ($h in @([A]::Windows('RustExplorer')) + @([A]::Windows('CabinetWClass'))) { $null = [A]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+    $steps = @()
+    foreach ($try in 1..4) {
+        Clear-Way
         if (-not [A]::Windows('rs_launcher').Count) { [A]::Keys(0x12, 0x20) } # Alt+Space
-        if (Until 5 { [A]::Name([A]::GetForegroundWindow()) -eq 'rs_launcher' }) { break }
+        if (Until 4 { [A]::Name([A]::GetForegroundWindow()) -eq 'rs_launcher' }) { Start-Sleep 1; if ([A]::Name([A]::GetForegroundWindow()) -eq 'rs_launcher') { break } }
+        $steps += "not in front: $(Front), card $([A]::Windows('rs_launcher').Count), Alt+Space taken $([A]::Taken())"
     }
     $h = [A]::GetForegroundWindow(); $open = [A]::Name($h) -eq 'rs_launcher'
-    if ($open) { foreach ($c in $text.ToCharArray()) { $null = [A]::PostMessage($h, 0x102, [int]$c, 0); Start-Sleep -Milliseconds 30 } }
-    Start-Sleep 3; $front = Front
-    [A]::Keys($keys)
-    $null = Until 10 { @(Get-Process $process -ErrorAction SilentlyContinue).Count -gt 0 -or [A]::Windows('RustExplorer').Count -gt 0 }; Start-Sleep 1
-    $p = @(Get-Process $process -ErrorAction SilentlyContinue)[0]; $rights = if ($p) { [A]::Elevated($p.Handle) } else { 'none' }
-    $folders = @([A]::Windows('RustExplorer') | ForEach-Object { [A]::Title($_) }) -join ', '
-    if ($p) { $p | Stop-Process -Force }; [A]::Keys(0x1B)
-    @{ runs = [bool]$p; rights = $rights; folders = $folders; text = "card open $open, before the keys $front in front; $process runs $([bool]$p) with administrator rights: $rights; folders open: $folders" }
+    if ($open) {
+        [A]::Keys(0x11, 0x41); [A]::Keys(0x08) # what was typed before
+        foreach ($c in $text.ToCharArray()) { $null = [A]::PostMessage($h, 0x102, [IntPtr][int]$c, [IntPtr]::Zero); Start-Sleep -Milliseconds 30 }
+        Start-Sleep 3; $r = [A]::Rect($h)
+        if ($Menu) { [A]::Click($r.l + 200, $r.t + [int](98 * ($r.r - $r.l) / 680), $true); Start-Sleep 1 }
+        $steps += "card $($r.r - $r.l) x $($r.b - $r.t), before the keys $(Front)"
+        foreach ($k in $keys) { [A]::Keys($k); Start-Sleep -Milliseconds 300 }
+        $null = Until 12 { @(Get-Process $process -ErrorAction SilentlyContinue).Count -gt 0 -or (Folders) }; Start-Sleep 1
+    }
+    $p = @(Get-Process $process -ErrorAction SilentlyContinue)[0]; $rights = if ($p) { [A]::Elevated($p.Handle) } else { 'none' }; $f = Folders
+    if ($p) { $p | Stop-Process -Force }; if ([A]::Name([A]::GetForegroundWindow()) -eq 'rs_launcher') { [A]::Keys(0x1B); $steps += 'the card stayed' }
+    @{ runs = [bool]$p; rights = $rights; folders = $f; text = "$process runs $([bool]$p) with administrator rights: $rights; folders open: $f; $($steps -join '; ')" }
 }
-$enter = [byte[]](0x0D); $admin = [byte[]](0x11, 0x10, 0x0D)
+$enter = , [byte[]](0x0D); $admin = , [byte[]](0x11, 0x10, 0x0D); $second = [byte[]](0x28), [byte[]](0x0D)
 $all = [ordered]@{
     'a program, Enter' = Ask 'zzujianadmin' 'zzujianadmin' $enter
     'a program, Ctrl+Shift+Enter' = Ask 'zzujianadmin' 'zzujianadmin' $admin
-    'a tool of Windows, Ctrl+Shift+Enter' = Ask 'charmap' 'charmap' $admin
+    'a tool of Windows, Ctrl+Shift+Enter' = Ask 'regedit' 'regedit' $admin
+    'a tool of Windows, second line of its menu' = Ask 'regedit' 'regedit' $second -Menu
+    'an app by its name, Ctrl+Shift+Enter' = Ask 'Character Map' 'charmap' $admin
+    'an app by its name, second line of its menu' = Ask 'Character Map' 'charmap' $second -Menu
     'a document, Ctrl+Shift+Enter' = Ask 'zzujiansurat' 'notepad' $admin
 }
 Write-Host "::notice title=the search card::$(($all.Keys | ForEach-Object { "${_}: $($all[$_].text)" }) -join '%0A')"
@@ -100,8 +120,8 @@ Write-Host "::notice title=the menu of a shortcut::$(($menu | ForEach-Object { '
 if (-not $Before) {
     Check $all[0].runs "Enter starts a program: $($all[0].text)"
     Check ($card -ne 0 -or $all[0].rights -eq 0) "without administrator rights: $($all[0].text)"
-    foreach ($i in 1, 2) { Check ($all[$i].runs -and $all[$i].rights -eq 1) "Ctrl+Shift+Enter starts it as administrator: $($all[$i].text)" }
-    Check (-not $all[3].runs) "a document is not started so: $($all[3].text)"
+    foreach ($i in 1..5) { Check ($all[$i].runs -and $all[$i].rights -eq 1) "$(@($all.Keys)[$i]) starts it as administrator: $($all[$i].text)" }
+    Check ($all[6].folders -and -not $all[6].runs) "a document is shown in its folder: $($all[6].text)"
     Check ($menu -contains 0x901C) "the menu of a shortcut to a program has it: $(($menu | ForEach-Object { '{0:X}' -f $_ }) -join ' ')"
 }
 Finish 'run as administrator'

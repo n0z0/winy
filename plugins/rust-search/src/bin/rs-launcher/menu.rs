@@ -169,7 +169,7 @@ pub(crate) unsafe fn run_menu(h: HWND, i: usize) {
             }
         },
         6 => begin_rename(h, &p),
-        _ => remove(h, &p, i == 8),
+        _ => remove(h, &p, item == 8),
     }
 }
 
@@ -287,3 +287,17 @@ pub(crate) unsafe fn remove(h: HWND, p: &str, purge: bool) {
     });
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_menu_has_what_the_row_can_do() {
+        assert_eq!(menu_items(r"C:\a\setup.exe", true), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(menu_items(r"C:\a\letter.pdf", false), [0, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!((menu_items(r"shell:AppsFolder\A_x!App", true), menu_items(r"shell:AppsFolder\A_x!App", false)), (vec![0, 1, 4, 5], vec![0, 4, 5]));
+        assert_eq!(menu_items(&quick::row("a", "b", "", "run:cmd"), true), [0, 1]);
+        assert_eq!(menu_labels().len(), 9, "`run_menu` knows them by these numbers");
+    }
+}

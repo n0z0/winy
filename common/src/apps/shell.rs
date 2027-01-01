@@ -103,7 +103,7 @@ fn start_menu_shortcuts() -> Vec<String> {
 }
 
 /// The file a shortcut opens, as written in it: nothing is searched for. None when it names no file.
-fn shortcut_file(lnk: &str) -> Option<String> {
+pub fn shortcut_file(lnk: &str) -> Option<String> {
     let path: Vec<u16> = lnk.encode_utf16().chain([0]).collect();
     let mut b = [0u16; 520];
     unsafe {

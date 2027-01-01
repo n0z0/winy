@@ -34,12 +34,13 @@ function Until($seconds, $what) { $t = [Diagnostics.Stopwatch]::StartNew(); whil
 if ([M]::Title([M]::GetForegroundWindow()) -eq 'Microsoft account') { Stop-Process -Id ([M]::Owner([M]::GetForegroundWindow())) -Force -ErrorAction SilentlyContinue }
 
 Write-Host '== the PC of the report'
-# where.exe, which has no signature inside, with the certificates of PowerShell
+# where.exe, which has no signature inside, with the certificates of PowerShell and one letter of its text changed: Windows knows the
+# real one by its content, whatever is attached to it
 function CertAt($b) { $pe = [BitConverter]::ToInt32($b, 0x3c); $opt = $pe + 24; $opt + $(if ([BitConverter]::ToUInt16($b, $opt) -eq 0x20b) { 112 } else { 96 }) + 32 }
 $s = [IO.File]::ReadAllBytes((Get-Command pwsh).Source); $at = CertAt $s; $from = [BitConverter]::ToInt32($s, $at); $size = [BitConverter]::ToInt32($s, $at + 4)
 $u = [IO.File]::ReadAllBytes("$env:windir\System32\where.exe"); $pad = (8 - $u.Length % 8) % 8
 $odd = New-Object byte[] ($u.Length + $pad + $size); [Array]::Copy($u, $odd, $u.Length); [Array]::Copy($s, $from, $odd, $u.Length + $pad, $size)
-$d = CertAt $u; [BitConverter]::GetBytes([int]($u.Length + $pad)).CopyTo($odd, $d); [BitConverter]::GetBytes($size).CopyTo($odd, $d + 4)
+$d = CertAt $u; [BitConverter]::GetBytes([int]($u.Length + $pad)).CopyTo($odd, $d); [BitConverter]::GetBytes($size).CopyTo($odd, $d + 4); $odd[0x50] = $odd[0x50] -bxor 1
 $up, $fine, $guarded = "$env:APPDATA\winy-test\up.exe", "$env:APPDATA\winy-test\fine.exe", "$pf\winy-test\up.exe"
 New-Item -ItemType Directory "$env:APPDATA\winy-test", "$pf\winy-test" -Force | Out-Null
 foreach ($f in $up, $guarded) { [IO.File]::WriteAllBytes($f, $odd) }; [IO.File]::WriteAllBytes($fine, $u)

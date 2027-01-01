@@ -48,8 +48,12 @@ Write-Host "== $Before"
 $old = "$tmp\old.exe"; Invoke-WebRequest "$releases/download/$Before/Winy.exe" -OutFile $old -UseBasicParsing
 Put $old 'install'
 Check (Until 150 { (Desktop-Up) -and @(Shells).Count -eq 0 }) 'with the old version the Explorer of the sign-in is ended'
-Close-All; Start-Process explorer.exe
-$null = Until 30 { [U]::Shown($theirs).Count }; Start-Sleep 5; Note "$Before, explorer.exe alone"
+# right after the sign-in the old version ends an explorer.exe that it takes for a second desktop, so more than one try
+foreach ($try in 1..3) {
+    Close-All; Start-Process explorer.exe
+    $null = Until 30 { [U]::Shown($theirs).Count }; Start-Sleep 5; Note "$Before, explorer.exe alone"
+    if ([U]::Shown($theirs).Count) { break }
+}
 Check ([U]::Shown($theirs).Count -eq 1 -and [U]::Shown($ours).Count -eq 0) 'the old version leaves the window of Explorer: this test sees the fault'
 
 Write-Host '== the new version'

@@ -35,11 +35,11 @@ jobs:
         run: |
           kind=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
           if [ "$kind" = workflow ]; then echo "ready=yes" >> "$GITHUB_OUTPUT"; else echo "::notice title=site::Published from the branch. For the copy of the release: Settings > Pages > Source: GitHub Actions"; fi
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.source.outputs.ready
         with:
           persist-credentials: false
-      - uses: actions/jekyll-build-pages@e4ef22193c23ea849fc3fea6dbce69da1ee65b6d # v1.0.9, what GitHub itself uses for a branch
+      - uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697 # v1.0.9, what GitHub itself uses for a branch
         if: steps.source.outputs.ready
       - name: Add the newest release
         if: steps.source.outputs.ready
@@ -55,7 +55,7 @@ jobs:
           sudo mkdir -p _site/release
           sudo cp copy/Winy.exe copy/manifest.txt copy/manifest.sig _site/release/
           echo "::notice title=site::with $(sed -n 2p copy/manifest.txt)"
-      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: steps.source.outputs.ready
   publish:
     needs: build
@@ -67,4 +67,4 @@ jobs:
     environment:
       name: github-pages
     steps:
-      - uses: actions/deploy-pages@decdde0ac072f6dcbe43649d82d9c635fff5b4e4 # v4.0.4
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

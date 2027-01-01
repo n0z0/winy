@@ -22,6 +22,7 @@ public static class U {
   public static int Shell() { var h = GetShellWindow(); return h == IntPtr.Zero ? 0 : Pid(h); }
   // the windows of a process that are marked as visible and have a title: what Task Manager counts as a window
   public static string Of(int pid) { var v = new List<string>(); EnumWindows((h, l) => { if (Pid(h) == pid && IsWindowVisible(h)) { var s = new StringBuilder(200); GetWindowText(h, s, 200); int c; DwmGetWindowAttribute(h, 14, out c, 4); if (s.Length > 0) v.Add(Name(h) + "'" + s + "'" + (c != 0 ? "(cloaked " + c + ")" : "")); } return true; }, IntPtr.Zero); return string.Join(" ", v); }
+  public static void MinimizeAll(string cls) { EnumWindows((h, l) => { if (Name(h) == cls && IsWindowVisible(h)) PostMessage(h, 0x112, (IntPtr)0xF020, IntPtr.Zero); return true; }, IntPtr.Zero); }
   public static void CloseAll(string cls) { EnumWindows((h, l) => { if (Name(h) == cls && IsWindowVisible(h)) PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); return true; }, IntPtr.Zero); }
   public static int Reveal(string path) { CoInitialize(IntPtr.Zero); IntPtr p; uint o; SHParseDisplayName(path, IntPtr.Zero, out p, 0, out o); return SHOpenFolderAndSelectItems(p, 0, IntPtr.Zero, 0); }
 }
@@ -36,16 +37,14 @@ function Look {
         "#$($p.ProcessId)$(if ($p.ProcessId -eq $shell) { ' SHELL' }) [$($p.CommandLine)] parent $parent, private $mem MB, in RAM $ws MB, windows: $([U]::Of($p.ProcessId))"
     }
     $o = foreach ($n in 'ShellAppRuntime', 'SystemSettings', 'ApplicationFrameHost', 'winy-explorer', 'winy-shell', 'topbar') { $c = @(Get-Process $n -ErrorAction SilentlyContinue); if ($c) { "$n x$($c.Count) $([int](($c | Measure-Object WorkingSet64 -Sum).Sum / 1MB)) MB $(@($c | ForEach-Object { [U]::Of($_.Id) }) -join ' ')" } }
-    "explorer.exe: $(@($v).Count)%0A    $($v -join '%0A    ')%0A    others: $($o -join '; ')"
+    $owner = if ($shell) { (Get-Process -Id $shell -ErrorAction SilentlyContinue).Name } else { 'nobody' }
+    "shell window: $owner; explorer.exe: $(@($v).Count)%0A    $($v -join '%0A    ')%0A    others: $($o -join '; ')"
 }
-function Stage($title, $open, $close, $times = @(4, 20, 60, 100)) {
-    Explorers | Where-Object { -not (Bare $_) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    $out = @(); $t = [Diagnostics.Stopwatch]::StartNew(); & $open | Out-Null; $closed = $false
-    foreach ($s in $times) {
-        while ($t.Elapsed.TotalSeconds -lt $s) { Start-Sleep -Milliseconds 300 }
-        $out += "$s s: $(Look)"
-        if ($close -and -not $closed) { & $close | Out-Null; $closed = $true; $out += '-- its window is closed now' }
-    }
+# each step: a number of seconds to wait and look, or something to do
+function Stage($title, $steps) {
+    Explorers | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    $out = @(); $t = [Diagnostics.Stopwatch]::StartNew()
+    foreach ($s in $steps) { if ($s -is [int]) { Start-Sleep $s; $out += "$([int]$t.Elapsed.TotalSeconds) s: $(Look)" } else { & $s | Out-Null; $out += "-- $("$s".Trim())" } }
     Write-Host "::notice title=$title::$($out -join '%0A')"
 }
 $exe = "$tmp\Winy.exe"; $version = Latest-Release
@@ -55,12 +54,12 @@ foreach ($w in 'topbar', 'rust-settings', 'rust-explorer') { if ((Winy $exe 'ins
 $t = [Diagnostics.Stopwatch]::StartNew()
 while (@(Explorers | Where-Object { Bare $_ }).Count -and $t.Elapsed.TotalSeconds -lt 240) { Start-Sleep 2 }
 Write-Host "::notice title=$version on $([Environment]::OSVersion.Version)::before: $first%0Aafter $([int]$t.Elapsed.TotalSeconds) s: $(Look)"
-Start-Sleep 35
-Write-Host "::notice title=half a minute later::$(Look)"
-$lnk = "$tmp\Peta karakter.lnk"; $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk); $s.TargetPath = "$env:SystemRoot\System32\charmap.exe"; $s.Save()
-Stage 'a shortcut, as the bar of Winy opens it' { Start-Process explorer.exe "`"$lnk`"" } { Stop-Process -Name charmap -Force -ErrorAction SilentlyContinue } @(4, 20, 60, 120, 180)
-Stage "a page of Windows' Settings" { Start-Process explorer.exe 'ms-settings:easeofaccess-display' } { [U]::CloseAll('ApplicationFrameWindow') } @(8, 20, 60, 100)
-Stage 'a folder' { Start-Process explorer.exe 'C:\Windows' } $null
-Stage 'a file in its folder' { Start-Process explorer.exe '/select,"C:\Windows\win.ini"' } $null
-Stage 'show in folder, as browsers do' { [U]::Reveal('C:\Windows\win.ini') } $null
-Stage 'the Control Panel' { Start-Process explorer.exe 'shell:ControlPanelFolder' } { [U]::CloseAll('CabinetWClass') }
+$fm = "$pf\winy-explorer\winy-explorer.exe"; $page = 'ms-settings:easeofaccess-display'; $frame = 'ApplicationFrameWindow'
+Stage 'Settings by way of Winy' @({ Start-Process $fm "--settings $page" }, 15, { [U]::MinimizeAll($frame) }, 45, { [U]::CloseAll($frame) }, 20)
+Stage 'the runtime ends by itself' @({ Stop-Process -Name ShellAppRuntime -Force }, 2, 10, 35)
+Stage 'Settings while the runtime is gone' @({ Stop-Process -Name ShellAppRuntime -Force; Start-Process $fm "--settings $page" }, 5, 15, 20, { [U]::MinimizeAll($frame) }, 60, { [U]::CloseAll($frame) }, 15, 30)
+Stage 'everything of Winy starts again, as after an update' @({ Stop-Process -Name winy-shell, winy-explorer, topbar -Force; Start-ScheduledTask rs-overlay }, 8, 30, 40)
+Stage 'Settings after that' @({ Start-Process $fm "--settings $page" }, 15, { [U]::MinimizeAll($frame) }, 45, { [U]::CloseAll($frame) }, 20)
+Stage 'explorer.exe alone' @({ Start-Process explorer.exe }, 2, 10, 30)
+$log = @(Get-Content "$env:LOCALAPPDATA\rs-shell\log.txt" -Tail 90 -ErrorAction SilentlyContinue) -replace '%', '%25' -join '%0A'
+Write-Host "::notice title=the log of winy-shell::$log"

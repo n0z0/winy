@@ -875,6 +875,17 @@ mod announce_tests {
     }
 
     #[test]
+    fn the_file_manager_is_in_full_screen_once_f11_took_its_frame() {
+        use crate::never_full;
+        assert!(never_full("RustExplorer", false)); // maximized, or drawn as large as the screen: the bar stays
+        assert!(!never_full("RustExplorer", true));
+        for bare in [false, true] {
+            assert!(never_full("Progman", bare) && never_full("WorkerW", bare)); // the desktop has no frame either
+            assert!(!never_full("Chrome_WidgetWin_1", bare));
+        }
+    }
+
+    #[test]
     fn a_hidden_full_screen_window_with_its_own_app_window_in_front_ends_fullscreen() {
         use crate::back_to_own_window;
         // Telegram Desktop's fullscreen media viewer closes by hiding its window and focusing the chat window (#2003)

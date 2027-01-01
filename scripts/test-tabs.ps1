@@ -18,6 +18,7 @@ public static class E {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool r);
   [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
@@ -147,9 +148,13 @@ function Try-Tabs($least) {
     [E]::Keys(0x12, 0x25); Start-Sleep 2
     Is ((Titles) -eq $b) "Alt+Left after a change of tabs stays in the tab: '$(Titles)'"
     [E]::Mouse($h, $s.at[1], 22, 0); $null = Until 4 { (Titles) -eq $a }; Start-Sleep 1; $all = [E]::Rows($h)
-    [E]::Keys(0x11, 0x46); Start-Sleep 1; [E]::Keys(0, 0x51, 0x58, 0x51, 0x58, 0x0D); $none = Until 10 { [E]::Rows($h) -eq 0 }
+    foreach ($try in 1, 2) {
+        [E]::Keys(0x11, 0x46); Start-Sleep 1; [E]::Keys(0, 0x51, 0x58, 0x51, 0x58, 0x0D); $none = Until 10 { [E]::Rows($h) -eq 0 }; $front = [E]::GetForegroundWindow()
+        if ($none -or $front -eq $h) { break } # else Windows 11 opened its search by itself, and that took the keys
+        $null = [E]::SetForegroundWindow($h); Start-Sleep 1
+    }
     [E]::Mouse($h, $s.at[1], 22, 0)
-    Is ($all -gt 0 -and $none -and (Until 4 { [E]::Rows($h) -eq $all })) "$all rows, a search without a hit ($none), a click on the tab in front: $([E]::Rows($h)) rows"
+    Is ($all -gt 0 -and $none -and (Until 4 { [E]::Rows($h) -eq $all })) "$all rows, a search without a hit ($none, try $try, in front '$([E]::Title($front))'), a click on the tab in front: $([E]::Rows($h)) rows"
 
     $h = With-Tabs @($b, $a); [E]::Slip($h, $s.at[0], 32, 46); Start-Sleep 3
     Is ([E]::Windows('RustExplorer').Count -eq 1 -and (Titles) -eq $b) "a click that slips 10 pixels below the tab: $([E]::Windows('RustExplorer').Count) windows, '$(Titles)'"

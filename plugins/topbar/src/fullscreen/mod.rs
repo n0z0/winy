@@ -19,7 +19,7 @@ pub(crate) use detect::{fullscreen_now, quns_fullscreen, fullscreen_monitors, ba
 #[cfg(test)]
 pub(crate) use detect::keeps_fullscreen;
 #[cfg(test)]
-pub(crate) use rules::{back_to_own_window, left_for_real};
+pub(crate) use rules::{back_to_own_window, left_for_real, never_full};
 #[cfg(test)]
 use detect::quns_is_fullscreen;
 pub(crate) use dock::{tray_in_use, front_covers, fs_update, keep_in_place};

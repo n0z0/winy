@@ -1,5 +1,11 @@
 //! When a fullscreen window counts as left, with no Windows call.
 
+/// Windows that may be as big as the screen and are not in full screen: the desktop, and those of ours that are used with the bar. The
+/// file manager is one of them only while it has a frame (`bare`: none at all). F11 takes that off, and the bar lay over its tabs.
+pub(crate) fn never_full(class: &str, bare: bool) -> bool {
+    matches!(class, "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "WinyClip" | "WinyBarSettings") || (class == "RustExplorer" && !bare)
+}
+
 const FRONT_STABLE_MS: u64 = 200;
 
 /// A full screen window that is minimized or hidden while another program's window holds the front has been left (Win key,

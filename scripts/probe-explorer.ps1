@@ -54,12 +54,19 @@ foreach ($w in 'topbar', 'rust-settings', 'rust-explorer') { if ((Winy $exe 'ins
 $t = [Diagnostics.Stopwatch]::StartNew()
 while (@(Explorers | Where-Object { Bare $_ }).Count -and $t.Elapsed.TotalSeconds -lt 240) { Start-Sleep 2 }
 Write-Host "::notice title=$version on $([Environment]::OSVersion.Version)::before: $first%0Aafter $([int]$t.Elapsed.TotalSeconds) s: $(Look)"
-$fm = "$pf\winy-explorer\winy-explorer.exe"; $page = 'ms-settings:easeofaccess-display'; $frame = 'ApplicationFrameWindow'
-Stage 'Settings by way of Winy' @({ Start-Process $fm "--settings $page" }, 15, { [U]::MinimizeAll($frame) }, 45, { [U]::CloseAll($frame) }, 20)
-Stage 'the runtime ends by itself' @({ Stop-Process -Name ShellAppRuntime -Force -ErrorAction SilentlyContinue }, 2, 10, 35)
-Stage 'Settings while the runtime is gone' @({ Stop-Process -Name ShellAppRuntime -Force -ErrorAction SilentlyContinue; Start-Process $fm "--settings $page" }, 5, 15, 20, { [U]::MinimizeAll($frame) }, 60, { [U]::CloseAll($frame) }, 15, 30)
-Stage 'everything of Winy starts again, as after an update' @({ Stop-Process -Name winy-shell, winy-explorer, topbar -Force -ErrorAction SilentlyContinue; Start-ScheduledTask rs-overlay }, 8, 30, 40)
-Stage 'Settings after that' @({ Start-Process $fm "--settings $page" }, 15, { [U]::MinimizeAll($frame) }, 45, { [U]::CloseAll($frame) }, 20)
-Stage 'explorer.exe alone' @({ Start-Process explorer.exe }, 2, 10, 30)
-$log = @(Get-Content "$env:LOCALAPPDATA\rs-shell\log.txt" -Tail 90 -ErrorAction SilentlyContinue) -replace '%', '%25' -join '%0A'
-Write-Host "::notice title=the log of winy-shell::$log"
+# what Windows calls its own pages: that is what Winy has to recognize
+function Pages { $sh = New-Object -ComObject Shell.Application; @(foreach ($w in $sh.Windows()) { $path = try { $w.Document.Folder.Self.Path } catch { "error: $_" }; $view = try { $w.Document.GetType().Name + '/' + $w.Document.ViewMode } catch { 'no view' }; "name '$($w.LocationName)' url '$($w.LocationURL)' path '$path' view $view hwnd $($w.HWND)" }) -join '; ' }
+function Page($title, $open) {
+    [U]::CloseAll('CabinetWClass'); Start-Sleep 2; Explorers | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    $t = [Diagnostics.Stopwatch]::StartNew(); & $open | Out-Null; $out = @("-- $("$open".Trim())"); $last = ''
+    while ($t.Elapsed.TotalSeconds -lt 14) { $now = Pages; if ($now -ne $last) { $out += "$([math]::Round($t.Elapsed.TotalSeconds, 1)) s: $now"; $last = $now }; Start-Sleep -Milliseconds 150 }
+    $out += Look; Write-Host "::notice title=$title::$($out -join '%0A')"
+}
+$lnk = @(Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu", "$env:ProgramData\Microsoft\Windows\Start Menu" -Recurse -Filter '*xplorer*.lnk' | ForEach-Object FullName)
+Write-Host "::notice title=shortcuts::$($lnk -join '%0A')"
+Page 'explorer alone' { Start-Process explorer.exe }
+Page 'This PC' { Start-Process explorer.exe 'shell:MyComputerFolder' }
+Page 'quick access' { Start-Process explorer.exe 'shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}' }
+Page 'the recycle bin' { Start-Process explorer.exe 'shell:RecycleBinFolder' }
+Page 'the shortcut in Start' { $f = $lnk | Where-Object { $_ -match 'File Explorer' } | Select-Object -First 1; (New-Object -ComObject Shell.Application).ShellExecute($f) }
+Page 'the app by its id' { Start-Process explorer.exe 'shell:AppsFolder\Microsoft.Windows.Explorer' }

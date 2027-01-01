@@ -8,7 +8,7 @@ mod mismatch;
 use std::{sync::Mutex, time::Duration};
 use windows_sys::Win32::{
     Foundation::WAIT_OBJECT_0,
-    Storage::FileSystem::{FILE_NOTIFY_CHANGE_FILE_NAME, FindFirstChangeNotificationW, FindNextChangeNotification},
+    Storage::FileSystem::{FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FindFirstChangeNotificationW, FindNextChangeNotification},
     System::{Registry::*, Threading::{CreateEventW, INFINITE, WaitForMultipleObjects, WaitForSingleObject}},
 };
 use winy_common::{autoruns::{self, Entry}, notices::{self, Kind, Notice}, signature};
@@ -56,10 +56,13 @@ unsafe fn places() -> Vec<Watch> {
     let mut v: Vec<Watch> = autoruns::run_keys().iter().filter_map(|(p, ..)| Watch::key(p, false, REG_NOTIFY_CHANGE_LAST_SET, false)).collect();
     v.extend(Watch::key(r"HKLM\SYSTEM\CurrentControlSet\Services", false, REG_NOTIFY_CHANGE_NAME, false));
     v.extend(Watch::key(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree", true, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, true));
-    for (dir, _) in autoruns::folders() {
-        let h = FindFirstChangeNotificationW(wide(&dir.to_string_lossy()).as_ptr(), 0, FILE_NOTIFY_CHANGE_FILE_NAME);
+    // a task that is switched on or off changes its file only, not that key: `TaskCache\Tasks` would also wake for each task that runs
+    let files = format!(r"{}\System32\Tasks", winy_common::launch::windows_dir());
+    let folders = autoruns::folders().into_iter().map(|(dir, _)| (dir.to_string_lossy().into_owned(), 0, FILE_NOTIFY_CHANGE_FILE_NAME, false));
+    for (dir, deep, what, tasks) in folders.chain([(files, 1, FILE_NOTIFY_CHANGE_LAST_WRITE, true)]) {
+        let h = FindFirstChangeNotificationW(wide(&dir).as_ptr(), deep, what);
         if !h.is_null() && h != INVALID_HANDLE_VALUE {
-            v.push(Watch { place: Place::Folder, event: h, tasks: false });
+            v.push(Watch { place: Place::Folder, event: h, tasks });
         }
     }
     v

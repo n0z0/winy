@@ -21,6 +21,14 @@ public static class M {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(P p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
+  [StructLayout(LayoutKind.Sequential)] public struct P { public int x, y; }
+  public static IntPtr At(int x, int y) { P p; p.x = x; p.y = y; return GetAncestor(WindowFromPoint(p), 2); }
+  public static void Raise(IntPtr h) { SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 3); SetForegroundWindow(h); }
+  [DllImport("user32.dll")] static extern void keybd_event(byte k, byte scan, uint f, IntPtr e);
+  public static void Escape() { keybd_event(0x1b, 0, 0, IntPtr.Zero); Thread.Sleep(40); keybd_event(0x1b, 0, 2, IntPtr.Zero); }
   public static int Owner(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return (int)p; }
   public static string Title(IntPtr h) { var s = new StringBuilder(400); GetWindowText(h, s, 400); return s.ToString(); }
   public static IntPtr Window(string cls) { IntPtr f = IntPtr.Zero; EnumWindows((h, l) => { var s = new StringBuilder(80); GetClassName(h, s, 80); if (s.ToString() == cls && IsWindowVisible(h)) f = h; return true; }, IntPtr.Zero); return f; }
@@ -31,8 +39,16 @@ public static class M {
 Add-Type -AssemblyName System.Windows.Forms
 $null = [M]::SetProcessDPIAware()
 function Until($seconds, $what) { $t = [Diagnostics.Stopwatch]::StartNew(); while (-not (& $what) -and $t.Elapsed.TotalSeconds -lt $seconds) { Start-Sleep -Milliseconds 250 }; [bool](& $what) }
-# a new Windows 11 asks for an account or for privacy settings at any time, in a window over everything
-function Clear-Front { foreach ($i in 1..3) { if ([M]::Title([M]::GetForegroundWindow()) -ne 'Microsoft account') { return }; Stop-Process -Id ([M]::Owner([M]::GetForegroundWindow())) -Force -ErrorAction SilentlyContinue; Start-Sleep 2 } }
+# a new Windows 11 asks for an account or for privacy settings at any time, in a window over everything, and the Start menu comes up
+# when that is ended. Winy shows no notice below them, and no click gets to its page
+$above = [Collections.Generic.List[string]]::new()
+function Away($h) {
+    $o = Get-Process -Id ([M]::Owner($h)) -ErrorAction SilentlyContinue; $n = "'$([M]::Title($h))' of $($o.Name)"; if (-not $above.Contains($n)) { $above.Add($n) }
+    if ($o.Name -in 'WWAHost', 'UserOOBEBroker', 'SystemSettings') { Stop-Process -Id $o.Id -Force -ErrorAction SilentlyContinue } elseif ($o.Name -in 'StartMenuExperienceHost', 'SearchHost', 'ShellExperienceHost') { [M]::Escape() }
+    Start-Sleep 1
+}
+function Clear-Front { foreach ($i in 1..6) { $h = [M]::GetForegroundWindow(); if ((Get-Process -Id ([M]::Owner($h)) -ErrorAction SilentlyContinue).Name -notin 'WWAHost', 'StartMenuExperienceHost', 'SearchHost') { return }; Away $h } }
+function Click($x, $y) { foreach ($i in 1..8) { $h = [M]::At($x, $y); if ($h -eq $w) { break }; Away $h; [M]::Raise($w) }; [M]::Click($x, $y) }
 Clear-Front
 
 Write-Host '== the PC of the report'
@@ -65,6 +81,7 @@ function Ours { @(Told 'mismatch').Count + @(Told 'exclusion').Count }
 $last = 'v0.8.52'; $old = Join-Path $tmp 'before.exe'
 Invoke-WebRequest "$releases/download/$last/Winy.exe" -OutFile $old -UseBasicParsing
 foreach ($what in 'topbar', 'rust-settings') { if ((Winy $old 'install', $what, '--yes') -ne 0) { throw $said } }
+$null = Winy "$home_\Winy.exe" 'autoupdate', 'off' # else the released Winy comes in the middle of this
 Start-Sleep 100
 Check ((Ours) -eq 0) "$last said nothing in 100 seconds: $sees"
 
@@ -73,7 +90,7 @@ foreach ($what in 'topbar', 'rust-settings') { if ((Winy $new 'update', $what, '
 $settings = "$pf\winy-settings\winy-settings.exe"
 foreach ($f in @("$pf\topbar\topbar.exe", 'topbar.exe'), @($settings, 'winy-settings.exe')) { if ((Get-FileHash $f[0]).Hash -ne (Get-FileHash "$root\payload\$($f[1])").Hash) { throw "$($f[0]) is not the one of this build" } }
 # when a notice was on the screen: from, to
-$t = [Diagnostics.Stopwatch]::StartNew(); $seen = [Collections.Generic.List[string]]::new(); $since = -1; $enough = 0
+Clear-Front; $t = [Diagnostics.Stopwatch]::StartNew(); $seen = [Collections.Generic.List[string]]::new(); $since = -1; $enough = 0
 while (($t.Elapsed.TotalSeconds -lt 270 -and -not $enough) -or ($enough -and $t.Elapsed.TotalSeconds -lt $enough)) {
     $tip = [M]::Window('topbar_tip') -ne [IntPtr]::Zero; $now = [int]$t.Elapsed.TotalSeconds
     if ($tip -and $since -lt 0) { $since = $now } elseif (-not $tip -and $since -ge 0) { $seen.Add("$since-$now"); $since = -1 }
@@ -104,20 +121,20 @@ function Kept($path) { $null -ne (Get-Item $off -ErrorAction SilentlyContinue) -
 # the page with that notice alone has 15 lines of 52 pixels: copy, save, the day, the program, what and how, who, two lines why, the
 # file, show it, switch off (the 11th), copy, a gap, "Clear the list" and a remark
 [IO.File]::WriteAllText($list, (($odds[0] -join "`t") + "`n"))
-Clear-Front
-$p = Start-Process $settings 'winy-notices' -PassThru
-$null = Until 20 { $p.Refresh(); $p.MainWindowHandle -ne 0 }; $w = $p.MainWindowHandle; $null = [M]::SetForegroundWindow($w); Start-Sleep 3
+Clear-Front; $p = Start-Process $settings 'winy-notices' -PassThru
+$null = Until 20 { $p.Refresh(); $p.MainWindowHandle -ne 0 }; $w = $p.MainWindowHandle; [M]::Raise($w); Start-Sleep 3
 $r = New-Object M+R; $null = [M]::GetWindowRect($w, [ref]$r); $x = [int]($r.l + ($r.r - $r.l) * 0.6)
 function Clip { try { [Windows.Forms.Clipboard]::GetText() } catch { '' } }
 [Windows.Forms.Clipboard]::Clear(); $y = $r.t + 60; $copied = ''
-while (-not $copied -and $y -lt $r.b - 40) { [M]::Click($x, $y); Start-Sleep -Milliseconds 350; $copied = Clip; if (-not $copied) { $y += 14 } }
+while (-not $copied -and $y -lt $r.b - 40) { Click $x $y; Start-Sleep -Milliseconds 350; $copied = Clip; if (-not $copied) { $y += 14 } }
 $y += 10; if ($y + [int](14.5 * 52) + 24 -gt $r.b) { [M]::Wheel($x, [int](($r.t + $r.b) / 2), -40); Start-Sleep 2; $y = $r.b - 24 - [int](4.5 * 52) } else { $y += 10 * 52 }
-[M]::Click($x, $y); Start-Sleep 1; $one = State $task; [M]::Click($x, $y); $null = Until 15 { (State $task) -eq 'Disabled' }
+Click $x $y; Start-Sleep 1; $one = State $task; Click $x $y; $null = Until 15 { (State $task) -eq 'Disabled' }
 Write-Host "::notice title=the page::$(($copied -replace '%', '%25') -replace "`r`n", '%0A')"
 Check ($one -ne 'Disabled') "one click alone switches nothing off ($one)"
-Check ((State $task) -eq 'Disabled' -and (Kept $task)) "the second click, at $($y - $r.t) of $($r.b - $r.t), does ($(State $task))"
+Check ((State $task) -eq 'Disabled' -and (Kept $task)) "the second click, at $($y - $r.t) of $($r.b - $r.t), does ($(State $task); in the way: $($above -join ', '))"
 Stop-Process -Id $p.Id -Force
-# the bar looks at most every 30 seconds
+# the bar looks at most every 30 seconds; by now it has seen that the task is off, and what comes next is a change of its own
+Start-Sleep 12
 $null = Enable-ScheduledTask -TaskPath '\winy-test\' -TaskName 'Updater'
 Check (Until 90 { @(Told 'mismatch').Count -eq 2 }) "what switches it on again is told ($(@(Told 'mismatch').Count) notices)"
 Check ((Sec 'task', $task, '0') -eq 0 -and (State $task) -eq 'Disabled' -and (Kept $task)) 'and it can be switched off again'
@@ -146,7 +163,8 @@ Check ((Sec 'excl-add', 'C:\') -eq 1 -and (Sec 'excl-add', 'C:\Users') -eq 1 -an
 $folder = 'C:\winy-test-folder'; Check ((Sec 'excl-add', $folder) -eq 0 -and @((Get-MpPreference).ExclusionPath) -contains $folder) 'an ordinary folder can'
 Check ((Sec 'excl-rm', 'path', $folder) -eq 0 -and @((Get-MpPreference).ExclusionPath) -notcontains $folder) 'and is checked again'
 foreach ($v in 1, 0) { Check ((Sec 'mp-u8', 'pua', "$v") -eq 0 -and (Get-MpPreference).PUAProtection -eq $v) "unwanted programs are blocked: $v" }
-foreach ($v in $true, $false) { Check ((Sec 'mp-bool', 'script', "$([int]$v)") -eq 0 -and (Get-MpPreference).DisableScriptScanning -eq $v) "scripts are not checked: $v" }
+$tamper = (Get-MpComputerStatus).IsTamperProtected # then Windows refuses, and Winy has to say so
+foreach ($v in $true, $false) { $was = (Get-MpPreference).DisableScriptScanning; $code = Sec 'mp-bool', 'script', "$([int]$v)"; $is = (Get-MpPreference).DisableScriptScanning; Check ($(if ($tamper -and $was -ne $v) { $code -eq 1 -and $is -eq $was } else { $code -eq 0 -and $is -eq $v })) "scripts are not checked: $v (exit $code, $was before, now $is, tamper protection: $tamper)" }
 Check ((Sec 'excl-rm', 'process', 'cmd.exe') -eq 0) 'one that is not there any more is fine'
 Check ((Sec 'excl-back', 'process', 'cmd.exe') -eq 1 -and -not (Out-Of 'cmd.exe')) 'only what Winy took out is put back'
 if ($guards) {

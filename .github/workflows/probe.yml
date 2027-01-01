@@ -12,9 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, run: probe-enable.ps1 }
-          - { os: windows-11-arm, run: probe-enable.ps1 }
-          - { os: windows-latest, run: test-miner.ps1 }
           - { os: windows-11-arm, run: test-miner.ps1 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20

@@ -56,9 +56,9 @@ while (@(Explorers | Where-Object { Bare $_ }).Count -and $t.Elapsed.TotalSecond
 Write-Host "::notice title=$version on $([Environment]::OSVersion.Version)::before: $first%0Aafter $([int]$t.Elapsed.TotalSeconds) s: $(Look)"
 $fm = "$pf\winy-explorer\winy-explorer.exe"; $page = 'ms-settings:easeofaccess-display'; $frame = 'ApplicationFrameWindow'
 Stage 'Settings by way of Winy' @({ Start-Process $fm "--settings $page" }, 15, { [U]::MinimizeAll($frame) }, 45, { [U]::CloseAll($frame) }, 20)
-Stage 'the runtime ends by itself' @({ Stop-Process -Name ShellAppRuntime -Force }, 2, 10, 35)
-Stage 'Settings while the runtime is gone' @({ Stop-Process -Name ShellAppRuntime -Force; Start-Process $fm "--settings $page" }, 5, 15, 20, { [U]::MinimizeAll($frame) }, 60, { [U]::CloseAll($frame) }, 15, 30)
-Stage 'everything of Winy starts again, as after an update' @({ Stop-Process -Name winy-shell, winy-explorer, topbar -Force; Start-ScheduledTask rs-overlay }, 8, 30, 40)
+Stage 'the runtime ends by itself' @({ Stop-Process -Name ShellAppRuntime -Force -ErrorAction SilentlyContinue }, 2, 10, 35)
+Stage 'Settings while the runtime is gone' @({ Stop-Process -Name ShellAppRuntime -Force -ErrorAction SilentlyContinue; Start-Process $fm "--settings $page" }, 5, 15, 20, { [U]::MinimizeAll($frame) }, 60, { [U]::CloseAll($frame) }, 15, 30)
+Stage 'everything of Winy starts again, as after an update' @({ Stop-Process -Name winy-shell, winy-explorer, topbar -Force -ErrorAction SilentlyContinue; Start-ScheduledTask rs-overlay }, 8, 30, 40)
 Stage 'Settings after that' @({ Start-Process $fm "--settings $page" }, 15, { [U]::MinimizeAll($frame) }, 45, { [U]::CloseAll($frame) }, 20)
 Stage 'explorer.exe alone' @({ Start-Process explorer.exe }, 2, 10, 30)
 $log = @(Get-Content "$env:LOCALAPPDATA\rs-shell\log.txt" -Tail 90 -ErrorAction SilentlyContinue) -replace '%', '%25' -join '%0A'

@@ -117,12 +117,9 @@ fn find(gone: HashSet<String>, n: &Notice) -> Option<String> {
     let source = super::Start::of_code(&n.how).0;
     let source = [Source::Run, Source::Once, Source::Folder, Source::Logon, Source::Service, Source::Task, Source::Timed].into_iter().find(|s| format!("{s:?}") == source)?;
     let e = Entry { source, name: n.name.clone(), command: n.command.clone(), file: String::new(), last: String::new(), start: Default::default() };
-    let id = id(&e);
-    if is_task(&id) {
-        let this = Now::of([id].into_iter()); // its notice may have no arguments
-        return gone.into_iter().find(|g| is_task(g) && this.has(g));
-    }
-    gone.into_iter().find(|g| g.replace('\t', " ") == id) // a notice has no tabs
+    // not by its whole command: that of a task can be left out of the notice, and the list has one line for all that an entry ever had
+    let this = Now::of([id(&e)].into_iter());
+    gone.into_iter().find(|g| this.has(&g.replace('\t', " "))) // a notice has no tabs
 }
 
 /// The name in an id: small letters, `#` for a number.
@@ -188,7 +185,8 @@ mod tests {
         let n = |how: &str, name: &str, command: &str| Notice { how: how.into(), command: command.into(), ..Notice::new(crate::notices::Kind::Autorun, name, "") };
         let id = "Run|up #|c:\\v#\\up.exe\t/x";
         assert_eq!(find(set(&["Run|a|b", id]), &n("Run", "Up 12", "C:\\V2\\up.exe /x")).as_deref(), Some(id), "a tab is a space there");
-        assert!(find(set(&[id]), &n("Run", "Up 12", "C:\\V2\\up.exe /y")).is_none() && find(set(&[id]), &n("Once", "Up 12", "C:\\V2\\up.exe /x")).is_none());
+        assert_eq!(find(set(&[id]), &n("Run", "Up 12", "C:\\V2\\up.exe /y")).as_deref(), Some(id), "what it was called with before");
+        assert!(find(set(&[id]), &n("Run", "Up 12", "C:\\V2\\other.exe /x")).is_none() && find(set(&[id]), &n("Once", "Up 12", "C:\\V2\\up.exe /x")).is_none());
         assert_eq!(name(id), "up #");
         let id = short("Timed|\\up #|c:\\v#\\up.exe /x".into());
         let task = |name: &str, command: &str| find(set(&["Run|a|b", &id]), &n("Timed 3 admin", name, command));

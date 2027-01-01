@@ -124,7 +124,7 @@ mod tests {
         let closed = |e: &Entry| e.name.eq_ignore_ascii_case(r"\winy-live\closed");
         if crate::proc::elevated() {
             assert!(own.iter().any(closed));
-            let hidden: HashSet<String> = own.iter().filter(|e| super::super::closed::hidden(&e.name)).map(|e| e.name.clone()).collect();
+            let hidden: HashSet<String> = own.iter().filter(|e| super::super::closed::hidden(&e.name) == Some(true)).map(|e| e.name.clone()).collect();
             println!("{} of {} are closed", hidden.len(), own.len());
             assert!(hidden.iter().any(|n| n.ends_with(r"\closed")) && hidden.len() < own.len());
             known::replace("live-hidden.txt", hidden);

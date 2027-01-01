@@ -19,7 +19,8 @@ pub(super) fn without_arguments(command: &str, file: &str) -> (String, String) {
     if command.starts_with('{') {
         return (command.into(), file.into());
     }
-    let there = !file.is_empty() && std::path::Path::new(file).is_file(); // then the quotes are right, whatever the name looks like
+    // then the quotes are right, whatever the name looks like. Only on a drive letter: asking for a file on a server would sign in there
+    let there = file.as_bytes().get(1) == Some(&b':') && std::path::Path::new(file).is_file();
     let part = |s| if there { s } else { cut(s) };
     let program = match command.strip_prefix('"') {
         Some(quoted) => part(quoted.split('"').next().unwrap_or("")),
@@ -49,9 +50,18 @@ pub(super) fn shorten(list: &str) -> bool {
 
 /// For the list of what was told. Not for a command that hides what it does: to see that is worth more.
 pub fn for_the_list(n: &Notice) -> Notice {
+    shown(n, &|task| hidden(task) != Some(false))
+}
+
+/// For what an older version wrote down. The notice of a task that is not there any more stays as it is: it may be all that is left.
+pub fn for_an_old_one(n: &Notice) -> Notice {
+    shown(n, &|task| hidden(task) == Some(true))
+}
+
+fn shown(n: &Notice, hide: &dyn Fn(&str) -> bool) -> Notice {
     let mut n = n.clone();
     let task = [Source::Task, Source::Timed].iter().any(|s| format!("{s:?}") == Start::of_code(&n.how).0);
-    if task && crate::bait::encoded(&n.command).is_none() && hidden(&n.name) {
+    if task && crate::bait::encoded(&n.command).is_none() && hide(&n.name) {
         let (program, file) = without_arguments(&n.command, &n.file);
         if program.trim_matches('"') != n.command.trim().trim_matches('"') {
             n.command = program + " \u{2026}";
@@ -61,11 +71,12 @@ pub fn for_the_list(n: &Notice) -> Notice {
     n
 }
 
-/// Whether the programs of this account may not read a task, unless they have administrator rights. Also when that cannot be told.
-pub(super) fn hidden(task: &str) -> bool {
+/// Whether the programs of this account may not read a task, unless they have administrator rights. None: it is not there, or nobody
+/// can tell.
+pub(super) fn hidden(task: &str) -> Option<bool> {
     let key = format!(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\{}", task.trim_start_matches('\\'));
-    let who_may = crate::reg::values(&key).into_iter().find(|v| v.0.eq_ignore_ascii_case("SD"));
-    !who_may.is_some_and(|v| may_read(&v.2) == Some(true))
+    let who_may = crate::reg::values(&key).into_iter().find(|v| v.0.eq_ignore_ascii_case("SD"))?;
+    may_read(&who_may.2).map(|yes| !yes)
 }
 
 /// As this account without its administrator rights.
@@ -138,6 +149,9 @@ mod tests {
         for (how, command) in [("Run", r"C:\a\up.exe -p x"), ("Timed", r"C:\a\up.exe"), ("Task", "powershell -enc dwBpAG4AeQAgAHQAZQBzAHQA")] {
             assert_eq!(n(how, command).command, command);
         }
+        assert_eq!(for_the_list(&got).command, got.command, "once");
+        let old = Notice { how: "Timed".into(), command: r"C:\a\up.exe -p x".into(), ..Notice::new(crate::notices::Kind::Autorun, r"\winy-test\none", r"C:\a\up.exe") };
+        assert_eq!((for_an_old_one(&old).command, shown(&old, &|_| true).command), (old.command.clone(), got.command), "a task that is gone");
     }
 
     #[cfg(windows)]

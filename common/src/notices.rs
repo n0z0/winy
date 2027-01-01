@@ -105,8 +105,19 @@ pub fn day(back: u64) -> String {
     local(back)[..10].into()
 }
 
+static WRITING: Mutex<()> = Mutex::new(()); // the bar has a thread for each thing it watches
+
+/// Each notice through `f`: for what an older version should not have written down.
+pub fn convert(f: impl Fn(&Notice) -> Notice) {
+    let _one = WRITING.lock();
+    let Some((p, old)) = file("notices.txt").and_then(|p| std::fs::read_to_string(&p).ok().map(|t| (p, t))) else { return };
+    let new: String = old.lines().map(|l| Notice::parse(l).map_or_else(|| l.to_string(), |n| f(&n).line()) + "\n").collect();
+    if new != old {
+        let _ = crate::style::write_atomic_bytes(&p, new.as_bytes());
+    }
+}
+
 pub fn add(new: &[Notice]) {
-    static WRITING: Mutex<()> = Mutex::new(()); // the bar has a thread for each thing it watches
     let _one = WRITING.lock();
     let Some(p) = file("notices.txt").filter(|_| !new.is_empty()) else { return };
     let now = now_ms();

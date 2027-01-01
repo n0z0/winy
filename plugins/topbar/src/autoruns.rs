@@ -85,6 +85,7 @@ pub(crate) fn start(bar: HWND) {
 unsafe fn watch(bar: HWND) {
     let on = places();
     on.iter().for_each(|w| w.arm(true)); // before the first look, so that nothing is missed in between
+    notices::convert(autoruns::closed::for_an_old_one);
     look(bar, true, true);
     let events: Vec<HANDLE> = on.iter().map(|w| w.event).collect();
     while !events.is_empty() {

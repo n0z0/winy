@@ -77,6 +77,8 @@ $sees = "Defender checks: $guards, tamper protection: $($mp.IsTamperProtected); 
 $list = "$env:APPDATA\Winy\notices.txt"
 function Told($kind) { @(Get-Content $list -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { ($_ -split "`t")[2] -eq $kind } | ForEach-Object { , ($_ -split "`t") }) }
 function Ours { @(Told 'mismatch').Count + @(Told 'exclusion').Count }
+$tasks = "$env:APPDATA\Winy\autoruns-tasks.txt"
+$null = Register-ScheduledTask -TaskPath '\winy-test\' -TaskName 'known' -Force -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c rem old') -Trigger (New-ScheduledTaskTrigger -Once -At '2035-01-01')
 
 $last = 'v0.8.52'; $old = Join-Path $tmp 'before.exe'
 Invoke-WebRequest "$releases/download/$last/Winy.exe" -OutFile $old -UseBasicParsing
@@ -84,6 +86,7 @@ foreach ($what in 'topbar', 'rust-settings') { if ((Winy $old 'install', $what, 
 $null = Winy "$home_\Winy.exe" 'autoupdate', 'off' # else the released Winy comes in the middle of this
 Start-Sleep 100
 Check ((Ours) -eq 0) "$last said nothing in 100 seconds: $sees"
+Check (@(Get-Content $tasks -Encoding UTF8 -ErrorAction SilentlyContinue) -contains 'Timed|\winy-test\known|cmd.exe /c rem old') "$last remembers a task with its arguments"
 
 Write-Host '== the new version comes'
 foreach ($what in 'topbar', 'rust-settings') { if ((Winy $new 'update', $what, '--yes') -ne 0) { throw $said } } # install leaves alone what is there
@@ -112,6 +115,8 @@ Write-Host '== the bar starts again'
 $before = Ours
 Stop-Process -Name topbar -Force; Start-Sleep 2; Start-ScheduledTask 'topbar'; Start-Sleep 150 # 60 s, and a second look at the file 60 s later
 Check ([bool](Get-Process topbar -ErrorAction SilentlyContinue) -and (Ours) -eq $before) "nothing is told a second time ($before, then $(Ours))"
+$l = @(Get-Content $tasks -Encoding UTF8)
+Check (@($l -like '*\winy-test\known|*').Count -eq 1 -and @($l -like 'Timed|\winy-test\known|"cmd.exe" sha256:*').Count -eq 1 -and @(Told 'autorun' | Where-Object { $_[3] -eq '\winy-test\known' }).Count -eq 0) "a task that the old version knew is remembered without its arguments and not told again ($(@(Told 'autorun').Count) are told)"
 
 Write-Host '== switching the task off'
 function Sec([string[]]$a) { $p = Start-Process $settings -ArgumentList (@('--sec') + @($a | ForEach-Object { if ($_ -match ' ') { "`"$_`"" } else { $_ } })) -PassThru -Wait; $p.ExitCode }

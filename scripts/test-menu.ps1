@@ -11,7 +11,7 @@ public static class E {
   delegate bool Each(IntPtr h, IntPtr l);
   [StructLayout(LayoutKind.Sequential)] struct R { public int l, t, r, b; }
   [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr l);
-  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
@@ -30,7 +30,7 @@ public static class E {
   public static int[] Place(IntPtr h) { R r; GetWindowRect(h, out r); return new int[] { r.l, r.t, r.r, r.b }; }
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
   public static string Under(int x, int y) { return Name(WindowFromPoint(new Point(x, y))); }
-  static string Name(IntPtr h) { var s = new StringBuilder(80); GetClassName(h, s, 80); return s.ToString(); }
+  public static string Name(IntPtr h) { var s = new StringBuilder(80); GetClassName(h, s, 80); return s.ToString(); }
   public static string Title(IntPtr h) { var s = new StringBuilder(400); GetWindowText(h, s, 400); return s.ToString(); }
   public static IntPtr[] Windows(string cls) { var v = new List<IntPtr>(); EnumWindows((h, l) => { if (Name(h) == cls && IsWindowVisible(h)) v.Add(h); return true; }, IntPtr.Zero); return v.ToArray(); }
   // moved as by a hand: SetCursorPos alone is no input
@@ -47,12 +47,17 @@ $exe = "$pf\winy-files\winy-files.exe"; $own = "$env:APPDATA\rust-explorer"; $a 
 New-Item -ItemType Directory $a, "$a\isi", $own -Force | Out-Null
 function Until($seconds, $what) { $t = [Diagnostics.Stopwatch]::StartNew(); while (-not (& $what) -and $t.Elapsed.TotalSeconds -lt $seconds) { Start-Sleep -Milliseconds 200 }; [bool](& $what) }
 function Close-All { foreach ($h in [E]::Windows('RustExplorer')) { $null = [E]::PostMessage($h, 0x10, 0, 0) }; $null = Until 8 { [E]::Windows('RustExplorer').Count -eq 0 }; Get-Process winy-files -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1 }
+# the window of another program in front, or nothing: with one the menu of Windows closes. Not Ghost of dwm: that one is the fault looked for here
+function Other {
+    $f = [E]::GetForegroundWindow(); $n = (Get-Process -Id ([E]::Owner($f)) -ErrorAction SilentlyContinue).Name
+    if ($n -and [E]::IsWindowVisible($f) -and $n -notmatch '^(winy|topbar|dwm$|csrss$)' -and [E]::Name($f) -ne 'Ghost') { "'$([E]::Title($f))' $([E]::Name($f)) of $n" }
+}
 function Read-Menu {
     Close-All; Set-Content "$own\full-menu" 1
     Start-Process $exe $a; $null = Until 25 { [E]::Windows('RustExplorer').Count -gt 0 }; Start-Sleep 3
     $h = [E]::Windows('RustExplorer')[0]
     $null = [E]::ShowWindow($h, 3); $null = [E]::SetWindowPos($h, -1, 0, 0, 0, 0, 3); Start-Sleep 1
-    $before = [E]::Strip($h); $hung = 0; $ghosts = @(); $worst = 0
+    $before = [E]::Strip($h); $hung = 0; $ghosts = @(); $worst = 0; $other = @(); $gone = 0
     foreach ($try in 1..3) { # another window may be in the way for a moment
         [E]::Click(330, 125, $true)
         $menu = Until 10 { [E]::Windows('#32768').Count -gt 0 }; if ($menu) { break }
@@ -61,18 +66,30 @@ function Read-Menu {
     foreach ($i in 1..70) {
         [E]::Move(20 + 3 * $i, $(if ($i % 2) { 300 } else { 15 })); Start-Sleep -Milliseconds 200
         if ([E]::IsHungAppWindow($h)) { $hung++ }
+        $other += @(Other); if (-not $gone -and [E]::Windows('#32768').Count -eq 0) { $gone = $i }
         $ghosts += @([E]::Windows('Ghost') | ForEach-Object { [E]::Title($_) })
         $worst = [Math]::Max($worst, [Math]::Abs([E]::Strip($h) - $before))
     }
-    $open = [E]::Windows('#32768').Count -gt 0
+    $open = [E]::Windows('#32768').Count -gt 0; $other = @($other | Select-Object -Unique)
     # a click beside the menu ends it
     $at = if ($open) { [E]::Place([E]::Windows('#32768')[0]) } else { 0, 0, 0, 0 }; $x = if ($at[0] -gt 260) { $at[0] - 40 } else { $at[2] + 60 }
     $under = "$([E]::Under($x, 420)) at $x,420, menu at $($at -join ',')"
     [E]::Click($x, 420, $false); $ended = Until 5 { [E]::Windows('#32768').Count -eq 0 }
     Start-Sleep 2; $after = [Math]::Abs([E]::Strip($h) - $before); $still = [E]::IsHungAppWindow($h)
     [E]::Escape(); Remove-Item "$own\full-menu"; Close-All
-    @{ menu = $menu -and $open; ended = $ended; hung = $hung; ghosts = $ghosts.Count; worst = $worst; after = $after; still = $still
-       text = "strip $before, changed by at most $worst, afterwards $after; menu $menu, still open $open, ended by a click $ended on $under; hung in $hung of 70 looks, still $still; Windows' own window $($ghosts.Count) times: $($ghosts | Select-Object -Unique)" }
+    @{ menu = $menu -and $open; other = $other.Count; ended = $ended; hung = $hung; ghosts = $ghosts.Count; worst = $worst; after = $after; still = $still
+       text = "strip $before, changed by at most $worst, afterwards $after; menu $menu, still open $open, ended by a click $ended on $under; hung in $hung of 70 looks, still $still; Windows' own window $($ghosts.Count) times: $($ghosts | Select-Object -Unique); gone at look $gone; of other programs in front: $(if ($other) { $other -join ', ' } else { 'none' })" }
+}
+# these machines open a terminal or the search of Windows by themselves. Only a menu that went with such a window in front is opened again
+function Read-Alone {
+    foreach ($try in 1..3) {
+        $r = Read-Menu
+        if ($try -eq 3 -or -not $r.other -or $r.hung -or $r.still -or $r.ghosts -or ($r.menu -and $r.ended -and $r.worst -lt 25 -and $r.after -lt 25)) { return $r }
+        Write-Host "::warning title=a menu, once more::$($r.text)"
+        $n = (Get-Process -Id ([E]::Owner([E]::GetForegroundWindow())) -ErrorAction SilentlyContinue).Name
+        if ($n -in 'SearchHost', 'StartMenuExperienceHost', 'ShellExperienceHost') { [E]::Escape() } elseif (Other) { $null = [E]::ShowWindow([E]::GetForegroundWindow(), 6) }
+        Start-Sleep 1
+    }
 }
 # a new Windows 11 asks for an account, over everything
 if ([E]::Title([E]::GetForegroundWindow()) -eq 'Microsoft account') { Stop-Process -Id ([E]::Owner([E]::GetForegroundWindow())) -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
@@ -87,7 +104,7 @@ if ($was.menu -or $env:PROCESSOR_ARCHITECTURE -eq 'AMD64') {
     Check ($was.hung -gt 0) "v0.8.46 is taken for hung: the test sees the fault; $($was.text)"
 } else { Write-Host '::warning title=nothing to compare with::the long menu of v0.8.46 did not open here, seen on ARM64 only, cause unknown' }
 if ($Built) { Copy-Item $Built $exe -Force } elseif ((Winy $new 'update', 'rust-explorer-app', '--yes') -ne 0) { throw $said }
-$is = Read-Menu; Write-Host "::notice title=a menu that stays open, now::$($is.text)"
+$is = Read-Alone; Write-Host "::notice title=a menu that stays open, now::$($is.text)"
 Check $is.menu "the long menu opens and stays: $($is.text)"
 Check ($is.hung -eq 0 -and $is.ghosts -eq 0) "the window is never taken for hung: $($is.text)"
 Check ($is.worst -lt 25) "the tabs stay to be seen: $($is.text)"

@@ -3,6 +3,7 @@
 // are only removed when chosen. Files go to a per-drive quarantine for 30 days (`--restore`, `--purge`).
 // The component store and the hibernation file are Windows' own: DISM and powercfg shrink them, no file is touched here.
 // shortcuts: Windows.old/SoftwareDistribution may need ownership rights (reported as "partly kept");
+// so are folders in %TEMP% that only administrators may open, because the folders of the person are emptied with their rights;
 // leftovers of uninstalled programs in AppData are not detected; no restore point is created (quarantine instead).
 use crate::*;
 use winy_common::{as_user, launch};
@@ -54,12 +55,6 @@ fn of_windows(p: &Path) -> bool {
     under(&windows, &WINDOWS) || under(&all, &ALL) || p.get(1..) == Some(r":\$recycle.bin") || under(&windows[..2], &["windows.old"])
 }
 
-/// With the rights it is going to be emptied with: what only an administrator sees in a folder of the person does not go.
-fn measured(how: How, p: &Path) -> u64 {
-    if of_windows(p) || !matches!(how, How::Wipe | How::Remove) { return measure(how, p); }
-    as_user::as_the_user(|| Ok(measure(how, p))).unwrap_or(0)
-}
-
 /// The known places. Paths that do not exist are dropped later, so rules for software you do not have cost nothing.
 fn rules() -> Vec<Item> {
     let var = |k: &str| env::var_os(k).map(PathBuf::from);
@@ -69,7 +64,7 @@ fn rules() -> Vec<Item> {
     let mut add = |risk, label: &str, note, paths: Vec<PathBuf>| v.push(Item { risk, how: How::Wipe, label: label.into(), note, paths, bytes: 0, min_age: Duration::ZERO });
 
     add(Risk::Safe, t!("Временные файлы", "Temporary files", ja: "一時ファイル", pt: "Arquivos temporários", zh: "临时文件", es: "Archivos temporales", de: "Temporäre Dateien", fr: "Fichiers temporaires", tr: "Geçici dosyalar", tw: "暫存檔", uk: "Тимчасові файли"), t!("Мусор от программ и установщиков. Программы создадут нужное заново.", "Junk left by programs and installers. Programs will recreate what they need.", ja: "プログラムやインストーラーが残した不要ファイルです。必要なものはプログラムが再作成します。", pt: "Lixo deixado por programas e instaladores. Os programas recriam o que precisarem.", zh: "程序和安装程序留下的垃圾文件。程序会重新创建所需内容。", es: "Restos que dejan los programas y los instaladores. Los programas vuelven a crear lo que necesitan.", de: "Überreste von Programmen und Installationsprogrammen. Programme erstellen bei Bedarf neu, was sie brauchen.", fr: "Fichiers inutiles laissés par les programmes et les installeurs. Les programmes recréeront ce dont ils ont besoin.", tr: "Programların ve kurucuların bıraktığı kalıntılar. Gerekeni yeniden oluştururlar.", tw: "程式與安裝程式留下的垃圾檔案。程式需要時會自行重新建立。", uk: "Залишки від програм та інсталяторів. Програми створять потрібне знову."),
-        [var("TEMP").into_iter().collect::<Vec<_>>(), at(&win, &["Temp"])].concat());
+        [var("TEMP").into_iter().filter(|t| !of_windows(t)).collect::<Vec<_>>(), at(&win, &["Temp"])].concat());
     add(Risk::Safe, t!("Отчёты об ошибках и дампы падений", "Error reports and crash dumps", ja: "エラーレポートとクラッシュダンプ", pt: "Relatórios de erros e despejos de falhas", zh: "错误报告和崩溃转储", es: "Informes de errores y volcados de bloqueo", de: "Fehlerberichte und Absturzabbilder", fr: "Rapports d’erreurs et vidages sur incident", tr: "Hata raporları ve çökme dökümleri", tw: "錯誤報告與損毀傾印", uk: "Звіти про помилки та дампи збоїв"), t!("Данные о сбоях программ для разработчиков. Вам они не нужны.", "Program crash data for developers. You do not need it.", ja: "開発者向けのプログラムのクラッシュデータです。通常は不要です。", pt: "Dados de falhas de programas para desenvolvedores. Você não precisa deles.", zh: "供开发者使用的程序崩溃数据。你不需要它。", es: "Datos de bloqueos de programas para sus desarrolladores. No los necesitas.", de: "Absturzdaten von Programmen für Entwickler. Sie brauchen sie nicht.", fr: "Données de plantage des programmes destinées aux développeurs. Vous n’en avez pas besoin.", tr: "Geliştiriciler için program çökme verileri. Bunlara ihtiyacın yok.", tw: "供開發人員使用的程式當機資料。您不需要這些檔案。", uk: "Дані про збої програм для розробників. Вам вони не потрібні."),
         [at(&pdata, &["Microsoft/Windows/WER/ReportArchive", "Microsoft/Windows/WER/ReportQueue"]), at(&local, &["CrashDumps"]), at(&win, &["Minidump"])].concat());
     add(Risk::Safe, t!("Кеш обновлений Windows", "Windows Update cache", ja: "Windows Update のキャッシュ", pt: "Cache do Windows Update", zh: "Windows 更新缓存", es: "Caché de Windows Update", de: "Windows-Update-Cache", fr: "Cache de Windows Update", tr: "Windows Update önbelleği", tw: "Windows Update 快取", uk: "Кеш оновлень Windows"), t!("Уже установленные обновления. Что понадобится, Windows скачает заново.", "Updates that are already installed. Windows re-downloads what it needs.", ja: "インストール済みの更新プログラムです。必要なものは Windows が再ダウンロードします。", pt: "Atualizações já instaladas. O Windows baixa de novo o que precisar.", zh: "已安装的更新。Windows 会重新下载所需内容。", es: "Actualizaciones que ya están instaladas. Windows vuelve a descargar lo que necesite.", de: "Bereits installierte Updates. Was benötigt wird, lädt Windows erneut herunter.", fr: "Mises à jour déjà installées. Windows retéléchargera ce dont il a besoin.", tr: "Zaten yüklenmiş güncellemeler. Gerekeni Windows yeniden indirir.", tw: "已安裝的更新。Windows 需要時會重新下載。", uk: "Уже встановлені оновлення. Усе потрібне Windows завантажить повторно."),
@@ -219,7 +214,7 @@ pub fn clean(recs: &HashMap<u32, Rec>, tot: &HashMap<u32, u64>, drive: char, app
     items.extend(system_items(drive));
     items.retain_mut(|i| {
         i.paths.retain(|p| p.exists() && !linked(p));
-        if i.bytes == 0 { i.bytes = i.paths.iter().map(|p| measured(i.how, p)).sum(); }
+        if i.bytes == 0 { i.bytes = i.paths.iter().map(|p| measure(i.how, p)).sum(); }
         i.how == How::Components || i.bytes >= 1 << 20 // crumbs (an "empty" recycle bin is 987 bytes) are noise
     });
     items.sort_by_key(|i| (i.risk as u8, Reverse(i.bytes)));
@@ -278,7 +273,7 @@ pub fn clean(recs: &HashMap<u32, Rec>, tot: &HashMap<u32, u64>, drive: char, app
                 How::Quarantine => { seq += 1; if !quarantine(p, stamp, seq) { println!("{}", tf!("не удалось убрать: {}", "could not remove: {}", ja: "削除できませんでした: {}", pt: "não foi possível remover: {}", zh: "无法移除：{}", es: "no se pudo eliminar: {}", de: "konnte nicht entfernt werden: {}", fr: "impossible de supprimer : {}", tr: "kaldırılamadı: {}", tw: "無法移除：{}", uk: "не вдалося прибрати: {}", p.display())); } }
             }
         }
-        let left: u64 = i.paths.iter().map(|p| measured(i.how, p)).sum();
+        let left: u64 = i.paths.iter().map(|p| measure(i.how, p)).sum();
         let gone = i.bytes.saturating_sub(left);
         if i.how == How::Quarantine { held += gone } else { freed += gone }
         if left > 0 && i.how != How::Quarantine { println!("{}", tf!("частично осталось {} (занято программой или нет прав): {}", "partially left {} (in use by a program or no rights): {}", ja: "{} が残りました (プログラムが使用中、または権限がありません): {}", pt: "{} restaram parcialmente (em uso por um programa ou sem permissão): {}", zh: "部分残留 {}（被程序占用或没有权限）：{}", es: "quedó en parte {} (en uso por un programa o sin permisos): {}", de: "teilweise übrig geblieben: {} (von einem Programm verwendet oder keine Rechte): {}", fr: "{} partiellement conservé (utilisé par un programme ou droits insuffisants) : {}", tr: "{} kısmen kaldı (program kullanıyor veya izin yok): {}", tw: "部分殘留 {}（正被程式使用中或權限不足）：{}", uk: "частково залишилося {} (зайнято програмою або немає прав): {}", human(left), i.label)); }

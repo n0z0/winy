@@ -65,13 +65,10 @@ fn hold(dir: &Path, rights: &str, closed: bool) -> io::Result<()> {
             continue;
         }
         if ours && (closed_already || !closed) { return Ok(()); }
+        // before, because a folder that has its rights is not looked at again; after, for what came in between
+        if closed { sweep(dir)?; }
         rights.give(&at)?;
-        drop(at);
-        if closed && !sweep(dir) { // something is held open: then none of it is used
-            aside(dir)?;
-            continue;
-        }
-        return Ok(());
+        return if closed { sweep(dir) } else { Ok(()) };
     }
     Err(io::ErrorKind::PermissionDenied.into())
 }
@@ -92,12 +89,15 @@ fn aside(path: &Path) -> io::Result<()> {
     std::fs::rename(path, to)
 }
 
-/// While everybody could still add files: what is not from an administrator, and every link, gets another name. False when one kept its name.
-fn sweep(dir: &Path) -> bool {
-    std::fs::read_dir(dir).is_ok_and(|all| all.flatten().all(|e| {
-        let link = e.metadata().is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0);
-        (!link && is_from_admin(&e.path())) || aside(&e.path()).is_ok()
-    }))
+/// While everybody could still add files: what is not from an administrator, and every link, gets another name. An error when one cannot,
+/// because somebody holds it open: the folder is not to be used then.
+fn sweep(dir: &Path) -> io::Result<()> {
+    for e in std::fs::read_dir(dir)? {
+        let e = e?;
+        let link = e.metadata()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0;
+        if !e.file_name().to_string_lossy().contains(".old-") && (link || !is_from_admin(&e.path())) { aside(&e.path())?; }
+    }
+    Ok(())
 }
 
 /// Administrators, SYSTEM, or the account "Administrator", which makes files in its own name.
@@ -240,6 +240,24 @@ mod tests {
         assert_eq!(state(&dir), (true, true));
         assert!(dir.join("ours.txt").is_file() && !dir.join("theirs.txt").exists());
         assert_eq!(others(&dir).len(), 1, "nothing is lost");
+        std::fs::remove_dir_all(room).unwrap();
+    }
+
+    #[test]
+    fn what_somebody_holds_open_keeps_the_folder_from_being_used() {
+        if !can() { return; }
+        let room = room("held");
+        let dir = room.join("a");
+        std::fs::create_dir_all(&dir).unwrap();
+        icacls(&[&dir.to_string_lossy(), "/setowner", "*S-1-5-32-544", "/Q"]);
+        let file = dir.join("removed.txt");
+        std::fs::write(&file, "x").unwrap();
+        icacls(&[&file.to_string_lossy(), "/setowner", "*S-1-5-32-545", "/Q"]);
+        let held = OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(&file).unwrap();
+        for _ in 0..2 { assert!(secure(&dir).is_err(), "the second time as well"); }
+        drop(held);
+        secure(&dir).unwrap();
+        assert!(!file.exists() && state(&dir).1);
         std::fs::remove_dir_all(room).unwrap();
     }
 

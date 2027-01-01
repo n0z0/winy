@@ -62,11 +62,13 @@ pub(crate) fn log(s: &str) {
     let d = i18n::admin_dir::winy();
     // SYSTEM and admins append here: in a folder that another user made, a link in place of the log would send the lines anywhere
     static CLOSED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let mut failed = None;
     let closed = *CLOSED.get_or_init(|| {
-        let _ = i18n::admin_dir::share(&program_data().join("Winy")); // the shared settings: nobody else may put a link there either
+        failed = i18n::admin_dir::share(&program_data().join("Winy")).err(); // the shared settings: nobody else may put a link there either
         i18n::admin_dir::secure(&d).is_ok()
     });
     if !closed { return; }
+    if let Some(e) = failed { log(&format!("%ProgramData%\\Winy: {e}")); }
     if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(d.join("install.log")) {
         let t = unsafe {
             let mut t = zeroed();

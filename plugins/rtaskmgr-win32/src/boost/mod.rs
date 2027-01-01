@@ -199,7 +199,7 @@ fn run(id: Id, on: bool, donors: &[u32]) -> Result<String, String> {
         Id::MemAuto => {
             let f = winy_common::mem::auto_file().ok_or("ProgramData?")?;
             if on {
-                fs::create_dir_all(f.parent().unwrap()).and_then(|_| fs::write(&f, "1")).map_err(|e| e.to_string())?;
+                winy_common::style::write_atomic_bytes(&f, b"1").map_err(|e| e.to_string())?;
                 Ok(t!("включено (работает, пока запущена панель)", "on (works while the bar runs)", ja: "オン (バーの実行中に動作)", pt: "ligado (funciona enquanto a barra estiver em execução)", zh: "开（仅在 topbar 运行时有效）", es: "activado (funciona mientras la barra esté en marcha)", de: "an (wirkt, solange die Leiste läuft)", fr: "activé (fonctionne tant que la barre est active)", tr: "açık (çubuk çalışırken etkili)", tw: "開啟（於 topbar 執行期間生效）", uk: "увімкнено (працює, поки запущена панель)").into())
             } else {
                 let _ = fs::remove_file(&f);

@@ -38,7 +38,7 @@ impl UpdateProgress {
     }
 
     pub fn fresh(&self, now: u64) -> bool {
-        now.saturating_sub(self.at) < SILENT
+        now.abs_diff(self.at) < SILENT // a time that is still to come is none
     }
 
     fn text(&self) -> String {

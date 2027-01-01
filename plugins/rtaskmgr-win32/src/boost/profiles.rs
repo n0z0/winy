@@ -101,7 +101,8 @@ fn write_profile(text: &str) -> Result<(), String> {
     if f.exists() && !admin_owned(&f) {
         fs::remove_file(&f).map_err(|e| e.to_string())?;
     }
-    fs::create_dir_all(f.parent().unwrap()).and_then(|_| fs::write(&f, text)).map_err(|e| e.to_string())
+    // in one step, and never through a link that stands in place of the file
+    winy_common::style::write_atomic_bytes(&f, text.as_bytes()).map_err(|e| e.to_string())
 }
 
 pub(super) fn active_profile() -> Option<Id> {

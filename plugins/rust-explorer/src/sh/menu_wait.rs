@@ -46,11 +46,23 @@ pub(super) enum Waited {
     TooSlow,
 }
 
+/// Whether the window in front is one of this program. None: Windows is between two, and nobody has it.
+fn in_front() -> Option<bool> {
+    unsafe {
+        let (h, mut pid) = (GetForegroundWindow(), 0);
+        GetWindowThreadProcessId(h, &mut pid);
+        (!h.is_null()).then_some(pid == std::process::id())
+    }
+}
+
 /// `at`: where the click was, on the screen.
 pub(super) fn wait_menu_event(done_ev: HANDLE, menu: &Wanted, at: (i32, i32), timeout_ms: u64) -> Waited {
+    wait_while(done_ev, menu, at, timeout_ms, in_front)
+}
+
+fn wait_while(done_ev: HANDLE, menu: &Wanted, at: (i32, i32), timeout_ms: u64, in_front: impl Fn() -> Option<bool>) -> Waited {
     // the person went on in another program: a menu or a message of this one must not come over it. Only if this one was in front before
-    let ours = || unsafe { let mut pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &mut pid); pid == std::process::id() };
-    let here = ours();
+    let here = in_front() == Some(true);
     let started = std::time::Instant::now();
     let near = crate::ui::sc(8);
     let mut again = false; // the button of a repeated click is still down
@@ -61,7 +73,7 @@ pub(super) fn wait_menu_event(done_ev: HANDLE, menu: &Wanted, at: (i32, i32), ti
         } else {
             let elapsed = started.elapsed().as_millis() as u64;
             if elapsed >= timeout_ms && menu.give_up() {
-                return if here && !ours() { Waited::NotWanted } else { Waited::TooSlow };
+                return if here && in_front() == Some(false) { Waited::NotWanted } else { Waited::TooSlow };
             }
             timeout_ms.saturating_sub(elapsed).min(50) as u32
         };
@@ -124,8 +136,23 @@ mod tests {
     fn a_menu_that_was_given_up_does_not_open() {
         let ev = event();
         let menu = Wanted::default();
-        assert_eq!(wait_menu_event(ev, &menu, (0, 0), 60), Waited::TooSlow);
+        assert_eq!(wait_while(ev, &menu, (0, 0), 60, || None), Waited::TooSlow);
         assert!(menu.given_up() && !menu.show(1));
+        unsafe { CloseHandle(ev) };
+    }
+
+    /// The message about a menu that did not come must not appear over the work in another program.
+    #[test]
+    fn the_person_went_on_in_another_program() {
+        let ev = event();
+        let end = |fronts: [Option<bool>; 2]| {
+            let asked = std::cell::Cell::new(0);
+            wait_while(ev, &Wanted::default(), (0, 0), 60, || fronts[asked.replace(1)])
+        };
+        assert_eq!(end([Some(true), Some(false)]), Waited::NotWanted);
+        assert_eq!(end([Some(true), Some(true)]), Waited::TooSlow);
+        assert_eq!(end([Some(true), None]), Waited::TooSlow, "a moment in which nobody is in front says nothing");
+        assert_eq!(end([Some(false), Some(false)]), Waited::TooSlow, "a click on the desktop while another program is in front");
         unsafe { CloseHandle(ev) };
     }
 
@@ -163,7 +190,7 @@ mod tests {
     fn a_second_click_on_the_same_place_waits_for_the_menu() {
         let ev = event();
         let (h, at) = clicked();
-        assert_eq!(wait_menu_event(ev, &Wanted::default(), at, 200), Waited::TooSlow);
+        assert_eq!(wait_while(ev, &Wanted::default(), at, 200, || Some(true)), Waited::TooSlow);
         assert!(!queued(WM_RBUTTONDOWN) && !queued(WM_RBUTTONUP), "it does not come back after the menu");
         unsafe { DestroyWindow(h); CloseHandle(ev); }
     }
@@ -172,7 +199,7 @@ mod tests {
     fn a_click_somewhere_else_ends_the_wait_and_is_kept() {
         let ev = event();
         let ((h, at), t) = (clicked(), Instant::now());
-        assert_eq!(wait_menu_event(ev, &Wanted::default(), (at.0 + 500, at.1), 20_000), Waited::NotWanted);
+        assert_eq!(wait_while(ev, &Wanted::default(), (at.0 + 500, at.1), 20_000, || Some(true)), Waited::NotWanted);
         assert!(t.elapsed() < Duration::from_secs(10));
         assert!(queued(WM_RBUTTONDOWN) && queued(WM_RBUTTONUP));
         unsafe { DestroyWindow(h); CloseHandle(ev); }

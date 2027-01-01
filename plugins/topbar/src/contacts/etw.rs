@@ -29,12 +29,23 @@ fn addresses(results: &str) -> Vec<IpAddr> {
     results.split(';').filter_map(|r| r.trim().parse::<IpAddr>().ok()).map(|a| a.to_canonical()).collect()
 }
 
+/// Only what Windows remembers was asked (DNS_QUERY_NO_WIRE_QUERY, without "not from the cache" and "only from the network"):
+/// `Get-DnsClientCache` does that for every name there, and nobody is contacted. No ordinary lookup has it, also not one that the
+/// cache answers (seen on Windows 11 and on Server).
+fn only_remembered(options: u64) -> bool {
+    options & 0x118 == 0x10
+}
+
 /// QueryName, QueryType u32, QueryOptions u64, QueryStatus u32, QueryResults.
 fn lookup(pid: u32, d: &[u8]) -> Option<Seen> {
     const NOT_ASKED: u32 = 87; // the half of a double lookup that Windows answers with the other one
     let mut at = 0;
     let name = text(d, &mut at)?;
+    let options = u64::from_le_bytes(d.get(at + 4..at + 12)?.try_into().ok()?);
     let status = u32::from_le_bytes(d.get(at + 12..at + 16)?.try_into().ok()?);
+    if only_remembered(options) {
+        return None;
+    }
     at += 16;
     let ips = addresses(&text(d, &mut at).unwrap_or_default());
     // an address of zeros is how a block list answers
@@ -146,8 +157,12 @@ mod tests {
     use super::*;
 
     fn dns(name: &str, status: u32, results: &str) -> Vec<u8> {
+        asked(name, 7, status, results)
+    }
+
+    fn asked(name: &str, options: u64, status: u32, results: &str) -> Vec<u8> {
         let w = |s: &str| wide(s).iter().flat_map(|c| c.to_le_bytes()).collect::<Vec<u8>>();
-        [w(name), 1u32.to_le_bytes().into(), 7u64.to_le_bytes().into(), status.to_le_bytes().into(), w(results)].concat()
+        [w(name), 1u32.to_le_bytes().into(), options.to_le_bytes().into(), status.to_le_bytes().into(), w(results)].concat()
     }
 
     #[test]
@@ -160,6 +175,16 @@ mod tests {
         }
         assert_eq!(lookup(9, &dns("a.b", 87, "")), None);
         assert_eq!((lookup(9, &[]), lookup(9, &dns("a.b", 0, "")[..12])), (None, None));
+    }
+
+    #[test]
+    fn a_look_into_the_cache_is_no_contact() {
+        let seen = |options| lookup(9, &asked("www.example.com", options, 0, "::ffff:1.2.3.4;")).is_some();
+        // as Windows wrote them: programs, its own services, a name asked twice; then around the cache or only from the network
+        for options in [0, 0x8, 0x34008, 0x0a08_0000_4002_6000, 0x0b00_0000_4000_6008, 0x0100_0000_0000_100a, 0x18, 0x110] {
+            assert!(seen(options), "{options:#x}");
+        }
+        assert!(!seen(0x8010) && !seen(0x10), "Get-DnsClientCache");
     }
 
     #[test]

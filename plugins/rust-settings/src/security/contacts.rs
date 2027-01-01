@@ -22,6 +22,7 @@ struct Program {
     file: String,
     by: String,
     sent: u64,
+    times: u64,
     /// Usage data got out.
     tells: bool,
     to: Vec<Contact>,
@@ -31,22 +32,31 @@ fn rank(c: &Contact) -> (Purpose, bool, std::cmp::Reverse<u64>, std::cmp::Revers
     (purpose(&c.to), !c.reached, std::cmp::Reverse(c.sent), std::cmp::Reverse(c.times))
 }
 
-/// Usage data first, then by how much was sent; inside a program the same.
+/// Usage data first, then by how much was sent, then by how often it asked; inside a program the same.
 fn programs(all: Vec<Contact>) -> Vec<Program> {
     let mut out: Vec<Program> = vec![];
     for c in all {
         let i = out.iter().position(|p| p.name == c.program).unwrap_or_else(|| {
-            out.push(Program { name: c.program.clone(), file: c.file.clone(), by: c.by.clone(), sent: 0, tells: false, to: vec![] });
+            out.push(Program { name: c.program.clone(), file: c.file.clone(), by: c.by.clone(), sent: 0, times: 0, tells: false, to: vec![] });
             out.len() - 1
         });
         let p = &mut out[i];
         p.sent += c.sent;
+        p.times += c.times.max(1); // one by number alone has none
         p.tells |= c.reached && purpose(&c.to) == Purpose::Usage;
         p.to.push(c);
     }
     out.iter_mut().for_each(|p| p.to.sort_by_key(rank));
-    out.sort_by(|a, b| (b.tells, b.sent, &a.name).cmp(&(a.tells, a.sent, &b.name)));
+    out.sort_by(|a, b| (b.tells, b.sent, b.times, &a.name).cmp(&(a.tells, a.sent, a.times, &b.name)));
     out
+}
+
+/// How much was sent, or how often it asked without that: a program that only asks is worth a look too.
+fn amount(sent: u64, times: u64) -> String {
+    if sent > 0 {
+        return winy_common::mft::human(sent);
+    }
+    tf!("спросила {times}×, данных не видно", "asked {times}×, no data seen", ja: "{times} 回照会、データ送信なし", pt: "perguntou {times}×, nenhum dado visto", zh: "查询 {times} 次，未见数据", es: "preguntó {times}×, sin datos vistos", de: "{times}× gefragt, keine Daten gesehen", fr: "a demandé {times}×, aucune donnée vue", tr: "{times}× sordu, veri görülmedi", tw: "查詢 {times} 次，未見資料", ko: "{times}회 조회, 데이터 없음", uk: "запитала {times}×, даних не видно", id: "bertanya {times}×, tidak ada data terlihat")
 }
 
 pub(super) fn summary() -> String {
@@ -107,7 +117,7 @@ fn list(out: &mut Vec<Row>, all: &[Program], tells: bool) {
     for p in all.iter().take(PROGRAMS).filter(|p| p.tells == tells) {
         let open = guard.as_ref().is_some_and(|o| o.contains(&p.name));
         let who = by(&p.by).0;
-        out.push(Row::Item(tail(&p.name, 44), format!("{who}  ·  {}", winy_common::mft::human(p.sent)), Cmd::Contact(p.name.clone(), open)));
+        out.push(Row::Item(tail(&p.name, 44), format!("{who}  ·  {}", amount(p.sent, p.times)), Cmd::Contact(p.name.clone(), open)));
         if open {
             details(out, p);
         }

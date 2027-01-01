@@ -11,7 +11,7 @@ use windows_sys::Win32::{
     Storage::FileSystem::{FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FindFirstChangeNotificationW, FindNextChangeNotification},
     System::{Registry::*, Threading::{CreateEventW, INFINITE, WaitForMultipleObjects, WaitForSingleObject}},
 };
-use winy_common::{autoruns::{self, Entry}, bait, notices::{self, Kind, Notice}, signature};
+use winy_common::{autoruns::{self, Entry, gone}, bait, notices::{self, Kind, Notice}, signature};
 
 /// The sign-in is busy enough; what was added while the PC was off can wait this long.
 const AFTER_START: Duration = Duration::from_secs(60);
@@ -102,18 +102,27 @@ unsafe fn watch(bar: HWND) {
 
 unsafe fn look(bar: HWND, plain: bool, tasks: bool) {
     let mut now = if plain { autoruns::plain() } else { vec![] };
+    let all = if tasks { autoruns::tasks().unwrap_or_default() } else { vec![] };
     if tasks {
-        now.extend(autoruns::tasks().unwrap_or_default());
+        autoruns::admin::keep(&all);
     }
+    let whole = !all.is_empty() && winy_common::proc::elevated(); // else tasks are missing that are there
+    now.extend(all);
+    gone::note(&now, plain, whole);
     let back = back::look(&now);
     let again = |e: &Entry| back.iter().any(|b| b.name == e.name && b.file.eq_ignore_ascii_case(&e.file));
     let mut odd = mismatch::look(&now, plain && tasks);
+    let mut asked = if autoruns::warn_on() { gone::returned(&now) } else { vec![] };
+    asked.retain(|e| !again(e));
+    let again = |e: &Entry| again(e) || asked.contains(e);
     let mut new = autoruns::first_seen(&now);
     new.retain(|e| !again(e) && !odd.iter().any(|o| o.file.eq_ignore_ascii_case(&e.file))); // told once, with what weighs more
     odd.retain(|e| !again(e));
     let wrong = |e: &Entry| Notice { command: e.command.clone(), how: e.how(), by: signature::Trust::Mismatch.code(), ..Notice::new(Kind::Mismatch, &e.name, &e.file) };
     let mut list: Vec<Notice> = odd.iter().map(wrong).collect();
-    list.extend(back.iter().map(|e| Some(noticed(e)).filter(|n| n.by != signature::Trust::Mismatch.code()).unwrap_or_else(|| wrong(e))));
+    let told = |e: &Entry| Some(noticed(e)).filter(|n| n.by != signature::Trust::Mismatch.code()).unwrap_or_else(|| wrong(e));
+    list.extend(back.iter().map(told));
+    list.extend(asked.iter().map(told).map(|n| Notice { how: n.how.clone() + gone::BACK, ..n }));
     list.extend(new.iter().map(noticed));
     if !list.is_empty() {
         notices::add(&list); // kept, whether it can be shown now or not
@@ -156,6 +165,11 @@ fn line(name: &str, file: &str) -> String {
     if file.is_empty() || name.eq_ignore_ascii_case(&file) { name } else { format!("{name} ({file})") }
 }
 
+/// Somebody wanted to know.
+fn is_back(n: &Notice) -> &'static str {
+    if n.how.ends_with(gone::BACK) { gone::back_text() } else { "" }
+}
+
 /// What hides its command goes first, with a word about it: behind "+ 2" nobody would see that.
 fn text(new: &[Notice]) -> String {
     let head = t!("Теперь запускается само", "Now starts by itself", ja: "自動で起動するようになりました", pt: "Agora inicia sozinho", zh: "现在会自行启动", es: "Ahora se inicia solo", de: "Startet jetzt von selbst", fr: "Démarre maintenant tout seul", tr: "Artık kendiliğinden başlıyor", tw: "現在會自行啟動", ko: "이제 스스로 시작됨", uk: "Тепер запускається саме", id: "Sekarang berjalan sendiri");
@@ -163,7 +177,7 @@ fn text(new: &[Notice]) -> String {
     let hides = odd.len();
     let mut out = vec![head.to_string()];
     for (i, n) in odd.into_iter().chain(rest).take(SHOWN).enumerate() {
-        out.extend([line(&n.name, &n.file), made_by(n)]);
+        out.extend([line(&n.name, &n.file), made_by(n), is_back(n).into()]);
         out.extend(bait::disguised().into_iter().filter(|_| i < hides).map(String::from));
     }
     if new.len() > SHOWN {

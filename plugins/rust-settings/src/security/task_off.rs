@@ -76,7 +76,7 @@ const FRESH: Duration = Duration::from_secs(10);
 
 /// The state of a task, for a page that is being built: the Task Scheduler takes its time and is asked in the background, then the
 /// page is built again. Hidden until it has answered.
-fn state(path: &str) -> State {
+pub(super) fn state(path: &str) -> State {
     let mut guard = STATES.lock().unwrap();
     let states = guard.get_or_insert_default();
     let old = states.get(path).copied();
@@ -125,7 +125,7 @@ fn back_on() -> &'static str {
     t!("Снова включена, хотя её здесь отключили", "On again, although it was switched off here", ja: "ここで無効にしたのに、再び有効になっています", pt: "Ativada de novo, embora tenha sido desativada aqui", zh: "已在此处禁用，但又被启用", es: "Activada de nuevo, aunque se desactivó aquí", de: "Wieder eingeschaltet, obwohl sie hier ausgeschaltet wurde", fr: "Réactivée, alors qu’elle avait été désactivée ici", tr: "Burada kapatıldığı halde yeniden açılmış", tw: "已在此處停用，但又被啟用", ko: "여기서 껐지만 다시 켜졌습니다", uk: "Знову ввімкнена, хоча її тут вимкнули", id: "Aktif lagi, padahal sudah dimatikan di sini")
 }
 
-fn is_off() -> &'static str {
+pub(super) fn is_off() -> &'static str {
     t!("Эта задача отключена", "This task is switched off", ja: "このタスクは無効になっています", pt: "Esta tarefa está desativada", zh: "此任务已禁用", es: "Esta tarea está desactivada", de: "Diese Aufgabe ist ausgeschaltet", fr: "Cette tâche est désactivée", tr: "Bu görev kapalı", tw: "此工作已停用", ko: "이 작업은 꺼져 있습니다", uk: "Це завдання вимкнено", id: "Tugas ini sudah dimatikan")
 }
 

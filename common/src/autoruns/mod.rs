@@ -1,10 +1,12 @@
 //! Everything that starts without the user: Run and RunOnce keys, Startup folders, the sign-in programs of Windows itself,
 //! services and scheduled tasks. Windows' and Winy's own are listed like any other. Nothing is changed here, except by `set_task`.
-//! Limits the Settings page tells: drivers, browser add-ons and what hides from Windows are not in the list, and without
-//! admin rights Windows leaves out some tasks.
+//! Limits the Settings page tells: drivers, browser add-ons and what hides from Windows are not in the list. Without admin rights
+//! Windows leaves out some tasks: `admin` has them from the bar.
 use crate::known;
 
+pub mod admin;
 mod command;
+pub mod gone;
 pub mod mismatch;
 mod sources;
 mod start;
@@ -77,11 +79,15 @@ fn fold(s: &str) -> String {
     out
 }
 
+/// What was seen so far. Tasks have a list of their own.
+const TASKS: &str = "autoruns-tasks.txt";
+const PLAIN: &str = "autoruns-known.txt";
+
 /// Entries that were not there the last time. Tasks have a list of their own: a look that cannot read them must not take stock.
 pub fn first_seen(now: &[Entry]) -> Vec<Entry> {
     let (tasks, plain): (Vec<&Entry>, Vec<&Entry>) = now.iter().partition(|e| matches!(e.source, Source::Task | Source::Timed));
     let mut out = vec![];
-    for (list, part) in [("autoruns-tasks.txt", tasks), ("autoruns-known.txt", plain)] {
+    for (list, part) in [(TASKS, tasks), (PLAIN, plain)] {
         if !part.is_empty() {
             let ids: Vec<String> = part.iter().map(|e| id(e)).collect();
             out.extend(known::first(list, &ids).into_iter().map(|i| part[i].clone()));

@@ -136,6 +136,7 @@ fn details(out: &mut Vec<Row>, n: &Notice) {
         }
         _ => {}
     }
+    out.extend(back::is_back(n));
     let (who, tone) = by(&n.by);
     out.push(Row::State(made_by().into(), who, tone));
     if n.kind == Kind::Mismatch {
@@ -156,7 +157,10 @@ fn details(out: &mut Vec<Row>, n: &Notice) {
     if !n.file.is_empty() {
         out.push(Row::Item(t!("Показать файл в папке…", "Show the file in its folder…", ja: "フォルダーでファイルを表示…", pt: "Mostrar o arquivo na pasta…", zh: "在文件夹中显示文件…", es: "Mostrar el archivo en su carpeta…", de: "Datei im Ordner anzeigen…", fr: "Afficher le fichier dans son dossier…", tr: "Dosyayı klasöründe göster…", tw: "在資料夾中顯示檔案…", ko: "폴더에서 파일 표시…", uk: "Показати файл у папці…", id: "Tampilkan berkas di foldernya…").into(), String::new(), Cmd::NoticeFile(n.file.clone())));
     }
-    if let Some(task) = task_of(n) {
+    let away = back::rows_of(n);
+    if !away.is_empty() {
+        out.extend(away);
+    } else if let Some(task) = task_of(n) {
         out.extend(task_off::rows_of_one(task));
     } else if matches!(n.kind, Kind::Autorun | Kind::Mismatch) && Start::of_code(&n.how).0 != "Timed" {
         // its Startup page has no tasks at a time

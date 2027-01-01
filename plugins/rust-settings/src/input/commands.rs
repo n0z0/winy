@@ -218,6 +218,8 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                     Cmd::SyncTime => security::clock_op(security::ClockOp::Sync),
                     Cmd::WinLanguages => winy_common::settings::open_native("ms-settings:regionlanguage"),
                     Cmd::AutorunAll => security::autorun_all(),
+                    Cmd::AutorunGone => security::autorun_gone(),
+                    Cmd::AutorunBack(id) => security::autorun_back(id),
                     Cmd::Notice(at, _) => security::notice(at),
                     Cmd::NoticeFile(path) => security::notice_file(&path),
                     Cmd::NoticeAsk(at) => security::notice_ask(hwnd, at),

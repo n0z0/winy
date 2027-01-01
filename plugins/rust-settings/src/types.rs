@@ -154,7 +154,7 @@ pub(crate) enum Cmd {
     WinyRestart(&'static str),
     WinyRestartAll,
     SyncTime, WinLanguages, NotifyApp(String), RemoveKeyboard(String), // see clock/ and notify.rs
-    Notice(u64, bool), NoticeFile(String), NoticeAsk(Option<u64>), NoticeSave, NoticesClear, Contact(String, bool), ContactsOpen, ContactsClear, LendAdd(String), LendRemove(String), LendPick, LendOff, OfficeSite(String), AutorunManage, AutorunAll, AutorunSwitch(String, bool), // Task Manager's Startup page; shows or hides Windows' own
+    Notice(u64, bool), NoticeFile(String), NoticeAsk(Option<u64>), NoticeSave, NoticesClear, Contact(String, bool), ContactsOpen, ContactsClear, LendAdd(String), LendRemove(String), LendPick, LendOff, OfficeSite(String), AutorunManage, AutorunAll, AutorunGone, AutorunBack(String), AutorunSwitch(String, bool), // Task Manager's Startup page; shows or hides Windows' own
     WinyOpen, // the window that adds and removes components
     /// The uninstall command and the program's icon (file, index).
     Uninstall(String, Option<(String, i32)>),

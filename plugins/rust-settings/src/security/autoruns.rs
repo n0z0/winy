@@ -1,7 +1,7 @@
 //! "What starts by itself": every program, service and task that starts without the user, who signed it, and what is worth a look.
 use super::*;
 use std::{collections::HashMap, sync::atomic::Ordering::SeqCst, time::{Duration, Instant, SystemTime}};
-use winy_common::{autoruns::{self, Entry, Source}, bait, inside::inside, signature::{Trust, check}};
+use winy_common::{autoruns::{self, Entry, Source, admin::{self, Mark}}, bait, inside::inside, signature::{Trust, check}};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Group {
@@ -20,10 +20,12 @@ struct Seen {
     tool: bool,
     /// A task that can be switched off here.
     off: bool,
+    /// Only the bar can read it, and this is all that it says about the arguments.
+    unseen: Option<Mark>,
 }
 
-/// When it was read, the entries, and the tasks that were switched off here.
-type List = (Instant, Vec<Seen>, Vec<String>);
+/// When it was read, the entries, the tasks that were switched off here, and whether those only for an administrator are in it.
+type List = (Instant, Vec<Seen>, Vec<String>, bool);
 static LIST: Mutex<Option<List>> = Mutex::new(None);
 /// Something was switched: the list is read again.
 static STALE: AtomicBool = AtomicBool::new(false);
@@ -58,7 +60,7 @@ fn windir() -> String {
 /// Signatures that were checked: by file, its time and its size.
 type Checked = HashMap<(String, Option<SystemTime>, u64), Trust>;
 
-fn judge(entry: Entry, ours: &[String], windir: &str, checked: &mut Checked) -> Seen {
+fn judge(entry: Entry, unseen: Option<Mark>, ours: &[String], windir: &str, checked: &mut Checked) -> Seen {
     let mut ask = |file: &str| {
         if file.is_empty() || file.contains('%') {
             return Trust::Unknown;
@@ -68,7 +70,7 @@ fn judge(entry: Entry, ours: &[String], windir: &str, checked: &mut Checked) -> 
         checked.entry(key).or_insert_with(|| check(file)).clone()
     };
     let trust = ask(&entry.file);
-    let tool = autoruns::is_tool(&entry.command, &entry.file, windir);
+    let tool = unseen.map_or_else(|| autoruns::is_tool(&entry.command, &entry.file, windir), |m| m != Mark::None);
     let own = |file: &str| ours.iter().any(|d| inside(file, d));
     let (task, winy) = (matches!(entry.source, Source::Task | Source::Timed), own(&entry.file));
     let off = task
@@ -76,19 +78,19 @@ fn judge(entry: Entry, ours: &[String], windir: &str, checked: &mut Checked) -> 
             Some(file) => task_off::may(&entry.name, &file, &ask(&file), tool, own(&file), windir),
             None => task_off::may(&entry.name, &entry.file, &trust, tool, winy, windir),
         };
-    Seen { group: group(&trust, tool, winy), entry, trust, tool, off }
+    Seen { group: group(&trust, tool, winy), entry, trust, tool, off, unseen }
 }
 
 /// For the elevated helper: whether the task runs something that is neither Windows' nor Winy's.
 pub(super) fn may_switch(path: &str) -> bool {
     let (ours, windir, mut checked) = (winy_folders(), windir(), Checked::new());
-    autoruns::task(path).into_iter().any(|e| judge(e, &ours, &windir, &mut checked).off)
+    autoruns::task(path).into_iter().any(|e| judge(e, None, &ours, &windir, &mut checked).off)
 }
 
 /// The task was switched: its row goes at once, the rest follows.
 pub(super) fn changed(path: &str) {
     task_off::forget(path);
-    if let Some((_, list, _)) = LIST.lock().unwrap().as_mut() {
+    if let Some((_, list, ..)) = LIST.lock().unwrap().as_mut() {
         list.retain(|s| !(s.off && s.entry.name == path));
     }
     STALE.store(true, SeqCst);
@@ -102,13 +104,16 @@ fn read() {
     std::thread::spawn(|| {
         static CHECKED: Mutex<Option<Checked>> = Mutex::new(None);
         let (ours, windir) = (winy_folders(), windir());
-        let mut all = autoruns::plain();
-        all.extend(autoruns::tasks().unwrap_or_default());
+        let (tasks, off) = (autoruns::tasks(), task_off::list());
+        // this window sees them all with those rights, and nothing can be said when the Task Scheduler does not answer
+        let unseen = tasks.as_ref().filter(|_| !winy_common::proc::elevated()).map_or(vec![], |own| admin::unseen(own, &off));
+        let whole = tasks.is_some() && (winy_common::proc::elevated() || admin::listed());
+        let own = autoruns::plain().into_iter().chain(tasks.unwrap_or_default()).map(|e| (e, None));
         let mut checked = CHECKED.lock().unwrap().take().unwrap_or_default();
-        let mut out: Vec<Seen> = all.into_iter().map(|e| judge(e, &ours, &windir, &mut checked)).collect();
+        let mut out: Vec<Seen> = own.chain(unseen.into_iter().map(|(e, m)| (e, Some(m)))).map(|(e, m)| judge(e, m, &ours, &windir, &mut checked)).collect();
         *CHECKED.lock().unwrap() = Some(checked);
         out.sort_by(|a, b| b.entry.last.cmp(&a.entry.last).then_with(|| a.entry.name.to_lowercase().cmp(&b.entry.name.to_lowercase())));
-        *LIST.lock().unwrap() = Some((Instant::now(), out, task_off::list()));
+        *LIST.lock().unwrap() = Some((Instant::now(), out, off, whole));
         READING.store(false, SeqCst);
         ping();
     });
@@ -154,13 +159,29 @@ fn push(out: &mut Vec<Row>, list: &[Seen], group: Group) {
         let code = bait::encoded(&e.command);
         out.push(Row::Info(from, match &code {
             Some(c) => command::beginning(&c.line, &e.file),
-            None => tail(if s.tool || e.file.is_empty() { &e.command } else { &e.file }, 60),
+            None => tail(if s.tool && s.unseen.is_none() || e.file.is_empty() { &e.command } else { &e.file }, 60),
         }));
         out.extend(code.iter().flat_map(|c| command::disguised(c, 2)));
-        let start = e.start.text();
-        if matches!(group, Group::Mismatch | Group::Look) && !start.is_empty() {
-            out.push(Row::Info(start, String::new()));
+        if s.unseen == Some(Mark::Disguised) {
+            out.extend(bait::disguised().map(|s| Row::Info(s.into(), String::new())));
         }
+        let start = if matches!(group, Group::Mismatch | Group::Look) { e.start.text() } else { String::new() };
+        let more = [s.unseen.map_or("", only_admin), &start].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("  ·  ");
+        if !more.is_empty() {
+            out.push(Row::Info(more, String::new()));
+        }
+    }
+}
+
+/// At the end of the line of a folded group.
+pub(super) fn fold_label(open: bool) -> &'static str {
+    if open { t!("Скрыть", "Hide", ja: "隠す", pt: "Ocultar", zh: "隐藏", es: "Ocultar", de: "Ausblenden", fr: "Masquer", tr: "Gizle", tw: "隱藏", ko: "숨기기", uk: "Сховати", id: "Sembunyikan") } else { t!("Показать", "Show", ja: "表示", pt: "Mostrar", zh: "显示", es: "Mostrar", de: "Anzeigen", fr: "Afficher", tr: "Göster", tw: "顯示", ko: "표시", uk: "Показати", id: "Tampilkan") }
+}
+
+fn only_admin(mark: Mark) -> &'static str {
+    match mark {
+        Mark::None => t!("Видно только администратору", "Only an administrator can see this", ja: "管理者だけに表示されます", pt: "Só um administrador pode ver isto", zh: "只有管理员能看到", es: "Solo un administrador puede ver esto", de: "Nur ein Administrator kann das sehen", fr: "Seul un administrateur peut voir ceci", tr: "Bunu yalnızca bir yönetici görebilir", tw: "只有系統管理員能看到", ko: "관리자만 볼 수 있습니다", uk: "Бачить лише адміністратор", id: "Hanya administrator yang bisa melihat ini"),
+        _ => t!("Её и всю её команду видно только администратору", "Only an administrator can see this and its full command", ja: "管理者だけに、コマンド全体とともに表示されます", pt: "Só um administrador pode ver isto e o comando completo", zh: "只有管理员能看到它及其完整命令", es: "Solo un administrador puede ver esto y su comando completo", de: "Nur ein Administrator kann das und den ganzen Befehl sehen", fr: "Seul un administrateur peut voir ceci et sa commande complète", tr: "Bunu ve tam komutunu yalnızca bir yönetici görebilir", tw: "只有系統管理員能看到它及其完整命令", ko: "관리자만 이것과 전체 명령을 볼 수 있습니다", uk: "Її та всю її команду бачить лише адміністратор", id: "Hanya administrator yang bisa melihat ini dan perintah lengkapnya"),
     }
 }
 
@@ -199,7 +220,7 @@ pub(super) fn rows() -> Vec<Row> {
     if STALE.load(SeqCst) || guard.as_ref().is_none_or(|l| l.0.elapsed() > FRESH) {
         read();
     }
-    let Some((_, list, off)) = guard.as_ref() else {
+    let Some((_, list, off, whole)) = guard.as_ref() else {
         out.push(Row::Info(t!("Читаю список и проверяю подписи, это займёт несколько секунд…", "Reading the list and checking signatures, this takes some seconds…", ja: "一覧と署名を確認しています。数秒かかります…", pt: "Lendo a lista e verificando assinaturas, leva alguns segundos…", zh: "正在读取列表并检查签名，需要几秒钟…", es: "Leyendo la lista y comprobando firmas, tarda unos segundos…", de: "Liste und Signaturen werden geprüft, das dauert einige Sekunden…", fr: "Lecture de la liste et vérification des signatures, quelques secondes…", tr: "Liste okunuyor ve imzalar denetleniyor, birkaç saniye sürer…", tw: "正在讀取清單並檢查簽章，需要幾秒鐘…", ko: "목록을 읽고 서명을 확인하는 중입니다. 몇 초 걸립니다…", uk: "Читаю список і перевіряю підписи, це займе кілька секунд…", id: "Membaca daftar dan memeriksa tanda tangan, butuh beberapa detik…").into(), String::new()));
         return out;
     };
@@ -219,14 +240,14 @@ pub(super) fn rows() -> Vec<Row> {
     out.extend(task_off::rows(off));
     out.push(Row::Header("Windows / Microsoft".into()));
     let all = ALL.load(SeqCst);
-    let show = if all { t!("Скрыть", "Hide", ja: "隠す", pt: "Ocultar", zh: "隐藏", es: "Ocultar", de: "Ausblenden", fr: "Masquer", tr: "Gizle", tw: "隱藏", ko: "숨기기", uk: "Сховати", id: "Sembunyikan") } else { t!("Показать", "Show", ja: "表示", pt: "Mostrar", zh: "显示", es: "Mostrar", de: "Anzeigen", fr: "Afficher", tr: "Göster", tw: "顯示", ko: "표시", uk: "Показати", id: "Tampilkan") };
-    out.push(Row::Item(format!("Windows / Microsoft ({})", count(Group::Microsoft)), show.into(), Cmd::AutorunAll));
+    out.push(Row::Item(format!("Windows / Microsoft ({})", count(Group::Microsoft)), fold_label(all).into(), Cmd::AutorunAll));
     if all {
         push(&mut out, list, Group::Microsoft);
     }
+    out.extend(back::rows());
     out.extend([
         Row::Header(sensors::not_shown().into()),
-        Row::Info(t!("Драйверы, расширения браузера и часть задач, видимых только администратору", "Drivers, browser add-ons, and some tasks that only an administrator can see", ja: "ドライバー、ブラウザー拡張機能、管理者だけに見える一部のタスク", pt: "Drivers, extensões do navegador e algumas tarefas que só um administrador vê", zh: "驱动程序、浏览器扩展，以及仅管理员可见的部分任务", es: "Controladores, extensiones del navegador y tareas que solo ve un administrador", de: "Treiber, Browser-Erweiterungen und Aufgaben, die nur ein Administrator sieht", fr: "Pilotes, extensions du navigateur et tâches visibles par un administrateur seulement", tr: "Sürücüler, tarayıcı eklentileri ve yalnızca yöneticinin görebildiği görevler", tw: "驅動程式、瀏覽器擴充功能，以及僅系統管理員可見的部分工作", ko: "드라이버, 브라우저 확장 및 관리자만 볼 수 있는 일부 작업", uk: "Драйвери, розширення браузера й частина завдань, видимих лише адміністратору", id: "Driver, add-on browser, dan beberapa tugas yang hanya terlihat oleh administrator").into(), String::new()),
+        Row::Info(if *whole && crate::rows::topbar_installed() { t!("Драйверы и расширения браузера", "Drivers and browser add-ons", ja: "ドライバーとブラウザーの拡張機能", pt: "Drivers e complementos do navegador", zh: "驱动程序和浏览器扩展", es: "Controladores y complementos del navegador", de: "Treiber und Browsererweiterungen", fr: "Pilotes et extensions de navigateur", tr: "Sürücüler ve tarayıcı eklentileri", tw: "驅動程式和瀏覽器擴充功能", ko: "드라이버와 브라우저 확장", uk: "Драйвери та розширення браузера", id: "Driver dan ekstensi peramban") } else { t!("Драйверы, расширения браузера и часть задач, видимых только администратору", "Drivers, browser add-ons, and some tasks that only an administrator can see", ja: "ドライバー、ブラウザー拡張機能、管理者だけに見える一部のタスク", pt: "Drivers, extensões do navegador e algumas tarefas que só um administrador vê", zh: "驱动程序、浏览器扩展，以及仅管理员可见的部分任务", es: "Controladores, extensiones del navegador y tareas que solo ve un administrador", de: "Treiber, Browser-Erweiterungen und Aufgaben, die nur ein Administrator sieht", fr: "Pilotes, extensions du navigateur et tâches visibles par un administrateur seulement", tr: "Sürücüler, tarayıcı eklentileri ve yalnızca yöneticinin görebildiği görevler", tw: "驅動程式、瀏覽器擴充功能，以及僅系統管理員可見的部分工作", ko: "드라이버, 브라우저 확장 및 관리자만 볼 수 있는 일부 작업", uk: "Драйвери, розширення браузера й частина завдань, видимих лише адміністратору", id: "Driver, add-on browser, dan beberapa tugas yang hanya terlihat oleh administrator") }.into(), String::new()),
         Row::Info(t!("Это не антивирус: хорошо спрятанный вирус может сюда не попасть", "This is no antivirus: a well hidden virus may not appear here", ja: "ウイルス対策ではありません。巧妙に隠れたウイルスは表示されないことがあります", pt: "Isto não é um antivírus: um vírus bem escondido pode não aparecer", zh: "这不是杀毒软件：隐藏很深的病毒可能不会显示", es: "Esto no es un antivirus: un virus bien oculto puede no aparecer", de: "Das ist kein Virenschutz: gut versteckte Viren können fehlen", fr: "Ce n’est pas un antivirus : un virus bien caché peut ne pas apparaître", tr: "Bu bir antivirüs değildir: iyi gizlenmiş bir virüs görünmeyebilir", tw: "這不是防毒軟體：隱藏很深的病毒可能不會顯示", ko: "백신이 아닙니다. 잘 숨은 바이러스는 나타나지 않을 수 있습니다", uk: "Це не антивірус: добре захований вірус може сюди не потрапити", id: "Ini bukan antivirus: virus yang bersembunyi dengan baik mungkin tidak muncul di sini").into(), String::new()),
     ]);
     out

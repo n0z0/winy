@@ -54,10 +54,39 @@ pub fn lines(list: &str) -> HashSet<String> {
 }
 
 /// Writes a list anew, so that it does not grow.
-pub fn keep(list: &str, ids: &HashSet<String>) {
-    let Some(p) = file(list) else { return };
+pub fn keep(list: &str, ids: &HashSet<String>) -> bool {
+    let Some(p) = file(list) else { return false };
     let _ = p.parent().map(std::fs::create_dir_all);
-    let _ = std::fs::write(p, ids.iter().map(|s| format!("{s}\n")).collect::<String>());
+    std::fs::write(p, ids.iter().map(|s| format!("{s}\n")).collect::<String>()).is_ok()
+}
+
+/// Writes a list anew when it says something else now: sorted, and in one step, so that another program never reads half of it.
+pub fn replace(list: &str, lines: impl IntoIterator<Item = String>) {
+    let Some(p) = file(list) else { return };
+    let lines: std::collections::BTreeSet<String> = lines.into_iter().collect();
+    let text: String = lines.iter().map(|s| format!("{s}\n")).collect();
+    if std::fs::read_to_string(&p).unwrap_or_default() != text {
+        let _ = crate::style::write_atomic_bytes(&p, text.as_bytes());
+    }
+}
+
+/// Puts one line on a list or takes it off.
+pub fn set(list: &str, id: &str, on: bool) -> bool {
+    let mut all = lines(list);
+    let other = if on { all.insert(id.into()) } else { all.remove(id) };
+    !other || keep(list, &all)
+}
+
+/// Indices of the ids that the list holds, each of them once; they are taken off it. None when that cannot be written: else the same
+/// came with every look.
+pub fn take(list: &str, ids: &[String]) -> Vec<usize> {
+    let mut all = lines(list);
+    let got = taken(&mut all, ids);
+    if got.is_empty() || keep(list, &all) { got } else { vec![] }
+}
+
+fn taken(all: &mut HashSet<String>, ids: &[String]) -> Vec<usize> {
+    (0..ids.len()).filter(|&i| all.remove(&ids[i])).collect()
 }
 
 /// A switch that is on unless its file is there.
@@ -74,6 +103,13 @@ pub fn set_on(off_file: &str, on: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_asked_for_is_taken_once() {
+        let mut all: HashSet<String> = ["a", "b"].map(String::from).into();
+        assert_eq!(taken(&mut all, &["c", "b", "b"].map(String::from)), [1]);
+        assert_eq!(all, ["a".to_string()].into());
+    }
 
     #[test]
     fn the_first_look_takes_stock_and_later_ones_tell() {

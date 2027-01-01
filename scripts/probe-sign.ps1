@@ -13,13 +13,13 @@ public static class V {
 }
 '@
 # 1. an unsigned program with the certificate table of a signed one; a signed one changed afterwards; one cut short; the originals
-function Dir($b) { $pe = [BitConverter]::ToInt32($b, 0x3c); $opt = $pe + 24; $opt + $(if ([BitConverter]::ToUInt16($b, $opt) -eq 0x20b) { 112 } else { 96 }) + 32 }
+function CertAt($b) { $pe = [BitConverter]::ToInt32($b, 0x3c); $opt = $pe + 24; $opt + $(if ([BitConverter]::ToUInt16($b, $opt) -eq 0x20b) { 112 } else { 96 }) + 32 }
 $signed = (Get-Command pwsh).Source
 $plain = "$tmp\plain.exe"; Invoke-WebRequest 'https://github.com/n0z0/winy/releases/latest/download/Winy.exe' -OutFile $plain -UseBasicParsing
-$s = [IO.File]::ReadAllBytes($signed); $at = Dir $s; $from = [BitConverter]::ToInt32($s, $at); $size = [BitConverter]::ToInt32($s, $at + 4)
+$s = [IO.File]::ReadAllBytes($signed); $at = CertAt $s; $from = [BitConverter]::ToInt32($s, $at); $size = [BitConverter]::ToInt32($s, $at + 4)
 $u = [IO.File]::ReadAllBytes($plain); $pad = (8 - $u.Length % 8) % 8
 $copied = New-Object byte[] ($u.Length + $pad + $size); [Array]::Copy($u, $copied, $u.Length); [Array]::Copy($s, $from, $copied, $u.Length + $pad, $size)
-$d = Dir $u; [BitConverter]::GetBytes([int]($u.Length + $pad)).CopyTo($copied, $d); [BitConverter]::GetBytes($size).CopyTo($copied, $d + 4)
+$d = CertAt $u; [BitConverter]::GetBytes([int]($u.Length + $pad)).CopyTo($copied, $d); [BitConverter]::GetBytes($size).CopyTo($copied, $d + 4)
 [IO.File]::WriteAllBytes("$tmp\copied.exe", $copied)
 $changed = $s.Clone(); $changed[$from - 64] = $changed[$from - 64] -bxor 1; [IO.File]::WriteAllBytes("$tmp\changed.exe", $changed)
 [IO.File]::WriteAllBytes("$tmp\cut.exe", $s[0..($from + $size / 2)])
@@ -32,6 +32,7 @@ Write-Host "::notice title=signatures::$($said -join '%0A')"
 $mp = Get-MpComputerStatus -ErrorAction SilentlyContinue
 $said = @("service $((Get-Service WinDefend -ErrorAction SilentlyContinue).Status), real time $($mp.RealTimeProtectionEnabled), tamper $($mp.IsTamperProtected), mode $($mp.AMRunningMode)")
 Add-MpPreference -ExclusionPath "$tmp\out" -ExclusionProcess 'addinprocess.exe' -ExclusionExtension '.abc' -ErrorAction SilentlyContinue; $said += "added: $?"
+Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction SilentlyContinue; Start-Sleep 5; $mp = Get-MpComputerStatus -ErrorAction SilentlyContinue; $said += "switched on: real time $($mp.RealTimeProtectionEnabled), mode $($mp.AMRunningMode)"
 $p = Get-MpPreference -ErrorAction SilentlyContinue; $said += "Get-MpPreference: paths $($p.ExclusionPath -join ';') processes $($p.ExclusionProcess -join ';') types $($p.ExclusionExtension -join ';')"
 foreach ($k in 'Paths', 'Processes', 'Extensions') { $said += "registry ${k}: $(try { (Get-Item "HKLM:\SOFTWARE\Microsoft\Windows Defender\Exclusions\$k" -ErrorAction Stop).GetValueNames() -join ';' } catch { $_.Exception.Message })" }
 Write-Host "::notice title=exclusions, administrator::$($said -join '%0A')"
@@ -51,6 +52,6 @@ try { $o += "registry: $((Get-Item 'HKLM:\SOFTWARE\Microsoft\Windows Defender\Ex
 $o -join '%0A' | Set-Content C:\Users\Public\answer.txt
 '@
 Set-Content C:\Users\Public\ask.ps1 $ask
-Start-Process runas.exe '/trustlevel:0x20000 "powershell -NoProfile -ExecutionPolicy Bypass -File C:\Users\Public\ask.ps1"' -Wait
-for ($i = 0; $i -lt 30 -and -not (Test-Path C:\Users\Public\answer.txt); $i++) { Start-Sleep 1 }; Start-Sleep 1
+Start-Process runas.exe '/trustlevel:0x20000 "powershell -NoProfile -ExecutionPolicy Bypass -File C:\Users\Public\ask.ps1"' 
+for ($i = 0; $i -lt 60 -and -not (Test-Path C:\Users\Public\answer.txt); $i++) { Start-Sleep 1 }; Start-Sleep 1
 Write-Host "::notice title=without rights::$(Get-Content C:\Users\Public\answer.txt -Raw -ErrorAction SilentlyContinue)"

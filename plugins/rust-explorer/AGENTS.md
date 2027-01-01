@@ -55,3 +55,6 @@ The file manager, Recycle Bin and desktop. `main.rs` wires modules, re-exports s
 | `zipx/` | Our own ZIP engine (`mod.rs`, `huffman.rs`, `deflate.rs`, `inflate.rs`, `write.rs`, `read.rs`, `unpack.rs`; `zone.rs` passes the mark of a download on to what comes out of it). |
 
 `picker/src/` holds the file-only Open dialog: `lib.rs` (public API, `View`, `run`, `open`), `window.rs` (window procedure, layout, controls, navigation, shortcuts), `listing.rs`, `paint.rs` and `main.rs`.
+
+A menu or a message that comes after a wait asks `sh::elsewhere()` first: a menu that opens while another program is in front stays over it, and no key
+and no click elsewhere ends it. `scripts/test-menu.ps1` tries that.

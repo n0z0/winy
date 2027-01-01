@@ -64,11 +64,16 @@ function Who {
     @{ name = $n; text = "'$([F]::Title($f))' $([F]::Class($f)) of $n, to be seen: $see"; other = [bool]($see -and $n -and $n -notmatch '^(winy|topbar|reshell|oxid-settings|plugin-launcher)') }
 }
 # the search of Windows 11 gives the front to nobody who asks for it: it goes with Escape
-function Away { if ((Who).name -in 'SearchHost', 'StartMenuExperienceHost', 'ShellExperienceHost') { [F]::Key(0, 0x1B); Start-Sleep 1 } }
+function Away {
+    $now = Who; if (-not $now.other) { return }
+    if ($now.name -in 'SearchHost', 'StartMenuExperienceHost', 'ShellExperienceHost') { [F]::Key(0, 0x1B) } else { $null = [F]::ShowWindow([F]::GetForegroundWindow(), 6) }
+    Start-Sleep 1
+}
 
 # F11 with the bar at that edge: whether each step is right, and what was seen
 function Try-Edge($side) {
-    function Is($ok, $text) { @{ ok = [bool]$ok; text = "$side, $text" + $(if (-not $ok) { " [in front: $((Who).text)]" }) } }
+    # $over: this step is wrong also when another program comes over the window, and then the bar is right to come
+    function Is($ok, $text, $over) { $now = if ($ok) { @{ text = ''; other = $false } } else { Who }; @{ ok = [bool]$ok; text = "$side, $text" + $(if (-not $ok) { " [in front: $($now.text)]" }); again = [bool]($over -and $now.other) } }
     Close-All; Set-Content "$shared\side.txt" $side -NoNewline -Encoding ascii
     Is (Until 15 { Bar $side }) "the bar is there: $(Names $side)"
     foreach ($max in $false, $true) {
@@ -78,32 +83,24 @@ function Try-Edge($side) {
         $h = [F]::Windows('RustExplorer')[0]; $null = [F]::ShowWindow($h, 9); $null = [F]::MoveWindow($h, 100, 100, 800, 500, $true); Start-Sleep 1
         $null = [F]::Click($h, 600, 450); if ($max) { $null = [F]::ShowWindow($h, 3) }; Start-Sleep 2; $was = [F]::Place($h)
         $no = Press $h 0 0x7A; $ok = Until 5 { Whole $h $side }
-        Is ($ok -and [F]::Place($h) -eq "0,0,$wide,$high") "F11 ${as}: $(Names $side) at the edge, the window at $([F]::Place($h))$no"
+        Is ($ok -and [F]::Place($h) -eq "0,0,$wide,$high") "F11 ${as}: $(Names $side) at the edge, the window at $([F]::Place($h))$no" $true
         $hit = [F]::Click($h, 100, 22); $null = Until 4 { [F]::Title($h) -eq $a }; Start-Sleep 2
-        Is ($hit -and [F]::Title($h) -eq $a -and (Whole $h $side)) "a click on the other tab: '$([F]::Title($h))', $(Names $side) at the edge"
+        Is ($hit -and [F]::Title($h) -eq $a -and (Whole $h $side)) "a click on the other tab: '$([F]::Title($h))', $(Names $side) at the edge" $true
         if (-not $max) {
-            $null = [F]::Click($h, 260, 22); $null = Until 4 { [F]::Title($h) -eq $b }; $by = ''
-            foreach ($try in 1..3) {
-                $null = [F]::Click($h, 600, 450); $no = (Press $h 0x11 0x41) + (Press $h 0x10 0x2E)
-                $asked = Until 5 { [F]::Class([F]::GetForegroundWindow()) -eq '#32770' }; $box = [F]::GetForegroundWindow(); Start-Sleep 4; $seen = Names $side; $still = Whole $h $side; $now = Who
-                if ($still -or -not $asked -or -not $now.other -or $try -eq 3) { break }
-                # another program came to the front meanwhile, and for it the bar has to come: No, and asked anew
-                $by += "; try ${try}: $($now.text) came to the front"; Away
-                if (Press $box 0 0x0D) { break } # not to be had back: the question stays open for the steps below
-                $null = Until 5 { [F]::GetForegroundWindow() -eq $h }; $null = Until 5 { Whole $h $side }
-            }
-            Is ($asked -and $still) "while it asks whether to delete ($asked, '$([F]::Title($box))' $([F]::Class($box))): $seen at the edge$no$by"
+            $null = [F]::Click($h, 260, 22); $null = Until 4 { [F]::Title($h) -eq $b }; $null = [F]::Click($h, 600, 450); $no = (Press $h 0x11 0x41) + (Press $h 0x10 0x2E)
+            $asked = Until 5 { [F]::Class([F]::GetForegroundWindow()) -eq '#32770' }; $box = [F]::GetForegroundWindow(); Start-Sleep 4; $seen = Names $side; $still = Whole $h $side
+            Is ($asked -and $still) "while it asks whether to delete ($asked, '$([F]::Title($box))' $([F]::Class($box))): $seen at the edge$no" $true
             $p = Start-Process "$env:windir\System32\charmap.exe" -PassThru; $null = Until 10 { $p.Refresh(); $p.MainWindowHandle -ne 0 -and [F]::GetForegroundWindow() -eq $p.MainWindowHandle }
             $null = Front $p.MainWindowHandle
             Is (Until 8 { Bar $side }) "another program in front ($([F]::Title([F]::GetForegroundWindow()))): $(Names $side) at the edge"
             Stop-Process $p -Force; Start-Sleep 1; if ($asked) { $null = Front $box }; $ok = Until 5 { Whole $h $side }
-            Is ($asked -and $ok) "back at the question ($([F]::Class([F]::GetForegroundWindow()))): $(Names $side) at the edge"
+            Is ($asked -and $ok) "back at the question ($([F]::Class([F]::GetForegroundWindow()))): $(Names $side) at the edge" $true
             if ($asked) { $null = Press $box 0 0x0D } # No
             $null = Until 5 { [F]::GetForegroundWindow() -eq $h }; Start-Sleep 2; $now = Who; if ($now.other) { Away; $null = Front $h }; $null = [F]::Click($h, 600, 450)
-            Is (Until 5 { Whole $h $side }) "back in the window: $(Names $side) at the edge$(if ($now.other) { "; before that $($now.text) was in front" })"
+            Is (Until 5 { Whole $h $side }) "back in the window: $(Names $side) at the edge$(if ($now.other) { "; before that $($now.text) was in front" })" $true
         }
         $no = Press $h 0 0x7A; $ok = Until 5 { Bar $side }; Start-Sleep 2
-        Is ($ok -and (Bar $side) -and [F]::Place($h) -eq $was) "F11 again: $(Names $side) at the edge, the window at $([F]::Place($h)), before $was$no"
+        Is ($ok -and (Bar $side) -and [F]::Place($h) -eq $was) "F11 again: $(Names $side) at the edge, the window at $([F]::Place($h)), before $was$no" ([bool]$no)
         Close-All
     }
 }
@@ -124,7 +121,17 @@ foreach ($f in @("$pf\topbar\topbar.exe", 'topbar.exe'), @($exe, 'winy-explorer.
 }
 Start-Sleep 8
 Check ([bool](Get-Process topbar -ErrorAction SilentlyContinue)) 'the new bar runs'
-$seen = @(Try-All); foreach ($r in $seen) { Check $r.ok $r.text }
+$seen = @()
+foreach ($side in 'bottom', 'top') {
+    foreach ($try in 1..3) {
+        $round = @(Try-Edge $side); $wrong = @($round | Where-Object { -not $_.ok })
+        if (-not $wrong.Count -or $try -eq 3 -or -not $wrong[0].again) { break }
+        # these machines open a terminal or the search of Windows by themselves: all of this side once more, without that window
+        Write-Host "::warning title=full screen, once more::$($wrong[0].text)"; Away
+    }
+    $seen += $round
+}
+foreach ($r in $seen) { Check $r.ok $r.text }
 Check ($seen.Count -eq 22) "all of it was tried: $($seen.Count)"
 Write-Host "::notice title=full screen now::$($seen.text -join '%0A')"
 Finish 'full screen'

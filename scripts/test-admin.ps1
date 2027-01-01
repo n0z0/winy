@@ -115,7 +115,7 @@ $all = [ordered]@{
     'regedit, Enter' = Ask 'regedit' 'regedit' $one
     'regedit, Ctrl+Shift+Enter' = Ask 'regedit' 'regedit' $admin
     'regedit, second line, after that' = Ask 'regedit' 'regedit' $second -Menu
-    'cmd, second line' = Ask 'cmd' 'cmd' $second -Menu
+    'msconfig, second line' = Ask 'msconfig' 'msconfig' $second -Menu
     'services.msc, second line' = Ask 'services.msc' 'mmc' $second -Menu
     'Character Map, second line' = Ask 'Character Map' 'charmap' $second -Menu
 }

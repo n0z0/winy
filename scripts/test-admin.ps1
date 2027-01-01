@@ -91,7 +91,7 @@ function Ask($text, $process, $keys, [switch]$Menu) {
         Clear-Way; $null = [A]::SetCursorPos(2, 2) # a card that grows under the pointer selects the row there
         if (-not [A]::Windows('rs_launcher').Count) { [A]::Keys(0x12, 0x20) } # Alt+Space
         if (-not (Until 4 { Card })) { $steps += "not in front: $(Front), card $([A]::Windows('rs_launcher').Count), Alt+Space taken $([A]::Taken())"; continue }
-        Start-Sleep 1; $h = [A]::Windows('rs_launcher')[0]
+        Start-Sleep 1; $h = @([A]::Windows('rs_launcher'))[0]; if (-not $h) { $steps += "went away: $(Front)"; continue } # with a window that came over it
         if (Card) { [A]::Keys(0x11, 0x41); [A]::Keys(0x08) } # what was typed before
         foreach ($c in $text.ToCharArray()) { $null = [A]::PostMessage($h, 0x102, [IntPtr][int]$c, [IntPtr]::Zero); Start-Sleep -Milliseconds 30 }
         Start-Sleep 3; $r = [A]::Rect($h)

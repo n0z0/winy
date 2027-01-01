@@ -12,10 +12,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-11-arm, script: probe-desk.ps1, build: 53185673669, copy: 1 }
-          - { os: windows-11-arm, script: probe-desk.ps1, build: 53156688080, copy: 1 }
-          - { os: windows-latest, script: probe-desk.ps1, build: 53185673669, copy: 1 }
-          - { os: windows-latest, script: probe-desk.ps1, build: 53156688080, copy: 1 }
+          - { os: windows-11-arm, script: test-admin.ps1, build: 53190682998, copy: 1 }
+          - { os: windows-11-arm, script: test-admin.ps1, build: 53190682998, copy: 2 }
+          - { os: windows-11-arm, script: test-menu.ps1, build: 53190682998, copy: 1 }
+          - { os: windows-11-arm, script: test-menu.ps1, build: 53190682998, copy: 2 }
+          - { os: windows-latest, script: test-admin.ps1, build: 53190682998, copy: 1 }
+          - { os: windows-latest, script: test-admin.ps1, build: 53190682998, copy: 2 }
+          - { os: windows-latest, script: test-menu.ps1, build: 53190682998, copy: 1 }
+          - { os: windows-latest, script: test-menu.ps1, build: 53190682998, copy: 2 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:

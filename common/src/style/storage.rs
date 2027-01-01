@@ -151,7 +151,8 @@ pub(super) fn write_file_in(dir: Option<&Path>, name: &str, text: &str) -> io::R
     match res {
         Ok(()) => Ok(()),
         // Non-elevated settings apps may have ACL write access to an existing shared file without directory-create permission.
-        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => std::fs::write(&target, text),
+        // With administrator rights never: this way in follows a link that stands in place of the file.
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied && !crate::launch::elevated() => std::fs::write(&target, text),
         Err(e) => Err(e),
     }
 }

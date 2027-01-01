@@ -117,6 +117,7 @@ jobs:
           - { name: Explorer is replaced, run: scripts\test-replaced.ps1 }
           - { name: Explorer is replaced in Windows 11, run: scripts\test-replaced.ps1, os: windows-11-arm }
           - { name: removing the apps of Windows 11, run: scripts\test-purge.ps1, os: windows-11-arm }
+          - { name: the cleaner, run: scripts\test-cleaner.ps1 }
           - { name: go back to an earlier version, run: scripts\test-reissue.ps1 }
     runs-on: ${{ matrix.os || 'windows-latest' }}
     timeout-minutes: 20

@@ -73,13 +73,13 @@ pub(crate) fn change(index: usize, op: usize) {
         }
         order.swap(index, target);
     }
-    if as_user::write(path(), encode(&order)).is_ok() {
+    if winy_common::as_user::write(path(), encode(&order)).is_ok() {
         *ORDER.lock().unwrap() = order;
     }
 }
 
 pub(crate) fn reset() {
-    let _ = as_user::remove(path());
+    let _ = winy_common::as_user::remove(path());
     *ORDER.lock().unwrap() = parse("");
 }
 

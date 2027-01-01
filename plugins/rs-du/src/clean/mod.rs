@@ -5,6 +5,7 @@
 // shortcuts: Windows.old/SoftwareDistribution may need ownership rights (reported as "partly kept");
 // leftovers of uninstalled programs in AppData are not detected; no restore point is created (quarantine instead).
 use crate::*;
+use winy_common::{as_user, launch};
 use std::{cmp::Reverse, time::{Duration, SystemTime, UNIX_EPOCH}};
 use windows_sys::Win32::System::Console::{ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode, GetStdHandle, STD_OUTPUT_HANDLE, SetConsoleMode};
 
@@ -40,6 +41,14 @@ fn idle(p: &Path, days: u64) -> bool {
 pub(super) fn subdirs(base: &Path, pred: impl Fn(&str) -> bool) -> Vec<PathBuf> {
     fs::read_dir(base).into_iter().flatten().flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()) && pred(&e.file_name().to_string_lossy())).map(|e| e.path()).collect()
+}
+
+/// Only administrators can empty these: the folders of Windows, of all accounts, and the ones it keeps at the top of a drive.
+fn of_windows(p: &Path) -> bool {
+    let (windows, data) = (launch::windows_dir(), launch::program_data_dir());
+    let p = p.to_string_lossy().to_lowercase().replace('/', "\\");
+    let top = p.split('\\').nth(1).unwrap_or("");
+    top == "$recycle.bin" || top == "windows.old" || [windows, data].iter().any(|d| p.strip_prefix(&d.to_lowercase()).is_some_and(|r| r.is_empty() || r.starts_with('\\')))
 }
 
 /// The known places. Paths that do not exist are dropped later, so rules for software you do not have cost nothing.
@@ -233,8 +242,7 @@ pub fn clean(recs: &HashMap<u32, Rec>, tot: &HashMap<u32, u64>, drive: char, app
 
     purge(drive, false);
     let log = env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("rs-du")).unwrap_or_default();
-    let _ = fs::create_dir_all(&log);
-    if !linked(&log) && let Ok(mut f) = fs::File::create(log.join("clean-log.txt")) {
+    if let Ok(mut f) = as_user::as_the_user(|| fs::create_dir_all(&log).and_then(|()| fs::File::create(log.join("clean-log.txt")))) {
         for (i, _) in items.iter().zip(&sel).filter(|(_, s)| **s) { for p in &i.paths { let _ = writeln!(f, "{}\t{}", i.bytes, p.display()); } }
     }
     let (stamp, mut seq, mut freed, mut held) = (now(), 0, 0u64, 0u64);
@@ -254,8 +262,10 @@ pub fn clean(recs: &HashMap<u32, Rec>, tot: &HashMap<u32, u64>, drive: char, app
             if linked(p) { continue; } // again: the answer above may have taken minutes
             match i.how {
                 How::Components | How::Hibernation => {}
-                How::Wipe => wipe(p, i.min_age),
-                How::Remove => remove(p),
+                How::Wipe if of_windows(p) => wipe(p, i.min_age),
+                How::Remove if of_windows(p) => remove(p),
+                // the folders of the person, with the rights of the person: what is put there while this runs leads nowhere else
+                How::Wipe | How::Remove => { let _ = as_user::as_the_user(|| { if i.how == How::Wipe { wipe(p, i.min_age) } else { remove(p) }; Ok(()) }); }
                 How::Quarantine => { seq += 1; if !quarantine(p, stamp, seq) { println!("{}", tf!("не удалось убрать: {}", "could not remove: {}", ja: "削除できませんでした: {}", pt: "não foi possível remover: {}", zh: "无法移除：{}", es: "no se pudo eliminar: {}", de: "konnte nicht entfernt werden: {}", fr: "impossible de supprimer : {}", tr: "kaldırılamadı: {}", tw: "無法移除：{}", uk: "не вдалося прибрати: {}", p.display())); } }
             }
         }
@@ -303,6 +313,17 @@ mod tests {
         let win = env::var("SystemRoot").unwrap().chars().next().unwrap();
         assert!(system_items(win).iter().all(|i| i.risk == Risk::Ask) && !system_items(win).is_empty());
         assert!(system_items(if win.eq_ignore_ascii_case(&'Z') { 'Y' } else { 'Z' }).is_empty());
+    }
+
+    #[test]
+    fn what_belongs_to_windows() {
+        let windows = launch::windows_dir();
+        for p in [windows.clone(), format!(r"{windows}\Temp"), windows.to_uppercase() + "/SoftwareDistribution/Download", r"D:\$Recycle.Bin".into(), r"C:\Windows.old".into(), launch::program_data_dir() + r"\Microsoft\Windows\WER"] {
+            assert!(of_windows(Path::new(&p)), "{p}");
+        }
+        for p in [r"C:\Users\a\AppData\Local\Temp", r"C:\WindowsApps\x", r"C:\src\windows.old", r"D:\a\target"] {
+            assert!(!of_windows(Path::new(p)), "{p}");
+        }
     }
 
     #[test]

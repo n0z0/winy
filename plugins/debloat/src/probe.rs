@@ -54,7 +54,7 @@ pub(crate) fn reg_set(key: &str, value: &str, data: u32) -> bool {
 
 /// The undo files. Only administrators write here (`apply::prepare`).
 pub(crate) fn data_dir() -> PathBuf {
-    PathBuf::from(env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into())).join("winy-debloat")
+    PathBuf::from(winy_common::launch::program_data_dir()).join("winy-debloat")
 }
 
 pub(crate) fn undo_path(g: Group) -> PathBuf {

@@ -95,8 +95,8 @@ fn apply(od: bool, edge: bool, progress: bool, resume: bool) -> Result<(), Strin
     if resume && lock.is_none() {
         return Ok(()); // the other one goes on
     }
-    let dir = PathBuf::from(env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into())).join("winy-purge");
-    fs::create_dir_all(&dir).map_err(|e| tf!("{0}: {1} (нужны права администратора)", "{0}: {1} (run as admin)", ja: "{0}: {1} (管理者として実行してください)", pt: "{0}: {1} (execute como admin)", zh: "{0}: {1}（请以管理员身份运行）", es: "{0}: {1} (ejecuta como administrador)", de: "{0}: {1} (als Administrator ausführen)", fr: "{0} : {1} (exécutez en tant qu’administrateur)", tr: "{0}: {1} (yönetici olarak aç)", tw: "{0}: {1}（請以系統管理員身分執行）", uk: "{0}: {1} (потрібні права адміністратора)", dir.display(), e))?;
+    let dir = PathBuf::from(winy_common::launch::program_data_dir()).join("winy-purge");
+    winy_common::admin_dir::secure(&dir).map_err(|e| tf!("{0}: {1} (нужны права администратора)", "{0}: {1} (run as admin)", ja: "{0}: {1} (管理者として実行してください)", pt: "{0}: {1} (execute como admin)", zh: "{0}: {1}（请以管理员身份运行）", es: "{0}: {1} (ejecuta como administrador)", de: "{0}: {1} (als Administrator ausführen)", fr: "{0} : {1} (exécutez en tant qu’administrateur)", tr: "{0}: {1} (yönetici olarak aç)", tw: "{0}: {1}（請以系統管理員身分執行）", uk: "{0}: {1} (потрібні права адміністратора)", dir.display(), e))?;
     let removed = fs::read_to_string(dir.join("removed.txt")).unwrap_or_default();
     let mut rest = if resume {
         let Some(rest) = unfinished(&removed) else { return Ok(()) };

@@ -41,9 +41,10 @@ parts of Windows. Each program is its own exe; none of them links to another. Th
    install function, then deletes the folder. Only a cargo `target\release` build reads a `payload\` folder in the repository (two levels up); a `payload\` folder next to the installer is ignored.
 3. Every system change goes through the journal (`src/install/journal.rs`, format in `common/src/journal.rs`): the old value is
    written to `%ProgramFiles%\Winy\journal\<plugin>.txt` first, and uninstall replays it. Failed first installs roll back at once.
-4. Updates: a SYSTEM scheduled task runs `Winy.exe autoupdate watch` every hour (one check, then it exits). It reads the signed manifest of the latest GitHub release, Where the installed copy cannot reach GitHub, `install.ps1` downloads the release and runs `Winy.exe autoupdate take` (`src/update/take.rs`, tested by `scripts/test-stuck.ps1`).
+4. Updates: a SYSTEM scheduled task runs `Winy.exe autoupdate watch` every hour (one check, then it exits). It reads the signed manifest of the latest GitHub release,
    downloads only changed exes, and swaps each in by renaming the running one to `.old` (`src/update/`). The signing public key
-   is `update-key.pub`. While it works it writes `%ProgramData%\Winy\update-progress.txt` (`src/update/tell.rs`, format in
+   is `update-key.pub`. Where the installed copy cannot reach GitHub, `install.ps1` downloads the release and runs `Winy.exe autoupdate take` (`src/update/take.rs`, tested by `scripts/test-stuck.ps1`).
+   While it works it writes `%ProgramData%\plugin-launcher\update-progress.txt` (`src/update/tell.rs`, format in
    `common/src/install/progress.rs`); the status window (`src/notify_ui/status.rs`) and the bar read it.
    The bar's mark (`plugins/topbar/src/updates.rs`) runs `autoupdate all`: update, then start what runs an old version again (tested by `scripts/test-update-mark.ps1`).
    Afterwards it runs `purge.exe --resume` (`src/update/leftover.rs`): a "Remove apps" that was cut off goes on, for the apps on its list only.

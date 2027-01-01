@@ -155,7 +155,7 @@ pub(super) fn trace(what: &str, t0: std::time::Instant, w: i32, h: i32) {
     static F: OnceLock<Option<String>> = OnceLock::new();
     if let Some(f) = F.get_or_init(|| std::env::var("WINY_GLASS_TRACE").ok()) {
         use std::io::Write;
-        if let Ok(mut o) = as_user::as_the_user(|| std::fs::OpenOptions::new().create(true).append(true).open(f)) {
+        if let Ok(mut o) = winy_common::as_user::as_the_user(|| std::fs::OpenOptions::new().create(true).append(true).open(f)) {
             let _ = writeln!(o, "[{:>7.1}] {what} {w}x{h} {:.1} ms", since_start(), t0.elapsed().as_secs_f32() * 1000.0);
         }
     }
@@ -172,7 +172,7 @@ pub(crate) fn note(what: &str) {
     static F: OnceLock<Option<String>> = OnceLock::new();
     if let Some(f) = F.get_or_init(|| std::env::var("WINY_GLASS_TRACE").ok()) {
         use std::io::Write;
-        if let Ok(mut o) = as_user::as_the_user(|| std::fs::OpenOptions::new().create(true).append(true).open(f)) {
+        if let Ok(mut o) = winy_common::as_user::as_the_user(|| std::fs::OpenOptions::new().create(true).append(true).open(f)) {
             let _ = writeln!(o, "[{:>7.1}] {what}", since_start());
         }
     }

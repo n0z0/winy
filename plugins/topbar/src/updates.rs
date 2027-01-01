@@ -21,7 +21,7 @@ static SAID: Mutex<Option<String>> = Mutex::new(None);
 static NOW: Mutex<Option<(String, Status)>> = Mutex::new(None);
 
 thread_local! {
-    static STAMP: Cell<Option<[Option<SystemTime>; 2]>> = const { Cell::new(None) };
+    static STAMP: Cell<Option<[Option<SystemTime>; 4]>> = const { Cell::new(None) };
     /// What the mark on the bar shows.
     static SHOWN: RefCell<Option<Status>> = const { RefCell::new(None) };
 }
@@ -35,7 +35,7 @@ fn waits(s: &Status) -> bool {
     matches!(s, Status::Updating(_) | Status::Restart(_) | Status::Available(_))
 }
 
-/// Every few seconds: the dates of two small files. Only when one is new, or while the mark is up (a program may have been closed),
+/// Every few seconds: the dates of four small files. Only when one is new, or while the mark is up (a program may have been closed),
 /// it looks at what is running, on a thread.
 pub(crate) fn poll(bar: HWND) {
     let stamp = Some(install::state_stamp());

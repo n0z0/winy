@@ -103,6 +103,7 @@ fn machine() -> Result<Vec<String>, String> {
 }
 
 pub(crate) fn keep() -> Result<(), String> {
+    prepare(&data_dir())?; // before anything in there is read: this runs as SYSTEM
     // before the first --apply, or after --undo, there is nothing to keep
     if !undo_path(Group::Base).is_file() {
         if !samples::wanted() {
@@ -110,7 +111,6 @@ pub(crate) fn keep() -> Result<(), String> {
         }
         return Ok(());
     }
-    prepare(&data_dir())?;
     match samples::follow_policy() {
         Some(true) => println!("@samples off"),
         Some(false) => println!("@samples as before"),

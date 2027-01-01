@@ -23,6 +23,7 @@ Use it with `#[macro_use] extern crate winy_common;` at the crate root.
 | `shortcuts/` | centralized keyboard shortcut registry (`%APPDATA%\Winy\shortcuts.txt`), `get`/`cached`/`reload`, conflict checks (`mod.rs`, `catalog.rs`, `store.rs`). Guide: `docs/agents/shortcuts.md` |
 | `install/`, `store/` | Winy install/update/stale-copy helpers (`install/{mod,updates,stale}.rs`) and Store package index/install (`store/{mod,index,install}.rs`) |
 | `reg.rs`, `startup.rs`, `svc.rs`, `proc.rs` | registry, Run/StartupApproved helpers, services, processes without starting `reg.exe` / `sc.exe` / PowerShell |
+| `admin_dir.rs` | folders in `%ProgramData%` that only administrators may write to: for what SYSTEM writes or an elevated program obeys |
 | `as_user.rs` | files in the folders of the user, written by a program with administrator rights with the rights of the user |
 | `journal.rs` | format of the installer's change journal (old value first); pure, with tests |
 | `mft.rs`, `mft_walk.rs`, `mft_runs.rs` | NTFS MFT reader and data-run decoding, directory-walk fallback for ReFS/other file systems (rust-search, wiztree, rs-du) |

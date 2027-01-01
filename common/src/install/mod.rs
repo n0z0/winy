@@ -6,6 +6,7 @@ use std::{
 };
 
 mod ask;
+mod kept;
 mod policy;
 mod progress;
 mod reach;
@@ -15,6 +16,7 @@ mod stale;
 mod updates;
 
 pub use ask::{agrees, arguments, arguments_of, has_work, opens_again};
+pub use kept::{read_update_state, write_update_state};
 pub use policy::{POLICY_KEY, updates_required, updates_required_text};
 pub use progress::{
     Phase, Status, UpdateProgress, has_status, line_of, now_secs, open_update_page, read_update_progress, state, state_stamp, status_line,
@@ -106,44 +108,6 @@ pub fn autoupdate_enabled() -> bool {
 /// Defaults to `false` so existing `Auto-update` behavior stays unchanged unless the user explicitly enables notify-only.
 pub fn notify_only_enabled() -> bool {
     !updates_required() && crate::reg::get_dword(ARP_KEY, "AutoUpdateNotifyOnly") == Some(1)
-}
-
-/// `%ProgramData%\Winy\update-state.txt` (world-readable status written by `Winy.exe autoupdate`).
-pub fn update_state_file() -> PathBuf {
-    PathBuf::from(std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into()))
-        .join("Winy")
-        .join("update-state.txt")
-}
-
-/// Last recorded updater check state: `(last_check_unix_secs, latest_version_or_empty, last_result_note)`.
-pub fn read_update_state() -> (Option<u64>, Option<String>, String) {
-    let Ok(text) = fs::read_to_string(update_state_file()) else {
-        return (None, None, String::new());
-    };
-    let (mut checked, mut latest, mut note) = (None, None, String::new());
-    for line in text.lines() {
-        if let Some(v) = line.strip_prefix("checked=") {
-            checked = v.trim().parse::<u64>().ok();
-        } else if let Some(v) = line.strip_prefix("latest=") {
-            let v = v.trim();
-            latest = (!v.is_empty()).then(|| v.to_string());
-        } else if let Some(v) = line.strip_prefix("note=") {
-            note = v.trim().to_string();
-        }
-    }
-    (checked, latest, note)
-}
-
-/// Writes the last updater check state under `%ProgramData%\Winy\update-state.txt`.
-/// Best-effort: standard users may not have write access to a SYSTEM-created folder, in which case callers keep state in memory.
-pub fn write_update_state(checked_secs: u64, latest: Option<&str>, note: &str) -> std::io::Result<()> {
-    let path = update_state_file();
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let clean_note = note.replace(['\r', '\n'], " ");
-    let body = format!("checked={checked_secs}\nlatest={}\nnote={clean_note}\n", latest.unwrap_or(""));
-    fs::write(path, body)
 }
 
 /// Localized display label for a component id (`topbar`, `rust-explorer`, ...).

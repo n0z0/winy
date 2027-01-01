@@ -46,7 +46,7 @@ fn line(l: &str) -> Option<Rem> {
 
 fn save(v: &[Rem]) {
     let s: String = v.iter().map(|r| format!("{:04}-{:02}-{:02} {:02}:{:02}|{}\n", r.at.0, r.at.1, r.at.2, r.at.3, r.at.4, r.text)).collect();
-    let _ = as_user::write(file(), s);
+    let _ = winy_common::as_user::write(file(), s);
 }
 
 fn clock(first: &str) -> Option<(i32, i32)> {

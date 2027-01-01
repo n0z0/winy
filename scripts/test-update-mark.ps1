@@ -27,7 +27,10 @@ function Until($seconds, [scriptblock]$what) { $end = (Get-Date).AddSeconds($sec
 function Click-Mark { $m = Mark; [U]::Move($m[0], $m[1]); Start-Sleep -Milliseconds 500; [U]::Click(); [U]::Move(200, 200) }
 function Calc { @(Get-CimInstance Win32_Process -Filter "Name='wintools.exe'") }
 function Bar { Get-Process topbar -ErrorAction SilentlyContinue | Sort-Object StartTime | Select-Object -Last 1 }
-function Phase { [regex]::Match("$(Get-Content "$data\update-progress.txt" -Raw -ErrorAction SilentlyContinue)", '(?m)^phase=(\w+)').Groups[1].Value }
+# the updater writes into the folder of its log, a release before that into the one of the settings
+function Kept($name) { Get-Item "$env:ProgramData\plugin-launcher\$name", "$data\$name" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 }
+function Told { $f = Kept 'update-progress.txt'; if ($f) { Get-Content $f.FullName -Raw -ErrorAction SilentlyContinue } }
+function Phase { [regex]::Match("$(Told)", '(?m)^phase=(\w+)').Groups[1].Value }
 
 Check ((Winy $new 'install', 'topbar', 'wintools', '--yes') -eq 0) "installed: $said"
 Disable-ScheduledTask 'Winy-update' | Out-Null # the hourly check must not come first
@@ -46,7 +49,7 @@ Write-Host '== a program runs the old version'
 $was = @(Calc | ForEach-Object ProcessId); $bar = (Bar).Id
 Check ($was.Count -eq 1) 'the calculator is open'
 Move-Item $tools "$tools.old1"; Copy-Item "$tools.old1" $tools; (Get-Item $tools).LastWriteTime = Get-Date
-(Get-Item "$data\update-state.txt").LastWriteTime = Get-Date # what an update writes at its end
+(Kept 'update-state.txt').LastWriteTime = Get-Date # what an update writes at its end
 Check (Until 30 { (Mark)[0] -gt 0 }) "the mark comes ($((Mark) -join ','))"
 Click-Mark
 Check (Until 40 { (Phase) -eq 'done' }) "the click started it ($(Phase))"
@@ -57,7 +60,7 @@ Check (Until 30 { (Mark)[0] -eq 0 }) 'the mark goes'
 
 Write-Host "== $latest waits"
 Get-Process Winy -ErrorAction SilentlyContinue | Stop-Process -Force # the window of before
-Set-Content "$home_\version.txt" $own -NoNewline; Remove-Item "$data\update-progress.txt" -ErrorAction SilentlyContinue
+Set-Content "$home_\version.txt" $own -NoNewline; Remove-Item "$env:ProgramData\plugin-launcher\update-progress.txt", "$data\update-progress.txt" -ErrorAction SilentlyContinue
 $p = Start-Process $exe -ArgumentList 'autoupdate', 'watch' -PassThru -WindowStyle Hidden; $null = $p.WaitForExit(60000)
 Check (Until 30 { (Mark)[0] -gt 0 }) "the mark comes ($((Mark) -join ','))"
 Start-Sleep 2; Get-Process Winy -ErrorAction SilentlyContinue | Stop-Process -Force # the popup
@@ -67,7 +70,7 @@ $window = Until 60 { [U]::FindWindow('WinyUpdateStatus', [IntPtr]::Zero) -ne [In
 Check $window 'a window tells how far it is'
 Check (Until 240 { (Phase) -in 'done', 'failed' -and (Bar) -and (Bar).Id -ne $bar }) "it ends ($(Phase)), and the bar is another one"
 Start-Sleep 5
-Check ((Phase) -eq 'done') "without a failure: $(Get-Content "$data\update-progress.txt" -Raw)"
+Check ((Phase) -eq 'done') "without a failure: $(Told)"
 Check ((Get-Content "$home_\version.txt" -Raw).Trim() -eq $latest) "installed: $(Get-Content "$home_\version.txt" -Raw)"
 Check ((Get-FileHash "$pf\topbar\topbar.exe").Hash -ne $hash) 'the file of the bar is the one of the release'
 Check ((Bar) -and (Bar).StartTime -gt (Get-Item "$pf\topbar\topbar.exe").LastWriteTime) 'the bar that runs is the new one'

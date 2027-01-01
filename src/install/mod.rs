@@ -59,24 +59,15 @@ pub(crate) fn start_lnk(name: &str) -> PathBuf {
 
 pub(crate) fn log(s: &str) {
     live_line(s);
-    let d = program_data().join("plugin-launcher");
-    // SYSTEM and admins append here: a folder another user made first must not stay theirs (a link in place of the log
-    // would send the lines anywhere). A junction is removed, not followed: its target is somebody else's folder.
-    if fs::symlink_metadata(&d).is_ok_and(|m| m.file_type().is_symlink()) {
-        let _ = fs::remove_dir(&d);
-    }
-    let _ = fs::create_dir_all(&d);
-    static LOCK: std::sync::Once = std::sync::Once::new();
-    LOCK.call_once(|| {
-        let dir = d.display().to_string();
-        let _ = run("icacls", &[&dir, "/setowner", "*S-1-5-32-544", "/Q"]);
-        let _ = run("icacls", &[&dir, "/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX", "/Q"]);
+    let d = i18n::admin_dir::winy();
+    // SYSTEM and admins append here: in a folder that another user made, a link in place of the log would send the lines anywhere
+    static CLOSED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let closed = *CLOSED.get_or_init(|| {
+        let _ = i18n::admin_dir::share(&program_data().join("Winy")); // the shared settings: nobody else may put a link there either
+        i18n::admin_dir::secure(&d).is_ok()
     });
-    let file = d.join("install.log");
-    if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
-        let _ = fs::remove_file(&file);
-    }
-    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(file) {
+    if !closed { return; }
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(d.join("install.log")) {
         let t = unsafe {
             let mut t = zeroed();
             windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t);

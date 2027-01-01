@@ -1,6 +1,6 @@
 //! What an update is doing, told by the updater (SYSTEM) to the windows of the signed-in user, and the one line about
 //! Winy's state that the bar's menu shows.
-use super::{installed_components, installed_version, parse_ver, read_update_state, stale::stale_components, update_state_file};
+use super::{installed_components, installed_version, parse_ver, read_update_state, stale::stale_components, kept};
 use crate::tf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -75,21 +75,15 @@ pub fn now_secs() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// Next to update-state.txt: written by the updater, readable by everybody.
-fn file() -> std::path::PathBuf {
-    update_state_file().with_file_name("update-progress.txt")
-}
+const FILE: &str = "update-progress.txt"; // the updater writes it, everybody reads it
 
 pub fn read_update_progress() -> Option<UpdateProgress> {
-    UpdateProgress::parse(&std::fs::read_to_string(file()).ok()?)
+    UpdateProgress::parse(&kept::newest(FILE, "at=")?)
 }
 
 pub fn write_update_progress(phase: Phase, version: &str, detail: &str) {
     let p = UpdateProgress { phase, version: version.into(), detail: detail.into(), at: now_secs() };
-    if let Some(dir) = file().parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = std::fs::write(file(), p.text());
+    let _ = kept::write(FILE, &p.text());
 }
 
 /// Winy's state in one word, most urgent first.
@@ -120,8 +114,9 @@ fn status(progress: Option<&UpdateProgress>, now: u64, stale: Vec<&'static str>,
 }
 
 /// When the updater last wrote something: as long as this is the same, `state` need not be asked again.
-pub fn state_stamp() -> [Option<SystemTime>; 2] {
-    [file(), update_state_file()].map(|f| std::fs::metadata(f).and_then(|m| m.modified()).ok())
+pub fn state_stamp() -> [Option<SystemTime>; 4] {
+    let ([a, b], [c, d]) = (kept::places(FILE), kept::places("update-state.txt"));
+    [a, b, c, d].map(|f| std::fs::metadata(f).and_then(|m| m.modified()).ok())
 }
 
 /// The installed version and how it stands. Looks at the running programs: not for the thread of a window.

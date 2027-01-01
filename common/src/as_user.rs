@@ -65,6 +65,8 @@ fn gives_rights(sid: &str) -> bool {
     sid == "S-1-5-114" || (sid.starts_with("S-1-5-21-") && matches!(last(), 498 | 512 | 516..=520 | 526 | 527))
 }
 
+pub(crate) use token::name;
+
 mod token {
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::{
@@ -109,7 +111,7 @@ mod token {
         }
     }
 
-    unsafe fn name(sid: PSID) -> String {
+    pub(crate) unsafe fn name(sid: PSID) -> String {
         unsafe {
             let mut text = null_mut();
             if ConvertSidToStringSidW(sid, &mut text) == 0 { return String::new(); }

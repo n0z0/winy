@@ -2,6 +2,7 @@
 //! program, and again at the next start. So the driver's file is written down as the program goes, and as long as that
 //! file is there the glass is drawn without Vulkan. A new driver has a file of its own: Vulkan gets another try.
 use std::{ffi::c_void, os::windows::ffi::OsStrExt, path::PathBuf, ptr::{null, null_mut}, sync::OnceLock};
+use crate::as_user;
 use windows_sys::Win32::Foundation::{CloseHandle, GENERIC_WRITE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::{CREATE_ALWAYS, CreateFileW, FILE_ATTRIBUTE_NORMAL, WriteFile};
 use windows_sys::Win32::System::Diagnostics::Debug::{EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS, SetUnhandledExceptionFilter};
@@ -14,12 +15,12 @@ static NOTE: OnceLock<Vec<u16>> = OnceLock::new(); // the note's path, made in a
 pub fn crashed() -> bool {
     let Some(base) = std::env::var_os("LOCALAPPDATA") else { return false };
     let dir = PathBuf::from(base).join("Winy");
-    let _ = std::fs::create_dir_all(&dir);
+    let _ = as_user::make_dir(&dir); // from here on a crash can give up administrator rights without allocating
     let note = dir.join("vulkan-crash.txt");
     if NOTE.set(note.as_os_str().encode_wide().chain([0]).collect()).is_ok() {
         unsafe { SetUnhandledExceptionFilter(Some(on_crash)) };
     }
-    std::fs::read(note).ok().and_then(|b| driver_in(&b)).is_some_and(|f| f.exists())
+    as_user::as_the_user(|| std::fs::read(note)).ok().and_then(|b| driver_in(&b)).is_some_and(|f| f.exists())
 }
 
 /// The driver a note names: its path in UTF-16.
@@ -33,11 +34,14 @@ unsafe extern "system" fn on_crash(info: *const EXCEPTION_POINTERS) -> i32 {
         let mut file = [0u16; 1024];
         let len = driver_at((*(*info).ExceptionRecord).ExceptionAddress, &mut file);
         if let (Some(note), 1..) = (NOTE.get(), len) {
-            let h = CreateFileW(note.as_ptr(), GENERIC_WRITE, 0, null(), CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, null_mut());
-            if h != INVALID_HANDLE_VALUE {
-                WriteFile(h, file.as_ptr().cast(), len * 2, &mut 0, null_mut());
-                CloseHandle(h);
-            }
+            let _ = as_user::as_the_user(|| {
+                let h = CreateFileW(note.as_ptr(), GENERIC_WRITE, 0, null(), CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, null_mut());
+                if h != INVALID_HANDLE_VALUE {
+                    WriteFile(h, file.as_ptr().cast(), len * 2, &mut 0, null_mut());
+                    CloseHandle(h);
+                }
+                Ok(())
+            });
         }
     }
     EXCEPTION_CONTINUE_SEARCH // Windows reports the crash and ends the program as ever

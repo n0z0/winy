@@ -1,0 +1,19 @@
+# Questions to Windows about signatures, tasks and exclusions. Nothing is built or released here.
+name: probe
+on:
+  push:
+    branches: ['probe-*']
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\probe-sign.ps1

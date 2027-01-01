@@ -115,10 +115,10 @@ function Left-Behind {
     foreach ($wait in 0, 0, 10, 20, 40, 80, 0, 0, 10, 20) { # some more than are needed: a terminal or Start may come in between
         if ($tried -eq 6) { break }
         [E]::Click(330, 450, $false); Start-Sleep 1; $list = [E]::Under(330, 145); [E]::Twice(330, 145, 820, 600, $wait); $menu = Until 3 { [E]::Windows('#32768').Count -gt 0 }; Start-Sleep 2
-        $front = [E]::Title([E]::GetForegroundWindow()); [E]::Escape(); Start-Sleep 1
+        $front = Other; [E]::Escape(); Start-Sleep 1 # mostly the window above; "Get Started" or a terminal will do as well
         $stays = [E]::Windows('#32768').Count -gt 0; if ($menu) { $came++ }; if ($stays) { $stuck++ }
-        if ($list -ne 'SysListView32' -or $front -ne 'other work') { $seen += "not counted: $list, '$front'"; [E]::Escape(); Start-Sleep 1; if (-not $stays) { continue } }
-        $tried++; $seen += "after $wait ms: menu seen $menu, in front '$front', stays $stays"
+        if ($list -ne 'SysListView32' -or -not $front) { $seen += "not counted: $list, in front '$front'"; [E]::Escape(); Start-Sleep 1; if (-not $stays) { continue } }
+        $tried++; $seen += "after $wait ms: menu seen $menu, in front $front, stays $stays"
         if ($stays) { [E]::Click(330, 450, $false); $null = Until 5 { [E]::Windows('#32768').Count -eq 0 } } # a click into the window itself ends it
         Start-Sleep 1
     }
@@ -131,4 +131,4 @@ if ([E]::Title([E]::GetForegroundWindow()) -eq 'Microsoft account') { Stop-Proce
 
 if ((Winy $new 'install', 'rust-explorer-app', '--yes') -ne 0) { throw $said }
 [E]::Window(); Start-Sleep 2
-foreach ($n in 1..2) { $left = Left-Behind; Write-Host "::notice title=another program while the menu is made, ${n}::$($left.text)" }
+foreach ($n in 1..3) { $left = Left-Behind; Write-Host "::notice title=another program while the menu is made, ${n}::$($left.text)" }

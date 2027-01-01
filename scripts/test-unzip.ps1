@@ -115,7 +115,8 @@ Write-Host '== a password'
 New-Case 'sandi'; $bytes = [IO.File]::ReadAllBytes($zip) # the mark for "encrypted" in every header
 for ($i = 0; $i -lt $bytes.Length - 10; $i++) { if ($bytes[$i] -eq 0x50 -and $bytes[$i + 1] -eq 0x4B) { if ($bytes[$i + 2] -eq 1) { $bytes[$i + 8] = $bytes[$i + 8] -bor 1 } elseif ($bytes[$i + 2] -eq 3) { $bytes[$i + 6] = $bytes[$i + 6] -bor 1 } } }
 [IO.File]::WriteAllBytes($zip, $bytes); Open-Window "`"$at`""; Menu-At 330 125; Pick $into
-$null = Until 20 { @([U]::Windows('#32770')).Count -gt 0 }; $box = @([U]::Windows('#32770') | ForEach-Object { [U]::Texts($_) }) -join ' '
+function Said { @([U]::Windows('#32770') | Where-Object { [U]::Owner($_) -eq [U]::Owner($h) } | ForEach-Object { [U]::Texts($_) }) -join ' ' } # Windows has boxes of its own
+$null = Until 20 { Said }; $box = Said
 Check ($box -match 'protected by a password') "it says why it cannot: $box"
 Check (@(Get-ChildItem $at).Count -eq 1) "and leaves nothing behind: $(Seen)"
 [U]::Key(13); Start-Sleep 1; Close-All

@@ -36,7 +36,8 @@ Write-Host '== installed'
 Check ((Winy $new 'install', 'debloat', 'wintools', '--yes') -eq 0) 'the install went through'
 Set-Content "$home_\version.txt" 'v99.0.0' -NoNewline # newer than any release: the checks here replace nothing
 foreach ($n in $bad_names) { Check (-not (Resolves $n)) "$n does not resolve" }
-foreach ($n in $good_names) { Check (Resolves $n) "$n resolves" }
+# a block stays, a lookup that was lost on the way does not: so more than one try
+foreach ($n in $good_names) { foreach ($try in 1..4) { $ok = Resolves $n; if ($ok) { break }; Write-Host "    try ${try}: no answer for $n"; Start-Sleep 5; Clear-DnsClientCache }; Check $ok "$n resolves" }
 Check (@(Get-DnsClientNrptRule | Where-Object DisplayName -eq 'Winy: telemetry of Windows').Count -eq 1) 'Windows itself lists the rule'
 $rules = @(Get-NetFirewallRule -DisplayName 'Winy: *')
 Check ($rules.Count -eq 6 -and -not ($rules | Where-Object { $_.Action -ne 'Block' -or $_.Direction -ne 'Outbound' -or $_.Enabled -ne 'True' })) "the firewall has $($rules.Count) rules that block"

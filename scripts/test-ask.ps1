@@ -19,6 +19,11 @@ public static class A {
   [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
   public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(1, 1, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(120); mouse_event(2, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(40); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
   public static void Wheel(int x, int y, int notches) { SetCursorPos(x, y); for (int i = 0; i < Math.Abs(notches); i++) { mouse_event(0x800, 0, 0, unchecked((uint)(120 * Math.Sign(notches))), IntPtr.Zero); System.Threading.Thread.Sleep(15); } }
+  [StructLayout(LayoutKind.Sequential)] struct G { public int size, flags; public IntPtr active, focus, capture, menu, move, caret; public int l, t, r, b; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref G g);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, StringBuilder s, uint flags, uint ms, out IntPtr r);
+  // what stands in the field that gets the typing
+  public static string Field() { var g = new G(); g.size = Marshal.SizeOf(g); if (!GetGUIThreadInfo(0, ref g)) return ""; var s = new StringBuilder(400); IntPtr r; SendMessageTimeout(g.focus, 0x0D, (IntPtr)400, s, 2, 2000, out r); return s.ToString(); }
   // Windows' own dialog of this program, when one is open
   public static IntPtr Dialog(int pid) { IntPtr f = IntPtr.Zero; EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) { var s = new StringBuilder(80); GetClassName(h, s, 80); if (s.ToString() == "#32770") f = h; } return true; }, IntPtr.Zero); return f; }
 }
@@ -60,10 +65,13 @@ $file = "$tmp\noticed.txt"; $d = [IntPtr]::Zero
 while ($d -eq [IntPtr]::Zero -and $y -lt $r.b - 40) { $y += 14; [A]::Click($x, $y); Start-Sleep -Milliseconds 900; $d = [A]::Dialog($p.Id) }
 Check ($d -ne [IntPtr]::Zero) 'Windows asks where to save'
 Start-Sleep 3; $null = [A]::SetForegroundWindow($d)
-[Windows.Forms.SendKeys]::SendWait("^a$file{ENTER}")
+# the first dialog of a new machine can lose letters: Enter only when the name stands there
+$typed = @()
+foreach ($try in 1..6) { [Windows.Forms.SendKeys]::SendWait("^a$file"); Start-Sleep 1; $typed += [A]::Field(); if ($typed[-1] -eq $file) { break }; Start-Sleep 1 }
+[Windows.Forms.SendKeys]::SendWait('{ENTER}')
 $end = (Get-Date).AddSeconds(15); while (-not (Test-Path $file) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 300 }
 Start-Sleep 1
-Check ((Test-Path $file) -and [IO.File]::ReadAllText($file) -eq $all) 'the file has the same text'
+Check ((Test-Path $file) -and [IO.File]::ReadAllText($file) -eq $all) "the file has the same text (typed: '$($typed -join "', '")')"
 
 # one program alone, with the hash of its file. The page has 15 lines of 52 pixels: copy, save, the day, the program, its seven
 # details, copy (the 12th), a gap, "Clear the list" and a remark

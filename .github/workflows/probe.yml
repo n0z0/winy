@@ -12,21 +12,42 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, script: probe-excl.ps1, build: 53210538155, copy: 1, load: 0 }
-          - { os: windows-latest, script: probe-excl.ps1, build: 53210538155, copy: 2, load: 0 }
-          - { os: windows-latest, script: probe-excl.ps1, build: 53210538155, copy: 3, load: 0 }
-          - { os: windows-latest, script: probe-excl.ps1, build: 53210538155, copy: 4, load: 0 }
-          - { os: windows-latest, script: probe-excl.ps1, build: 53209555141, copy: 5, load: 0 }
-          - { os: windows-latest, script: probe-excl.ps1, build: 53209555141, copy: 6, load: 0 }
-          - { os: windows-latest, script: probe-excl.ps1, build: 53209555141, copy: 7, load: 0 }
-          - { os: windows-latest, script: probe-excl.ps1, build: 53210538155, copy: 8, load: 8 }
-          - { os: windows-latest, script: probe-excl.ps1, build: 53210538155, copy: 9, load: 8 }
-          - { os: windows-latest, script: probe-excl.ps1, build: 53210538155, copy: 10, load: 8 }
-          - { os: windows-latest, script: probe-excl.ps1, build: 53210538155, copy: 11, load: 16 }
-          - { os: windows-latest, script: probe-excl.ps1, build: 53210538155, copy: 12, load: 16 }
-          - { os: windows-latest, script: probe-excl.ps1, build: 53210538155, copy: 13, load: 16 }
-          - { os: windows-11-arm, script: probe-excl.ps1, build: 53210538155, copy: 14, load: 0 }
-          - { os: windows-11-arm, script: probe-excl.ps1, build: 53210538155, copy: 15, load: 8 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 1, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 2, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 3, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 4, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 5, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 6, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 7, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 8, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 9, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 10, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 11, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 12, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 13, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 14, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 15, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 16, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 17, load: 0 }
+          - { os: windows-latest, script: test-miner.ps1, build: 53210538155, copy: 18, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 1, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 2, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 3, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 4, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 5, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 6, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 7, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 8, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 9, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 10, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 11, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 12, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 13, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 14, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 15, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 16, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 17, load: 0 }
+          - { os: windows-latest, script: test-ask.ps1, build: 53210538155, copy: 18, load: 0 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env: { LOAD: "${{ matrix.load }}" }

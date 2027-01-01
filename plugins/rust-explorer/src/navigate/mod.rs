@@ -254,7 +254,7 @@ mod choose;
 mod reach;
 mod closed;
 mod tabs; mod onewindow;
-pub(super) use onewindow::{keep_tabs, opened, separate_marker, tab_show, tab_taken, TAB_QUEUED, TAB_TAKEN, tabs_on, turn_to_open, window_open};
+pub(super) use onewindow::{closes, keep_tabs, opened, separate_marker, tab_show, tab_taken, TAB_QUEUED, TAB_TAKEN, tabs_on, turn_to_open, window_open};
 mod view;
 pub(super) use choose::{load_or_near, tab_list, tab_next, tab_pick};
 pub(super) use reach::{Reached, open_path, reached};

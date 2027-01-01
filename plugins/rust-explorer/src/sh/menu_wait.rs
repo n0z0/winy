@@ -102,8 +102,9 @@ fn wait_while(done_ev: HANDLE, menu: &Wanted, at: (i32, i32), timeout_ms: u64, i
             while let Some(m) = next(WM_PAINT, PM_REMOVE) { DispatchMessageW(&m); }
             while let Some(m) = next(WM_TIMER, PM_REMOVE) { DispatchMessageW(&m); }
             while let Some(m) = next(WM_KEYDOWN, PM_REMOVE) {
-                if m.wParam == 0x1B && !shown {
-                    if menu.give_up() { return Waited::NotWanted; }
+                // also when it is shown: the key came here, so the menu does not have the keyboard
+                if m.wParam == 0x1B {
+                    if !shown && menu.give_up() { return Waited::NotWanted; }
                     menu.end();
                 }
             }

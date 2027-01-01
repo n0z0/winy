@@ -131,9 +131,7 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
                     PostMessageW(h, WM_TAB_MOVE, Box::into_raw(Box::new((slot, dir))) as usize, 0);
                     return 1;
                 }
-                // it is about to close, and a folder behind that in the queue would be lost: the other start makes a window
-                let mut close = std::mem::zeroed();
-                if PeekMessageW(&mut close, h, WM_CLOSE, WM_CLOSE, PM_NOREMOVE) != 0 { return 0; }
+                if closes(h) { return 0; } // the other start makes a window
                 // later: a slow folder must not hold up the sender
                 if wm::TAB.post(h as isize, s).is_err() { 0 } else if sh::menu_is_open() { TAB_TAKEN } else { TAB_QUEUED }
             }

@@ -60,7 +60,17 @@ pub(crate) const TAB_QUEUED: isize = 2;
 /// The same while the long menu is open: the folder comes when that ends, and nobody waits for it. (Up to 0.8.44 the only answer.)
 pub(crate) const TAB_TAKEN: isize = 1;
 
+/// 0 for a window that is gone.
 fn taken(h: HWND) -> usize { unsafe { GetPropW(h, w(TAKEN).as_ptr()) as usize } }
+
+/// It was asked to close, by a program or by the taskbar, and did not get to that yet: a folder behind it in the queue would be lost.
+pub(crate) fn closes(h: HWND) -> bool {
+    let waits = |m: u32| unsafe {
+        let mut msg = std::mem::zeroed::<MSG>();
+        (PeekMessageW(&mut msg, h, m, m, PM_NOREMOVE) != 0).then_some(msg)
+    };
+    waits(WM_CLOSE).is_some() || waits(WM_SYSCOMMAND).is_some_and(|m| m.wParam as u32 & 0xFFF0 == SC_CLOSE)
+}
 
 /// The queue got to the folder of another start.
 pub(crate) fn tab_taken(h: HWND) { unsafe { SetPropW(h, w(TAKEN).as_ptr(), (taken(h) + 1) as _) }; }
@@ -86,7 +96,7 @@ fn give_to_open_window() -> bool {
         let c = COPYDATASTRUCT { dwData: TAB_MAGIC, cbData: (text.len() * 2) as u32, lpData: text.as_ptr() as *mut _ };
         let (mut r, before) = (0usize, taken(open));
         if SendMessageTimeoutW(open, WM_COPYDATA, 0, &c as *const _ as isize, SMTO_ABORTIFHUNG, 3000, &mut r) == 0 { return false; }
-        r as isize == TAB_TAKEN || r as isize == TAB_QUEUED && wait_until(|| taken(open) != before, || std::thread::sleep(std::time::Duration::from_millis(10)))
+        r as isize == TAB_TAKEN || r as isize == TAB_QUEUED && wait_until(|| taken(open) > before, || std::thread::sleep(std::time::Duration::from_millis(10)))
     }
 }
 

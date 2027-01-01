@@ -191,7 +191,7 @@ $last = Latest-Release; $old = Join-Path $tmp 'before.exe'
 Invoke-WebRequest "https://github.com/n0z0/winy/releases/download/$last/Winy.exe" -OutFile $old -UseBasicParsing
 if ((Winy $old 'install', 'rust-explorer-app', '--yes') -ne 0) { throw $said }
 $m = foreach ($w in $false, $true) { (Under-Menu $w).text }
-Write-Host "::notice title=tabs in ${last}::$(@(Try-Tabs 44 | ForEach-Object { "$(if ($_.ok) { 'right' } else { 'WRONG' }): $($_.text)" }) -join '%0A')"
+Write-Host "::notice title=tabs in ${last}::$(@(Try-Tabs 76 | ForEach-Object { "$(if ($_.ok) { 'right' } else { 'WRONG' }): $($_.text)" }) -join '%0A')"
 Write-Host "::notice title=title bar in ${last}::$($m -join '%0A')"
 
 # $answer: what a window of that version says when it was given a folder

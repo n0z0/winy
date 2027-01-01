@@ -47,7 +47,7 @@ public static class A {
   public static uint[] Menu() { var v = new List<uint>(); foreach (var h in Windows("#32768")) { var m = SendMessage(h, 0x1E1, IntPtr.Zero, IntPtr.Zero); int n = GetMenuItemCount(m); for (int i = 0; i < n; i++) v.Add(GetMenuItemID(m, i)); } return v.ToArray(); }
 }
 '@
-$null = [A]::SetProcessDPIAware()
+$null = [A]::SetProcessDPIAware(); Add-Type -AssemblyName System.Drawing
 function Until($seconds, $what) { $t = [Diagnostics.Stopwatch]::StartNew(); while (-not (& $what) -and $t.Elapsed.TotalSeconds -lt $seconds) { Start-Sleep -Milliseconds 200 }; [bool](& $what) }
 function Front { $h = [A]::GetForegroundWindow(); "'$([A]::Title($h))' $([A]::Name($h)) of $((Get-Process -Id ([A]::Owner($h)) -ErrorAction SilentlyContinue).Name)" }
 if ([A]::Title([A]::GetForegroundWindow()) -eq 'Microsoft account') { Stop-Process -Id ([A]::Owner([A]::GetForegroundWindow())) -Force; Start-Sleep 3 }
@@ -75,6 +75,11 @@ function Clear-Way { foreach ($i in 1..4) { $h = [A]::GetForegroundWindow(); $n 
     if ($n -eq 'WindowsTerminal') { $null = [A]::ShowWindow($h, 6) } elseif ($n -match 'StartMenu|SearchHost|ShellExperience') { [A]::Keys(0x1B) } else { return }; Start-Sleep 1 } }
 function Card { [A]::Name([A]::GetForegroundWindow()) -eq 'rs_launcher' }
 function Folders { @(@([A]::Windows('RustExplorer')) + @([A]::Windows('CabinetWClass')) | ForEach-Object { [A]::Title($_) }) -join ', ' }
+# some points of the screen
+function Look($x, $y, $w, $h) {
+    $b = New-Object Drawing.Bitmap $w, $h; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($x, $y, 0, 0, $b.Size); $g.Dispose()
+    for ($i = 2; $i -lt $w; $i += 8) { for ($j = 2; $j -lt $h; $j += 8) { $b.GetPixel($i, $j).ToArgb() } }; $b.Dispose()
+}
 # types into the card, clicks the first row with the right button or not, and presses the keys; what runs then
 function Ask($text, $process, $keys, [switch]$Menu) {
     $store = $process -eq 'WindowsTerminal'; $terminals = [A]::Windows('CASCADIA_HOSTING_WINDOW_CLASS')
@@ -90,36 +95,36 @@ function Ask($text, $process, $keys, [switch]$Menu) {
         if (Card) { [A]::Keys(0x11, 0x41); [A]::Keys(0x08) } # what was typed before
         foreach ($c in $text.ToCharArray()) { $null = [A]::PostMessage($h, 0x102, [IntPtr][int]$c, [IntPtr]::Zero); Start-Sleep -Milliseconds 30 }
         Start-Sleep 3; $r = [A]::Rect($h)
-        if ($Menu -and (Card)) { [A]::Click($r.l + 200, $r.t + [int](98 * ($r.r - $r.l) / 680), $true); Start-Sleep 1 }
         $open = Card; $steps += "card $($r.r - $r.l) x $($r.b - $r.t), before the keys $(Front)"
+        if ($Menu -and $open) { # the rows are 52 high, and above them may stand what was searched for last
+            $k = ($r.r - $r.l) / 680; $x = $r.l + [int](200 * $k); $y = $r.t + [int]((98 + ([Math]::Round(($r.b - $r.t) / $k) - 106) % 52) * $k)
+            $null = [A]::SetCursorPos($x, $y); Start-Sleep 1; $was = Look ($x + 4) ($y + 4) ([int](240 * $k)) ([int](64 * $k))
+            [A]::Click($x, $y, $true); Start-Sleep 1; $is = Look ($x + 4) ($y + 4) ([int](240 * $k)) ([int](64 * $k))
+            $new = @(0..($was.Count - 1) | Where-Object { $was[$_] -ne $is[$_] }).Count; $open = (Card) -and $new -gt $was.Count / 2; $steps += "its menu: $new of $($was.Count) points are new"
+        }
         if ($open) { break } # another window came over it: once more
     }
     $new = { if ($store) { [A]::Windows('CASCADIA_HOSTING_WINDOW_CLASS') | Where-Object { $_ -notin $terminals -and [A]::Title($_) -notmatch 'wsl' } | ForEach-Object { Get-Process -Id ([A]::Owner($_)) } } else { Get-Process $process -ErrorAction SilentlyContinue } }
-    $was = @(Get-Process | ForEach-Object Id)
     if ($open) {
         foreach ($k in $keys) { [A]::Keys($k); Start-Sleep -Milliseconds 300 }
         $null = Until 12 { @(& $new).Count -gt 0 -or (Folders) }; Start-Sleep 1
     }
-    $steps += "new: $(@(Get-Process | Where-Object { $_.Id -notin $was } | ForEach-Object { "$($_.Name) '$($_.MainWindowTitle)'" }) -join ', '); in front then: $(Front)"
     $p = @(& $new)[0]; $rights = if ($p) { [A]::Elevated($p.Handle) } else { 'none' }; $f = Folders
     if ($store) { [A]::Windows('CASCADIA_HOSTING_WINDOW_CLASS') | Where-Object { $_ -notin $terminals } | ForEach-Object { $null = [A]::PostMessage($_, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) } } elseif ($p) { $p | Stop-Process -Force }
     if (Card) { [A]::Keys(0x1B); $steps += 'the card stayed' }
     @{ runs = [bool]$p; rights = $rights; folders = $f; text = "$process runs $([bool]$p) with administrator rights: $rights; folders open: $f; $($steps -join '; ')" }
 }
 $enter = , [byte[]](0x0D); $admin = , [byte[]](0x11, 0x10, 0x0D); $second = [byte[]](0x28), [byte[]](0x0D)
-$menuonly = @(); $one = , [byte[]](0x0D)
 $all = [ordered]@{
-    'regedit, second line, first time' = Ask 'regedit' 'regedit' $second -Menu
-    'regedit, second line, again' = Ask 'regedit' 'regedit' $second -Menu
-    'regedit, first line' = Ask 'regedit' 'regedit' $one -Menu
-    'regedit, Enter' = Ask 'regedit' 'regedit' $one
-    'regedit, Ctrl+Shift+Enter' = Ask 'regedit' 'regedit' $admin
-    'regedit, second line, after that' = Ask 'regedit' 'regedit' $second -Menu
-    'msconfig, second line' = Ask 'msconfig' 'msconfig' $second -Menu
-    'services.msc, second line' = Ask 'services.msc' 'mmc' $second -Menu
-    'Character Map, second line' = Ask 'Character Map' 'charmap' $second -Menu
+    'a program, Enter' = Ask 'zzujianadmin' 'zzujianadmin' $enter
+    'a program, Ctrl+Shift+Enter' = Ask 'zzujianadmin' 'zzujianadmin' $admin
+    'a tool of Windows, Ctrl+Shift+Enter' = Ask 'regedit' 'regedit' $admin
+    'a tool of Windows, second line of its menu' = Ask 'regedit' 'regedit' $second -Menu
+    'an app by its name, Ctrl+Shift+Enter' = Ask 'Character Map' 'charmap' $admin
+    'an app of the store, Ctrl+Shift+Enter' = Ask 'Terminal' 'WindowsTerminal' $admin
+    'an app by its name, second line of its menu' = Ask 'Character Map' 'charmap' $second -Menu
+    'a document, Ctrl+Shift+Enter' = Ask 'zzujiansurat' 'notepad' $admin
 }
-Write-Host "::notice title=the search card::$(($all.Keys | ForEach-Object { "${_}: $($all[$_].text)" }) -join '%0A')"; exit 0
 if ($card -ne 0) { Write-Host '::warning::the card has administrator rights itself here: only the program, the app and the document tell the versions apart' }
 Write-Host "::notice title=the search card::$(($all.Keys | ForEach-Object { "${_}: $($all[$_].text)" }) -join '%0A')"
 

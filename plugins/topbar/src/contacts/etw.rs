@@ -220,4 +220,28 @@ mod tests {
         assert!(all.iter().any(|x| matches!(x, Seen::Name { pid, name, .. } if *pid == me && name == "localhost.example.com")), "{all:?}");
         assert!(all.iter().any(|x| matches!(x, Seen::Sent { pid, bytes: 4, .. } if *pid == me)), "{all:?}");
     }
+
+    /// `Get-DnsClientCache` asks for every name in the cache, in the process that answers WMI.
+    #[test]
+    fn windows_marks_a_look_into_its_cache() {
+        if std::env::var_os("GITHUB_ACTIONS").is_none() {
+            return;
+        }
+        let session = format!("Winy-Test-Cache-{}", std::process::id());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let s = session.clone();
+        let t = std::thread::spawn(move || run(&s, move |x| { let _ = tx.send(x); }));
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let ask = "$null = Resolve-DnsName www.example.org; \"$(@(Get-DnsClientCache).Count)\"; (Get-Process WmiPrvSE).Id";
+        let said = std::process::Command::new("powershell.exe").args(["-NoProfile", "-Command", ask]).output().unwrap().stdout;
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        stop(&session);
+        assert_eq!(t.join().unwrap(), Ok(()));
+        let numbers: Vec<u32> = String::from_utf8_lossy(&said).lines().filter_map(|l| l.trim().parse().ok()).collect();
+        let (count, wmi) = numbers.split_first().unwrap();
+        let all: Vec<Seen> = rx.try_iter().collect();
+        assert!(*count > 0 && !wmi.is_empty(), "{numbers:?}");
+        assert!(all.iter().any(|x| matches!(x, Seen::Name { name, .. } if name == "www.example.org")), "{all:?}");
+        assert!(!all.iter().any(|x| matches!(x, Seen::Name { pid, .. } if wmi.contains(pid))), "{count} names, {all:?}");
+    }
 }

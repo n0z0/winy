@@ -53,6 +53,13 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: target/release/plugin-launcher.exe
+      # the test programs themselves, for what needs another account or a scan (scripts/test-live.ps1)
+      - name: Keep the test programs
+        if: matrix.name == 'build' && startsWith(github.ref, 'refs/heads/winy')
+        run: |
+          New-Item -ItemType Directory target\live -Force | Out-Null
+          $made = cargo test --locked --workspace --no-run --message-format=json | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.executable -and $_.profile.test }
+          foreach ($n in 'winy-common', 'rust-settings') { Copy-Item @($made | Where-Object { $_.target.name.Replace('_', '-') -eq $n })[0].executable "target\live\$n.exe" }
       - name: Keep what the machine tests need
         if: matrix.name == 'build' && startsWith(github.ref, 'refs/heads/winy')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -61,6 +68,7 @@ jobs:
           retention-days: 1
           path: |
             target/release/plugin-launcher.exe
+            target/live
             payload
             Cargo.toml
 
@@ -88,6 +96,9 @@ jobs:
           - { name: asking an AI about what Winy noticed, run: scripts\test-ask.ps1 }
           - { name: a PC with a miner, run: scripts\test-miner.ps1 }
           - { name: a PC with a miner in Windows 11, run: scripts\test-miner.ps1, os: windows-11-arm }
+          - { name: what came back and who may see it, run: scripts\test-tasks.ps1 }
+          - { name: what only a real Windows answers, run: scripts\test-live.ps1 }
+          - { name: what only a real Windows 11 answers, run: scripts\test-live.ps1, os: windows-11-arm }
           - { name: finding the office folder, run: scripts\test-office-folder.ps1 }
           - { name: the extension for Edge and Chrome, run: scripts\test-extension.ps1 }
           - { name: removing Edge, run: scripts\test-edge.ps1 }

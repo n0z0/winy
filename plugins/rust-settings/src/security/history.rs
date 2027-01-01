@@ -227,4 +227,23 @@ mod tests {
         }
         assert!(last_full(&Full::Unknown).is_none() && last_full(&Full::Never).is_some());
     }
+
+    /// For scripts/test-live.ps1: Defender scans the folder %WINY_SCAN%, and %WINY_FOUND% is what it has to find.
+    #[test]
+    #[ignore = "runs Defender"]
+    fn live_a_scan_says_what_it_found() {
+        use super::super::wmi::{wmi_connect_ns, wmi_first, wmi_is_null, wmi_str};
+        let (dir, want) = (std::env::var("WINY_SCAN").unwrap(), std::env::var("WINY_FOUND").unwrap());
+        let before = mark();
+        assert!(before.is_some_and(|m| m > 0), "{before:?}");
+        let exe = std::path::PathBuf::from(std::env::var_os("ProgramFiles").unwrap()).join(r"Windows Defender\MpCmdRun.exe");
+        let ok = std::process::Command::new(exe).args(["-Scan", "-ScanType", "3", "-File", &dir]).status().unwrap().success();
+        let found = after(before);
+        println!("{}", said(ok, found));
+        assert_eq!((ok, format!("{found:?}")), (true, want));
+        let now = wmi_first(&wmi_connect_ns(DEFENDER_NS).unwrap(), "SELECT FullScanEndTime FROM MSFT_MpComputerStatus").unwrap();
+        let day = wmi_str(&now, "FullScanEndTime");
+        println!("last full scan: {day:?}");
+        assert!(wmi_is_null(&now, "FullScanEndTime") || full_scan(&day.unwrap()) != Full::Unknown);
+    }
 }

@@ -34,10 +34,10 @@ Use it with `#[macro_use] extern crate winy_common;` at the crate root.
 | `msg.rs` | `msg::next`: GetMessageW for every message loop. Never write `GetMessageW(..) > 0`: a UAC prompt can fail one call and end the program (#1533) |
 | `frames.rs` | `frames::next(h, id)`: one `WM_TIMER` after the next screen frame. Use it for animation instead of a 15 / 16 ms `SetTimer` |
 | `sensors.rs` | who used the camera, microphone and location, from Windows' own record; first uses |
-| `autoruns/` (`mod`, `command`, `sources`, `tasks`, `start`, `mismatch`), `signature.rs` | everything that starts by itself, how often and with which rights, and what is new in it; switching a scheduled task off and on; who signed a file, offline, Windows' catalogs included, and whether the signature fits the file (feature `autoruns`) |
+| `autoruns/` (`mod`, `command`, `sources`, `tasks`, `start`, `mismatch`, `admin`, `gone`), `signature.rs` | everything that starts by itself, how often and with which rights, and what is new in it; switching a scheduled task off and on; the tasks only an administrator may read, listed by the bar for Settings without their arguments; what is gone and who wants to know when it is back; who signed a file, offline, Windows' catalogs included, and whether the signature fits the file (feature `autoruns`) |
 | `exclusions.rs` (`gone`), `inside.rs` | what Defender is told not to check and which of it is dangerous (only an administrator can read it); whether a file lies in a folder: never compare paths with `starts_with` |
 | `known.rs` | "seen before" lists and on/off files in `%APPDATA%\Winy` |
-| `bait.rs` | trap commands and shortcuts (ClickFix, hidden .lnk lines, icons on strangers' servers): ask `allowed` / `file_allowed` before starting what a person typed or opened |
+| `bait.rs`, `bait/encoded.rs` | a hidden command (`powershell -enc ...`) as text: `encoded`, `visible`; trap commands and shortcuts (ClickFix, hidden .lnk lines, icons on strangers' servers): ask `allowed` / `file_allowed` before starting what a person typed or opened |
 | `upload_guard.rs` | public upload sites: the user's list, when a window title calls for a warning, the browser block |
 | `quiet.rs` | the "Do not disturb" switch shared by the bar and the notification centre |
 | `crash.rs` | `log_panics(name)`, first in `main`: writes a panic to `%LOCALAPPDATA%\Winy\<name>-crash.log` |

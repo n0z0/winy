@@ -113,4 +113,23 @@ mod tests {
         assert_eq!(got.iter().map(|x| x.0.name.as_str()).collect::<Vec<_>>(), [r"\hidden", r"\HIDDEN"], "two actions of one task");
         assert_eq!(asked.get(), 3, "once per task");
     }
+
+    /// For scripts/test-live.ps1: run as administrator and then as a standard account, both with the same %APPDATA%.
+    #[test]
+    #[ignore = "needs two accounts"]
+    fn live_what_one_account_may_not_see() {
+        let own = super::super::tasks().unwrap();
+        let closed = |e: &Entry| e.name.eq_ignore_ascii_case(r"\winy-live\closed");
+        if crate::proc::elevated() {
+            assert!(own.iter().any(closed));
+            return keep(&own);
+        }
+        let got = unseen(&own, &[]);
+        println!("{} that this account sees, {} that it does not", own.len(), got.len());
+        assert!(!own.iter().any(closed), "this account may read it");
+        let (e, mark) = got.iter().find(|x| closed(&x.0)).expect("the task is missing");
+        assert_eq!((*mark, e.start), (Mark::Tool, Start { every: 3, admin: true }));
+        assert!(e.file.to_lowercase().ends_with(r"\cmd.exe") && !e.command.contains("secret"), "{e:?}");
+        assert!(!got.iter().any(|x| own.iter().any(|o| o.name.eq_ignore_ascii_case(&x.0.name))), "twice in the list");
+    }
 }

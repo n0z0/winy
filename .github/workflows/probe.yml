@@ -12,12 +12,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, run: probe-events.ps1 }
+          - { os: windows-latest, run: probe-events.ps1, n: 1 }
+          - { os: windows-latest, run: probe-events.ps1, n: 2 }
+          - { os: windows-latest, run: probe-events.ps1, n: 3 }
           - { os: windows-11-arm, run: probe-events.ps1 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: machine-tests
+          run-id: 53141750539
+          github-token: ${{ github.token }}
       - name: Test on this machine
         shell: cmd
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\${{ matrix.run }}

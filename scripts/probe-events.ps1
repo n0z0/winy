@@ -1,32 +1,27 @@
-# Why an event of Winy is missing now and then: a source that was registered a moment ago, and a message written at once.
+# An event of Winy that is missing now and then: the real way, as SYSTEM from a scheduled task, many times.
 $ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @'
-using System; using System.Runtime.InteropServices;
-public static class E {
-  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr RegisterEventSourceW(string server, string source);
-  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool ReportEventW(IntPtr h, ushort type, ushort cat, uint id, IntPtr sid, ushort n, uint size, string[] s, IntPtr data);
-  [DllImport("advapi32.dll")] static extern bool DeregisterEventSource(IntPtr h);
-  public static string Write(string source, string text) {
-    var h = RegisterEventSourceW(null, source); if (h == IntPtr.Zero) return "no handle " + Marshal.GetLastWin32Error();
-    var ok = ReportEventW(h, 2, 0, 9, IntPtr.Zero, 1, 0, new[] { text }, IntPtr.Zero); var e = Marshal.GetLastWin32Error(); DeregisterEventSource(h); return ok ? "ok" : "refused " + e; }
-}
-'@
-$root = 'HKLM\SYSTEM\CurrentControlSet\Services\EventLog\Application'
-function Found($name) { $e = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = $name; Id = 9 } -ErrorAction SilentlyContinue); "$($e.Count)$(if ($e.Count -and $e[0].Message -ne "text of $name") { ' without its text' })" }
-function Raw($name) { @(Get-WinEvent -LogName Application -MaxEvents 400 | Where-Object { $_.Properties.Count -and "$($_.Properties[0].Value)" -eq "text of $name" } | ForEach-Object { "$($_.ProviderName)/$($_.Id)" }) -join ',' }
-$lines = [Collections.Generic.List[string]]::new()
-foreach ($wait in 0, 0, 300, 2000) {
-    $seen = @{}; $odd = @()
-    foreach ($i in 1..25) {
-        $name = "Probe$wait-$($lines.Count)-$i"
-        $null = reg add "$root\$name" /v EventMessageFile /t REG_EXPAND_SZ /d '%SystemRoot%\System32\eventcreate.exe' /f
-        $null = reg add "$root\$name" /v TypesSupported /t REG_DWORD /d 7 /f
-        Start-Sleep -Milliseconds $wait
-        $said = [E]::Write($name, "text of $name"); $now = Found $name; $late = $now; $t = [Diagnostics.Stopwatch]::StartNew()
-        while ($late -ne '1' -and $t.Elapsed.TotalSeconds -lt 12) { Start-Sleep -Milliseconds 200; $late = Found $name }
-        $key = "$said, at once $now, later $late"; $seen[$key] = 1 + $seen[$key]
-        if ($now -ne '1') { $odd += "$([int]$t.Elapsed.TotalMilliseconds) ms, in the log as '$(Raw $name)'" }
+trap { Write-Host "::error title=events::$_ (line $($_.InvocationInfo.ScriptLineNumber))"; exit 1 }
+. "$PSScriptRoot\test-lib.ps1"
+$exe = "$home_\Winy.exe"; $src = 'HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Application\Winy'
+$collect = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection'; $state = "$env:ProgramData\winy-debloat\state.txt"
+if ((Winy $new 'install', 'debloat', '--yes') -ne 0) { throw $said }
+Set-Content "$home_\version.txt" 'v99.0.0' -NoNewline
+function Ask { $script:why = ''; $e = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Winy'; Id = 9 } -ErrorAction SilentlyContinue -ErrorVariable no); if ($no) { $script:why = ($no | ForEach-Object { "$($_.FullyQualifiedErrorId): $($_.Exception.Message)" }) -join ' / ' }; $e.Count }
+function Again { @(Select-String -Path "$home_\install.log" -Pattern 'privacy: again').Count }
+$log = Get-ChildItem "$home_\*.log", "$env:ProgramData\Winy*\*.log" -ErrorAction SilentlyContinue | Where-Object { Select-String -Path $_ -Pattern 'installed' -Quiet } | Select-Object -First 1
+$odd = [Collections.Generic.List[string]]::new(); $good = 0; $had = 0; $t = [Diagnostics.Stopwatch]::StartNew(); $n = 0
+while ($t.Elapsed.TotalSeconds -lt 420) {
+    $n++
+    if ($n % 2) { Remove-Item $src -Recurse -ErrorAction SilentlyContinue }
+    Set-ItemProperty $collect AllowTelemetry 3 -Type DWord; Set-Service DiagTrack -StartupType Automatic -ErrorAction SilentlyContinue
+    if (Test-Path $state) { (Get-Content $state) -replace '^looked\|\d+', 'looked|1' | Set-Content $state }
+    $null = As-System 'autoupdate watch'
+    $now = Ask; $first = $why
+    if ($now -eq $had + 1) { $good++ } else {
+        $s = [Diagnostics.Stopwatch]::StartNew(); while ((Ask) -ne $had + 1 -and $s.Elapsed.TotalSeconds -lt 15) { Start-Sleep -Milliseconds 250 }
+        $raw = @(Get-WinEvent -LogName Application -MaxEvents 30 | Where-Object { $_.Id -eq 9 } | ForEach-Object { "$($_.TimeCreated.ToString('HH:mm:ss')) $($_.ProviderName)" }) -join ', '
+        $odd.Add("run ${n}: $now at once ($first), $(Ask) after $([int]$s.Elapsed.TotalMilliseconds) ms, expected $($had + 1); key there: $(Test-Path $src); AllowTelemetry $((Get-ItemProperty $collect).AllowTelemetry); in the log: $raw")
     }
-    $lines.Add("$wait ms after the source: $(($seen.GetEnumerator() | ForEach-Object { "$($_.Value)x $($_.Key)" }) -join '; ')$(if ($odd) { " [$($odd -join ' | ')]" })")
+    $had = Ask
 }
-Write-Host "::notice title=events::$($lines -join '%0A')"
+Write-Host "::notice title=events::$good of $n at once%0A$(($odd | Select-Object -First 20) -join '%0A')%0A$(($log | Get-Content -Tail 12) -join '%0A')"

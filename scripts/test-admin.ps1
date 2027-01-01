@@ -24,7 +24,7 @@ public static class A {
   [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint m, uint k);
   [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
   [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
@@ -43,7 +43,7 @@ public static class A {
   // whether another program has Alt+Space
   public static bool Taken() { if (!RegisterHotKey(IntPtr.Zero, 77, 1, 0x20)) return true; UnregisterHotKey(IntPtr.Zero, 77); return false; }
   // all down, all up in the other order
-  public static void Keys(params byte[] k) { foreach (var x in k) { keybd_event(x, 1, 0, IntPtr.Zero); Thread.Sleep(40); } Array.Reverse(k); foreach (var x in k) { keybd_event(x, 1, 2, IntPtr.Zero); Thread.Sleep(40); } }
+  public static void Keys(params byte[] k) { foreach (var x in k) { keybd_event(x, 1, 0, IntPtr.Zero); Thread.Sleep(40); } for (int i = k.Length - 1; i >= 0; i--) { keybd_event(k[i], 1, 2, IntPtr.Zero); Thread.Sleep(40); } }
   public static uint[] Menu() { var v = new List<uint>(); foreach (var h in Windows("#32768")) { var m = SendMessage(h, 0x1E1, IntPtr.Zero, IntPtr.Zero); int n = GetMenuItemCount(m); for (int i = 0; i < n; i++) v.Add(GetMenuItemID(m, i)); } return v.ToArray(); }
 }
 '@
@@ -80,7 +80,7 @@ function Ask($text, $process, $keys, [switch]$Menu) {
     foreach ($h in @([A]::Windows('RustExplorer')) + @([A]::Windows('CabinetWClass'))) { $null = [A]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
     $steps = @()
     foreach ($try in 1..4) {
-        Clear-Way
+        Clear-Way; $null = [A]::SetCursorPos(2, 2) # a card that grows under the pointer selects the row there
         if (-not [A]::Windows('rs_launcher').Count) { [A]::Keys(0x12, 0x20) } # Alt+Space
         if (Until 4 { [A]::Name([A]::GetForegroundWindow()) -eq 'rs_launcher' }) { Start-Sleep 1; if ([A]::Name([A]::GetForegroundWindow()) -eq 'rs_launcher') { break } }
         $steps += "not in front: $(Front), card $([A]::Windows('rs_launcher').Count), Alt+Space taken $([A]::Taken())"
@@ -106,9 +106,11 @@ $all = [ordered]@{
     'a tool of Windows, Ctrl+Shift+Enter' = Ask 'regedit' 'regedit' $admin
     'a tool of Windows, second line of its menu' = Ask 'regedit' 'regedit' $second -Menu
     'an app by its name, Ctrl+Shift+Enter' = Ask 'Character Map' 'charmap' $admin
+    'an app of the store, Ctrl+Shift+Enter' = Ask 'Terminal' 'WindowsTerminal' $admin
     'an app by its name, second line of its menu' = Ask 'Character Map' 'charmap' $second -Menu
     'a document, Ctrl+Shift+Enter' = Ask 'zzujiansurat' 'notepad' $admin
 }
+if ($card -ne 0) { Write-Host '::warning::the card has administrator rights itself here: only the program, the app and the document tell the versions apart' }
 Write-Host "::notice title=the search card::$(($all.Keys | ForEach-Object { "${_}: $($all[$_].text)" }) -join '%0A')"
 
 # the short menu of a shortcut: 0x901C is "Run as administrator"
@@ -120,8 +122,8 @@ Write-Host "::notice title=the menu of a shortcut::$(($menu | ForEach-Object { '
 if (-not $Before) {
     Check $all[0].runs "Enter starts a program: $($all[0].text)"
     Check ($card -ne 0 -or $all[0].rights -eq 0) "without administrator rights: $($all[0].text)"
-    foreach ($i in 1..5) { Check ($all[$i].runs -and $all[$i].rights -eq 1) "$(@($all.Keys)[$i]) starts it as administrator: $($all[$i].text)" }
-    Check ($all[6].folders -and -not $all[6].runs) "a document is shown in its folder: $($all[6].text)"
+    foreach ($i in 1..6) { if ($i -eq 5 -and -not (Get-AppxPackage Microsoft.WindowsTerminal)) { Write-Host '::warning::no terminal here'; continue }; Check ($all[$i].runs -and $all[$i].rights -eq 1) "$(@($all.Keys)[$i]) starts it as administrator: $($all[$i].text)" }
+    Check ($all[7].folders -and -not $all[7].runs) "a document is shown in its folder: $($all[7].text)"
     Check ($menu -contains 0x901C) "the menu of a shortcut to a program has it: $(($menu | ForEach-Object { '{0:X}' -f $_ }) -join ' ')"
 }
 Finish 'run as administrator'

@@ -48,6 +48,9 @@ pub(super) enum Waited {
 
 /// `at`: where the click was, on the screen.
 pub(super) fn wait_menu_event(done_ev: HANDLE, menu: &Wanted, at: (i32, i32), timeout_ms: u64) -> Waited {
+    // the person went on in another program: a menu or a message of this one must not come over it. Only if this one was in front before
+    let ours = || unsafe { let mut pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &mut pid); pid == std::process::id() };
+    let here = ours();
     let started = std::time::Instant::now();
     let near = crate::ui::sc(8);
     let mut again = false; // the button of a repeated click is still down
@@ -58,7 +61,7 @@ pub(super) fn wait_menu_event(done_ev: HANDLE, menu: &Wanted, at: (i32, i32), ti
         } else {
             let elapsed = started.elapsed().as_millis() as u64;
             if elapsed >= timeout_ms && menu.give_up() {
-                return Waited::TooSlow;
+                return if here && !ours() { Waited::NotWanted } else { Waited::TooSlow };
             }
             timeout_ms.saturating_sub(elapsed).min(50) as u32
         };

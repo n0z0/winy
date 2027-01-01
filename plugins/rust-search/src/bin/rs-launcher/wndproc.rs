@@ -213,7 +213,7 @@ pub(crate) unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, lp: LP
                     let enter = st(|s| s.waiting_enter(Instant::now()));
                     apply_results(h, res);
                     let first = st(|s| s.results.first().cloned());
-                    if let Some(how) = enter.filter(|e| *e != Enter::Admin || first.is_some_and(|r| admin::unseen(&r))) { open(h, how) }
+                    if let Some(how) = enter.filter(|e| *e != Enter::Admin || first.is_some_and(|r| admin::known(&r))) { open(h, how) }
                 }
             }
             0

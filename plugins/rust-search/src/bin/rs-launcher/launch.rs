@@ -102,8 +102,9 @@ pub(crate) unsafe fn start_cmd(file: String, args: String, admin: bool, line: Op
             return target.launch(&rx, false);
         }
     }
-    // a bare name is looked for in the working folder first: with administrator rights that is not one where every program can put a "cmd.exe"
-    let dir = if admin && !file.contains(['\\', '/', ':']) { winy_common::launch::windows_dir() + r"\System32" } else { std::env::var("USERPROFILE").unwrap_or_default() };
+    let file = if admin { admin::of_windows(&file, |p| p.is_file()).unwrap_or(file) } else { file };
+    // a name that is still bare is looked for in the working folder first; only a command with files of the person needs theirs
+    let dir = if admin && args.is_empty() && !file.contains(['\\', '/', ':']) { winy_common::launch::windows_dir() + r"\System32" } else { std::env::var("USERPROFILE").unwrap_or_default() };
     let (verb, file_w, args_w, dir_w) = (wide(if admin { "runas" } else { "open" }), wide(&file), wide(&args), wide(&dir));
     let mut ei: SHELLEXECUTEINFOW = zeroed();
     ei.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;

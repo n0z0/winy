@@ -101,7 +101,7 @@ function Second-Start {
     if ($open) { [E]::Click(290, 420, $false) }
     $there = Until 10 { [E]::Title($h) -eq $b }; Start-Sleep 1; $then = @([E]::Windows('RustExplorer') | ForEach-Object { [E]::Title($_) })
     [E]::Escape(); Remove-Item "$own\full-menu"; Close-All
-    @{ ok = $menu -and $many -eq 1 -and $there -and $then.Count -eq 1; text = "menu $menu, still open after 6 s $open, windows then $many, the folder came $there, at the end: $($then -join ', ')" }
+    @{ open = $open; many = $many; ok = $menu -and $open -and $many -eq 1 -and $there -and $then.Count -eq 1; text = "menu $menu, still open after 6 s $open, windows then $many, the folder came $there, at the end: $($then -join ', ')" }
 }
 # a new Windows 11 asks for an account, over everything
 if ([E]::Title([E]::GetForegroundWindow()) -eq 'Microsoft account') { Stop-Process -Id ([E]::Owner([E]::GetForegroundWindow())) -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
@@ -121,5 +121,6 @@ Check $is.menu "the long menu opens and stays: $($is.text)"
 Check ($is.hung -eq 0 -and $is.ghosts -eq 0) "the window is never taken for hung: $($is.text)"
 Check ($is.worst -lt 25) "the tabs stay to be seen: $($is.text)"
 Check ($is.ended -and $is.after -lt 25 -and -not $is.still) "a click beside the menu ends it: $($is.text)"
-$two = Second-Start; Check $two.ok "a folder from another program comes once: $($two.text)"; Write-Host "::notice title=a folder while the menu is open::$($two.text)"
+# another program that comes to the front closes the menu: then there was nothing to see. Two windows are a fault, not a reason to look again
+foreach ($try in 1..3) { $two = Second-Start; if ($two.open -or $two.many -ne 1) { break } }; Check $two.ok "a folder from another program comes once: $($two.text)"; Write-Host "::notice title=a folder while the menu is open::$($two.text)"
 Finish 'a menu that stays open'

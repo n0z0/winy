@@ -110,6 +110,11 @@ pub fn clip_set(h: *mut c_void, paths: &[PathBuf], cut: bool) -> Result<()> {
     }
 }
 
+/// What was copied no longer needs this thread.
+pub fn clip_keep() {
+    let _ = unsafe { OleFlushClipboard() };
+}
+
 pub(super) fn set_preference(data: &IDataObject, effect: u32) -> Result<()> {
     unsafe {
         let fmt = FORMATETC { cfFormat: RegisterClipboardFormatW(w!("Preferred DropEffect")) as u16, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: TYMED_HGLOBAL.0 as u32 };

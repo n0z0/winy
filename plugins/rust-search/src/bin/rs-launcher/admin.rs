@@ -34,9 +34,18 @@ pub(crate) fn of(row: &str) -> Option<Admin> {
     program.then(|| Admin::File(row.into()))
 }
 
+/// The tool of Windows with this name, by its whole path. A bare name is looked for in the working folder first, where any program could
+/// have put a "cmd.exe" that would get administrator rights then.
+pub(crate) fn of_windows(name: &str, there: impl Fn(&std::path::Path) -> bool) -> Option<String> {
+    if name.is_empty() || name.contains(['\\', '/', ':']) { return None; }
+    let windows = std::path::PathBuf::from(winy_common::launch::windows_dir());
+    let dirs = [windows.join("System32"), windows.join(r"System32\WindowsPowerShell\v1.0"), windows];
+    dirs.iter().flat_map(|d| ["", ".exe", ".msc"].map(|x| d.join(format!("{name}{x}")))).find(|p| there(p)).map(|p| p.to_string_lossy().into_owned())
+}
+
 /// Ctrl+Shift+Enter before the rows were there: the first of them may be any file with such a name, and nobody has seen it.
-pub(crate) fn unseen(row: &str) -> bool {
-    quick::split(row).is_some() || apps::id_of(row).is_some()
+pub(crate) fn known(row: &str) -> bool {
+    quick::split(row).is_some() || apps::id_of(row).is_some() || is_app(row)
 }
 
 pub(crate) unsafe fn start(h: HWND, row: &str, how: Admin) {
@@ -62,6 +71,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_tool_is_taken_from_the_folder_of_windows() {
+        let there = |p: &std::path::Path| [r"\System32\cmd.exe", r"\System32\services.msc", r"\regedit.exe", r"\v1.0\powershell.exe"].iter().any(|e| p.to_string_lossy().ends_with(e));
+        for (name, end) in [("cmd", r"\System32\cmd.exe"), ("services.msc", r"\System32\services.msc"), ("regedit", r"\regedit.exe"), ("powershell", r"\v1.0\powershell.exe")] {
+            assert!(of_windows(name, there).unwrap().ends_with(end), "{name}");
+        }
+        for other in ["wt", "", r"C:\a\cmd.exe", r"..\cmd"] {
+            assert_eq!(of_windows(other, there), None, "{other}");
+        }
+    }
+
+    #[test]
     fn programs_and_tools_but_no_documents_or_mods() {
         let instant = |act: &str| quick::row("title", "sub", "", act);
         for row in [r"C:\a\setup.exe", r"C:\a\run.bat", r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\App.lnk", r"shell:AppsFolder\Some.App_x!App"] {
@@ -73,7 +93,7 @@ mod tests {
         for act in ["run:format c:", r"run:C:\mods\own.exe", "run:ms-settings:display", "run:shell:startup", "run:%temp%", "copy:4", "kill:12", "store"] {
             assert!(!likely(&instant(act)) && of(&instant(act)).is_none(), "{act}");
         }
-        assert!(unseen(&instant("run:cmd")) && unseen(r"shell:AppsFolder\Some.App_x!App") && !unseen(r"C:\a\setup.exe"));
+        assert!(known(&instant("run:cmd")) && known(r"shell:AppsFolder\Some.App_x!App") && known(r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\App.lnk") && !known(r"C:\a\setup.exe"));
         for row in [r"C:\a\letter.pdf", r"C:\a\folder", r"C:\a\note.txt"] {
             assert!(!likely(row) && of(row).is_none(), "{row}");
         }

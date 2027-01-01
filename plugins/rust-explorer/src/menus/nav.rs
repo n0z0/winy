@@ -99,15 +99,16 @@ pub(crate) fn nav_menu(h: HWND, path: PathBuf, pinned_row: bool, row: usize, at:
         Ok(sh::MenuChoice::Custom(MENU_CMD)) => open_cmd(&path),
         Ok(sh::MenuChoice::Custom(MENU_PROPERTIES)) => properties(&path),
         Ok(sh::MenuChoice::Custom(MENU_EJECT)) => if let Some(d) = disk { eject(h, d) },
-        Ok(_) => ui::nav_refresh(), // e.g. a drive was ejected
-        Err(_) if pinned_row => unsafe {
-            // The Shell may not have a menu for a disconnected folder. Its shortcut can still be removed.
+        Err(_) | Ok(sh::MenuChoice::TooSlow) if pinned_row => unsafe {
+            // The Shell may not have a menu for a disconnected folder, or look for it too long. Its shortcut can still be removed.
             let menu = CreatePopupMenu();
             AppendMenuW(menu, MF_STRING, MENU_PIN as usize, w(pins::Action::Unpin.label()).as_ptr());
             let picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, at.x, at.y, 0, h, ptr::null());
             DestroyMenu(menu);
             if picked == MENU_PIN as i32 { edit_pin(h, &path, pins::Action::Unpin); }
         },
+        Ok(sh::MenuChoice::TooSlow) => menu_too_slow(h),
+        Ok(_) => ui::nav_refresh(), // e.g. a drive was ejected
         _ => {}
     }
 }

@@ -14,8 +14,17 @@ pub(super) enum MenuMessages {
 
 thread_local! { static MENU_MESSAGES: RefCell<Option<MenuMessages>> = const { RefCell::new(None) }; }
 pub(super) static SHELL_MENU_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// Until it ends, the window gets to nothing that was posted to it.
-pub fn menu_is_open() -> bool { SHELL_MENU_BUSY.load(std::sync::atomic::Ordering::Relaxed) }
+/// The window of the menu that is shown, 0 while it is built (that has a time limit).
+pub(super) static MENU_HOST: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// Until it ends, the window gets to nothing that was posted to it. Not when an extension hangs in the open menu: nobody knows when
+/// that one ends.
+pub fn menu_is_open() -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    let host = MENU_HOST.load(Relaxed);
+    let answers = || unsafe { SendMessageTimeoutW(HWND(host as _), WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 200, None).0 != 0 };
+    SHELL_MENU_BUSY.load(Relaxed) && (host == 0 || answers())
+}
 pub(super) static MENU_HOST_REG: std::sync::Once = std::sync::Once::new();
 
 pub(super) struct MenuMessagesGuard;

@@ -1,7 +1,8 @@
 //! What Winy noticed about other programs, kept for later: a notice on the bar is gone after some seconds. The bar writes the list
 //! (`%APPDATA%\Winy\notices.txt`, one line each, tabs between the fields), Settings shows it and says up to where it was read.
 //! It never leaves this PC.
-use std::{path::PathBuf, sync::{Mutex, atomic::{AtomicU32, Ordering::Relaxed}}};
+use crate::as_user;
+use std::{path::{Path, PathBuf}, sync::{Mutex, atomic::{AtomicU32, Ordering::Relaxed}}};
 use windows_sys::Win32::UI::WindowsAndMessaging::{HWND_BROADCAST, PostMessageW, RegisterWindowMessageW};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -110,10 +111,10 @@ static WRITING: Mutex<()> = Mutex::new(()); // the bar has a thread for each thi
 /// Each notice through `f`: for what an older version should not have written down.
 pub fn convert(f: impl Fn(&Notice) -> Notice) {
     let _one = WRITING.lock();
-    let Some((p, old)) = file("notices.txt").and_then(|p| std::fs::read_to_string(&p).ok().map(|t| (p, t))) else { return };
+    let Some((p, old)) = file("notices.txt").and_then(|p| read(&p).map(|t| (p, t))) else { return };
     let new: String = old.lines().map(|l| Notice::parse(l).map_or_else(|| l.to_string(), |n| f(&n).line()) + "\n").collect();
     if new != old {
-        let _ = crate::style::write_atomic_bytes(&p, new.as_bytes());
+        let _ = as_user::replace(&p, new.as_bytes());
     }
 }
 
@@ -121,14 +122,16 @@ pub fn add(new: &[Notice]) {
     let _one = WRITING.lock();
     let Some(p) = file("notices.txt").filter(|_| !new.is_empty()) else { return };
     let now = now_ms();
-    let text = with(&std::fs::read_to_string(&p).unwrap_or_default(), new, now, &local(0));
-    let _ = p.parent().map(std::fs::create_dir_all);
-    let _ = std::fs::write(p, text);
+    let _ = as_user::write(&p, with(&read(&p).unwrap_or_default(), new, now, &local(0)));
+}
+
+fn read(p: &Path) -> Option<String> {
+    as_user::as_the_user(|| std::fs::read_to_string(p)).ok()
 }
 
 /// Newest first.
 pub fn all() -> Vec<Notice> {
-    let text = file("notices.txt").and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    let text = file("notices.txt").and_then(|p| read(&p)).unwrap_or_default();
     text.lines().rev().filter_map(Notice::parse).collect()
 }
 
@@ -139,21 +142,21 @@ fn news(all: Vec<Notice>, read: u64) -> Vec<Notice> {
 
 /// Those that nobody has looked at yet, newest first.
 pub fn unread() -> Vec<Notice> {
-    let read = file("notices-read.txt").and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+    let read = file("notices-read.txt").and_then(|p| read(&p)).and_then(|t| t.trim().parse().ok()).unwrap_or(0);
     news(all(), read)
 }
 
 /// Everything up to now was looked at.
 pub fn mark_read() {
     if let (Some(p), Some(last)) = (file("notices-read.txt"), all().first()) {
-        let _ = std::fs::write(p, last.at.to_string());
+        let _ = as_user::write(&p, last.at.to_string());
         tell();
     }
 }
 
 pub fn clear() {
     if let Some(p) = file("notices.txt") {
-        let _ = std::fs::remove_file(p);
+        let _ = as_user::remove(&p);
         tell();
     }
 }

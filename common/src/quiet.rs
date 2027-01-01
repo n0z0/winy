@@ -15,12 +15,7 @@ pub fn on() -> bool {
 /// Turns it on or off and tells the other programs.
 pub fn set(on: bool) {
     let Some(p) = flag() else { return };
-    if on {
-        let _ = p.parent().map(std::fs::create_dir_all);
-        let _ = std::fs::write(p, b"");
-    } else {
-        let _ = std::fs::remove_file(p);
-    }
+    let _ = if on { crate::as_user::write(&p, b"") } else { crate::as_user::remove(&p) };
     unsafe { PostMessageW(HWND_BROADCAST, msg(), 0, 0) };
 }
 

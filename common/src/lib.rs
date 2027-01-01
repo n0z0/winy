@@ -12,6 +12,7 @@ pub mod alarm;
 #[cfg(feature = "audio")]
 pub mod audio;
 pub mod apps;
+pub mod as_user;
 pub mod assoc;
 pub mod backbuf;
 pub mod bait;

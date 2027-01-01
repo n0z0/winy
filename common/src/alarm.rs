@@ -96,9 +96,8 @@ pub fn load() -> Vec<Entry> {
 
 fn save(list: &[Entry]) -> bool {
     let Some(f) = file() else { return false };
-    let _ = f.parent().map(std::fs::create_dir_all);
     let text: String = list.iter().map(|e| e.line() + "\r\n").collect();
-    crate::style::write_atomic_bytes(&f, text.as_bytes()).is_ok()
+    crate::as_user::replace(&f, text.as_bytes()).is_ok()
 }
 
 /// Changes the list as it is on the disk now. One program at a time: two alarms of the same minute ring in two of them.

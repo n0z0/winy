@@ -1,4 +1,5 @@
 //! "Seen before": lists of what was already told, a text file per list in %APPDATA%\Winy, and the switches that are a file there.
+use crate::as_user;
 use std::{collections::HashSet, path::PathBuf};
 
 /// Indices of the ids not remembered yet, and what to remember afterwards. The first look (no file) only takes stock.
@@ -33,24 +34,21 @@ pub fn untold(list: &str, ids: &[String]) -> Vec<usize> {
 
 fn look(list: &str, ids: &[String], none: Option<String>) -> Vec<usize> {
     let Some(p) = file(list) else { return vec![] };
-    let known = match std::fs::read_to_string(&p) {
-        Ok(t) => Some(t),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => none,
-        Err(_) => return vec![],
+    let look = || {
+        let known = match std::fs::read_to_string(&p) {
+            Ok(t) => Some(t),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => none,
+            Err(e) => return Err(e),
+        };
+        let (new, write) = fresh(known.as_deref(), ids);
+        write.map_or(Ok(()), |text| as_user::write(&p, text)).map(|()| new)
     };
-    let (new, write) = fresh(known.as_deref(), ids);
-    if let Some(text) = write {
-        let _ = p.parent().map(std::fs::create_dir_all);
-        if std::fs::write(&p, text).is_err() {
-            return vec![]; // else the same notice came with every change
-        }
-    }
-    new
+    as_user::as_the_user(look).unwrap_or_default() // not written: else the same notice came with every change
 }
 
 /// What a list holds; nothing when there is none.
 pub fn lines(list: &str) -> HashSet<String> {
-    file(list).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default().lines().map(Into::into).collect()
+    file(list).and_then(|p| as_user::as_the_user(|| std::fs::read_to_string(p)).ok()).unwrap_or_default().lines().map(Into::into).collect()
 }
 
 pub fn written(list: &str) -> Option<std::time::SystemTime> {
@@ -59,9 +57,7 @@ pub fn written(list: &str) -> Option<std::time::SystemTime> {
 
 /// Writes a list anew, so that it does not grow.
 pub fn keep(list: &str, ids: &HashSet<String>) -> bool {
-    let Some(p) = file(list) else { return false };
-    let _ = p.parent().map(std::fs::create_dir_all);
-    std::fs::write(p, ids.iter().map(|s| format!("{s}\n")).collect::<String>()).is_ok()
+    file(list).is_some_and(|p| as_user::write(&p, ids.iter().map(|s| format!("{s}\n")).collect::<String>()).is_ok())
 }
 
 /// Writes a list anew when it says something else now: sorted, and in one step, so that another program never reads half of it.
@@ -69,9 +65,7 @@ pub fn replace(list: &str, lines: impl IntoIterator<Item = String>) {
     let Some(p) = file(list) else { return };
     let lines: std::collections::BTreeSet<String> = lines.into_iter().collect();
     let text: String = lines.iter().map(|s| format!("{s}\n")).collect();
-    if std::fs::read_to_string(&p).unwrap_or_default() != text {
-        let _ = crate::style::write_atomic_bytes(&p, text.as_bytes());
-    }
+    let _ = as_user::as_the_user(|| if std::fs::read_to_string(&p).unwrap_or_default() == text { Ok(()) } else { as_user::replace(&p, text.as_bytes()) });
 }
 
 /// Puts one line on a list or takes it off.
@@ -88,8 +82,7 @@ pub fn on(off_file: &str) -> bool {
 
 pub fn set_on(off_file: &str, on: bool) -> bool {
     let Some(p) = file(off_file) else { return false };
-    let _ = p.parent().map(std::fs::create_dir_all);
-    if on { std::fs::remove_file(p).is_ok() } else { std::fs::write(p, b"").is_ok() }
+    if on { as_user::remove(&p) } else { as_user::write(&p, b"") }.is_ok()
 }
 
 #[cfg(test)]

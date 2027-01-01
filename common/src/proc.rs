@@ -229,6 +229,11 @@ pub fn kill_shell_explorers() -> usize {
 
 /// Whether this process runs with an elevated (administrator) token.
 pub fn elevated() -> bool {
+    static YES: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); // `as_user` asks first, like in `launch`
+    *YES.get_or_init(ask_elevated)
+}
+
+fn ask_elevated() -> bool {
     use windows_sys::Win32::{Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation}, System::Threading::{GetCurrentProcess, OpenProcessToken}};
     let (mut t, mut e, mut n) = (null_mut(), TOKEN_ELEVATION { TokenIsElevated: 0 }, 0u32);
     unsafe {

@@ -46,7 +46,7 @@ pub(super) fn migrate_legacy_launcher_hotkey(shortcuts_path: &std::path::Path, l
                 .is_some_and(|(id, v)| id.trim() == Action::SearchOpen.id() && Shortcut::parse(v, Action::SearchOpen.global()).is_some())
     });
     if has_explicit {
-        let _ = std::fs::remove_file(legacy_path);
+        let _ = crate::as_user::remove(legacy_path);
         return;
     }
     if let Some(sc) = Shortcut::parse(val, Action::SearchOpen.global()) {
@@ -57,7 +57,7 @@ pub(super) fn migrate_legacy_launcher_hotkey(shortcuts_path: &std::path::Path, l
             return;
         }
     }
-    let _ = std::fs::remove_file(legacy_path);
+    let _ = crate::as_user::remove(legacy_path);
 }
 
 static TABLE: [AtomicU32; ALL.len()] = [const { AtomicU32::new(u32::MAX) }; ALL.len()];
@@ -129,7 +129,7 @@ pub fn allow_broadcast(hwnd: *mut core::ffi::c_void) {
 }
 
 pub(super) fn write_atomic(path: &std::path::Path, text: &str) -> Result<(), String> {
-    crate::style::write_atomic_bytes(path, text.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))
+    crate::as_user::replace(path, text.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn save(t: &Table) -> Result<(), String> {
@@ -139,7 +139,7 @@ fn save(t: &Table) -> Result<(), String> {
     }
     let text = format_table(t);
     if text.is_empty() {
-        let _ = std::fs::remove_file(&f);
+        let _ = crate::as_user::remove(&f);
     } else {
         write_atomic(&f, &text)?;
     }

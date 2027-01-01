@@ -1,7 +1,7 @@
 //! Which program contacted which address, and how much it sent: Windows itself and everybody else, signed or not. The bar writes
 //! the list (`%APPDATA%\Winy\contacts.txt`, one line each, tabs between the fields), Settings shows it. Names and amounts only,
 //! never what was sent. It never leaves this PC.
-use crate::known;
+use crate::{as_user, known};
 use std::{collections::HashMap, path::PathBuf};
 
 mod purpose;
@@ -83,20 +83,20 @@ fn merge(old: &str, new: Vec<Contact>, now: &str) -> (Vec<Contact>, Vec<Contact>
 /// Adds to the list. Gives back the programs that got usage data out for the first time.
 pub fn add(new: Vec<Contact>) -> Vec<Contact> {
     let Some(p) = file().filter(|_| !new.is_empty()) else { return vec![] };
-    let (all, first) = merge(&std::fs::read_to_string(&p).unwrap_or_default(), new, &crate::notices::local(0));
-    let _ = p.parent().map(std::fs::create_dir_all);
-    let _ = std::fs::write(p, all.iter().map(|c| c.line() + "\n").collect::<String>());
+    let old = as_user::as_the_user(|| std::fs::read_to_string(&p)).unwrap_or_default();
+    let (all, first) = merge(&old, new, &crate::notices::local(0));
+    let _ = as_user::write(&p, all.iter().map(|c| c.line() + "\n").collect::<String>());
     first
 }
 
 pub fn all() -> Vec<Contact> {
-    let text = file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    let text = file().and_then(|p| as_user::as_the_user(|| std::fs::read_to_string(p)).ok()).unwrap_or_default();
     text.lines().filter_map(Contact::parse).collect()
 }
 
 pub fn clear() {
     if let Some(p) = file() {
-        let _ = std::fs::remove_file(p);
+        let _ = as_user::remove(&p);
     }
 }
 

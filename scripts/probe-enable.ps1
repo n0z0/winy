@@ -24,15 +24,11 @@ Task 'timed' (New-ScheduledTaskTrigger -Once -At (Get-Date).AddDays(1) -Repetiti
 $s = New-Object -ComObject Schedule.Service; $s.Connect()
 $said = [Collections.Generic.List[string]]::new()
 function Look($name, $what) { Start-Sleep 1; $armed = @($w.Values | ForEach-Object { $_.Arm() }) -join ','; & $what; $at = @(); foreach ($ms in 1, 2) { Start-Sleep 1; $at += "$ms s: $(@($w.Keys | Where-Object { $w[$_].Hit() }) -join ' ')" }; $said.Add("$name  [$armed]  $($at -join '; ')") }
-Look 'nothing' { }
-foreach ($round in 1..3) { foreach ($t in 'timed', 'logon') {
-    $x = $s.GetFolder('\winy-test').GetTask($t)
-    Look "$t off, by Winy's way" { $x.Enabled = $false }
-    Look "$t on, by Winy's way" { $x.Enabled = $true }
-    Look "$t off, PowerShell" { $null = Disable-ScheduledTask -TaskPath '\winy-test\' -TaskName $t }
-    Look "$t on, PowerShell" { $null = Enable-ScheduledTask -TaskPath '\winy-test\' -TaskName $t }
-} }
-$y = Get-ItemProperty "HKLM:\$c\Tree\winy-test\timed"; $said.Add("values of the task in the tree: $(($y.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' } | ForEach-Object { $_.Name }) -join ', ')")
-Look 'registered anew' { Task 'timed' (New-ScheduledTaskTrigger -AtLogOn) }
-Look 'removed' { Unregister-ScheduledTask -TaskPath '\winy-test\' -TaskName 'timed' -Confirm:$false }
+# what a task does when it only runs must not wake the bar; and how much Windows does by itself
+foreach ($round in 1..3) { foreach ($t in 'timed', 'logon') { Look "$t runs" { Start-ScheduledTask -TaskPath '\winy-test\' -TaskName $t; Start-Sleep 2 } } }
+foreach ($t in '\Microsoft\Windows\Registry\RegIdleBackup', '\Microsoft\Windows\Time Synchronization\SynchronizeTime', '\Microsoft\Windows\Customer Experience Improvement Program\Consolidator') { Look "$t runs" { Start-ScheduledTask $t -ErrorAction SilentlyContinue; Start-Sleep 3 } }
+$count = @{}; $w.Keys | ForEach-Object { $count[$_] = 0 }; $null = $w.Values | ForEach-Object { $_.Arm() }
+foreach ($i in 1..100) { Start-Sleep 1; foreach ($k in @($w.Keys)) { if ($w[$k].Hit()) { $count[$k]++; $null = $w[$k].Arm() } } }
+$said.Add("100 seconds of Windows alone, seconds with a change: $(@($w.Keys | ForEach-Object { "$_ $($count[$_])" }) -join ', ')")
+Look 'at last: timed off' { $null = Disable-ScheduledTask -TaskPath '\winy-test\' -TaskName 'timed' }
 Write-Host "::notice title=who notices::$(($said -replace '%', '%25') -join '%0A')"

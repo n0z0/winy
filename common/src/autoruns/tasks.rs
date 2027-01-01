@@ -1,5 +1,5 @@
 //! Scheduled tasks, asked from the Task Scheduler itself (its files are for administrators), and shortcuts.
-use super::{Entry, Source, Start, sources::{file_of, file_of_task}};
+use super::{Entry, Source, Start, sources::{Who, file_of, file_of_task}};
 use crate::{reg, sensors::{DAY, stamp}};
 use windows::Win32::{
     Foundation::{VARIANT_FALSE, VARIANT_TRUE},
@@ -38,8 +38,13 @@ pub(super) fn tags<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
 
 #[derive(Debug, PartialEq)]
 enum Action {
-    /// A command line, and the folder it starts in.
-    Run(String, String),
+    Run {
+        line: String,
+        /// Without its arguments, always in quotes: a file may have spaces, or no `.exe`.
+        program: String,
+        /// The folder it starts in.
+        dir: String,
+    },
     /// A COM class, by its id.
     Class(String),
 }
@@ -56,8 +61,9 @@ fn parse(xml: &str) -> Option<(Vec<Action>, bool)> {
         .into_iter()
         .filter_map(|x| {
             let c = text(x, "Command")?;
+            let program = if c.starts_with('"') { c.clone() } else { format!("\"{c}\"") };
             let c = if c.contains(' ') && !c.starts_with('"') { format!("\"{c}\"") } else { c };
-            Some(Action::Run(text(x, "Arguments").map_or(c.clone(), |a| format!("{c} {a}")), text(x, "WorkingDirectory").unwrap_or_default()))
+            Some(Action::Run { line: text(x, "Arguments").map_or(c.clone(), |a| format!("{c} {a}")), program, dir: text(x, "WorkingDirectory").unwrap_or_default() })
         })
         .collect();
     out.extend(tags(xml, "ComHandler").into_iter().filter_map(|x| text(x, "ClassId")).map(Action::Class));
@@ -69,19 +75,32 @@ fn date(d: f64) -> String {
     if d < 36_526.0 || d > 2_000_000.0 { String::new() } else { stamp(((d + 109_205.0) * DAY as f64) as u64) }
 }
 
-/// The library of a COM class, from the first of `roots` that knows it.
-fn class_file(id: &str, roots: &[&str]) -> String {
+const CLASSES: &str = r"Software\Classes\CLSID";
+
+/// The library of a COM class, from the first of `roots` that knows one.
+fn class_file(id: &str, roots: &[&str], who: Who) -> String {
     roots
         .iter()
-        .flat_map(|root| ["InprocServer32", "LocalServer32"].map(|s| format!(r"{root}\Software\Classes\CLSID\{id}\{s}")))
+        .flat_map(|root| ["InprocServer32", "LocalServer32"].map(|s| format!(r"{root}\{CLASSES}\{id}\{s}")))
         .find_map(|k| reg::get_text(&k, "").filter(|s| !s.is_empty()))
-        .map_or(String::new(), |c| file_of(&c))
+        .map_or(String::new(), |c| file_of(&c, who))
 }
 
-/// What the whole PC has for the COM class of a task; None: the task runs a program, or only this account knows the class. A
-/// program without administrator rights can put its own file in front of a class of Windows, so this one decides what is Windows'.
-pub fn class_of_pc(command: &str) -> Option<String> {
-    command.starts_with('{').then(|| class_file(command, &["HKLM"])).filter(|f| !f.is_empty())
+/// What a task of Windows would run without what this account changed: every program of the account can put a file of its own in
+/// front of a COM class or of %windir%. Empty: a class without a file, such as one that a service has. None: nothing to ask.
+pub fn file_of_pc(command: &str) -> Option<String> {
+    if command.starts_with('{') {
+        return reg::exists(&format!(r"HKLM\{CLASSES}\{command}"), None).then(|| class_file(command, &["HKLM"], Who::Pc));
+    }
+    command.contains('%').then(|| file_of(command, Who::Pc))
+}
+
+/// Whether the task runs as the system and not as a person.
+fn runs_as_system(xml: &str) -> bool {
+    tags(xml, "Principal").iter().flat_map(|p| tags(p, "UserId")).any(|id| {
+        let id = id.trim().to_ascii_uppercase();
+        matches!(id.rsplit('\\').next().unwrap_or(""), "S-1-5-18" | "S-1-5-19" | "S-1-5-20" | "SYSTEM" | "LOCAL SERVICE" | "NETWORK SERVICE")
+    })
 }
 
 unsafe fn add(t: &IRegisteredTask, out: &mut Vec<Entry>) -> windows_core::Result<()> {
@@ -93,11 +112,11 @@ unsafe fn add(t: &IRegisteredTask, out: &mut Vec<Entry>) -> windows_core::Result
         let Some((actions, at_start)) = parse(&xml) else { return Ok(()) };
         let (name, last) = (t.Path()?.to_string(), t.LastRunTime().map_or(String::new(), date));
         let source = if at_start { Source::Task } else { Source::Timed };
-        let start = Start::read(&xml);
+        let (start, who) = (Start::read(&xml), if runs_as_system(&xml) { Who::Pc } else { Who::Account });
         for a in actions {
             out.push(match a {
-                Action::Run(c, dir) => Entry { last: last.clone(), start, file: file_of_task(&c, &dir), source, name: name.clone(), command: c },
-                Action::Class(id) => Entry { source, name: name.clone(), file: class_file(&id, &["HKCU", "HKLM"]), command: id, last: last.clone(), start },
+                Action::Run { line, program, dir } => Entry { last: last.clone(), start, file: file_of_task(&program, &dir, who), source, name: name.clone(), command: line },
+                Action::Class(id) => Entry { source, name: name.clone(), file: if who == Who::Pc { class_file(&id, &["HKLM"], who) } else { class_file(&id, &["HKCU", "HKLM"], who) }, command: id, last: last.clone(), start },
             });
         }
     }
@@ -153,6 +172,13 @@ pub const TASKS_OFF: &str = r"HKLM\SOFTWARE\Winy\tasks-off";
 /// (path of the task, when)
 pub fn switched_off() -> Vec<(String, String)> {
     reg::values(TASKS_OFF).into_iter().map(|(path, ty, when)| (path, reg::text(ty, &when).unwrap_or_default())).collect()
+}
+
+/// A file in %APPDATA%\Winy: a line for each time that the bar saw a task on again after it was switched off.
+pub const BACK: &str = "autoruns-back.txt";
+
+pub fn back_line(path: &str, when: &str) -> String {
+    format!("{}|{when}", path.to_lowercase())
 }
 
 /// What one task runs, as `tasks` lists it; empty when it is off, gone or nothing starts it.
@@ -215,12 +241,25 @@ mod tests {
         let xml = r#"<Task><Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers><Actions Context="Author"><Exec id="a"><Command>C:\Program Files\App\up.exe</Command><Arguments>/s &amp; /x</Arguments></Exec><Exec/><ComHandler><ClassId>{AB}</ClassId></ComHandler></Actions></Task>"#;
         let (actions, at_start) = parse(xml).unwrap();
         assert!(at_start);
-        assert_eq!(actions, [Action::Run(r#""C:\Program Files\App\up.exe" /s & /x"#.into(), String::new()), Action::Class("{AB}".into())]);
+        assert_eq!(actions, [Action::Run { line: r#""C:\Program Files\App\up.exe" /s & /x"#.into(), program: r#""C:\Program Files\App\up.exe""#.into(), dir: String::new() }, Action::Class("{AB}".into())]);
         let dir = xml.replace("</Arguments>", r"</Arguments><WorkingDirectory>C:\A &amp; B</WorkingDirectory>");
-        assert!(matches!(&parse(&dir).unwrap().0[0], Action::Run(_, d) if d == r"C:\A & B"));
+        assert!(matches!(&parse(&dir).unwrap().0[0], Action::Run { dir, .. } if dir == r"C:\A & B"));
+        // the line stays as it always was: it is what a task is remembered by
+        let short = xml.replace(r"C:\Program Files\App\up.exe", r"C:\App\up").replace("/s &amp; /x", "-o pool.com");
+        assert_eq!(parse(&short).unwrap().0[0], Action::Run { line: r"C:\App\up -o pool.com".into(), program: r#""C:\App\up""#.into(), dir: String::new() });
         assert!(!parse(&xml.replace("LogonTrigger", "CalendarTrigger")).unwrap().1, "at a time");
         assert_eq!(parse(&xml.replace("<LogonTrigger><Enabled>true</Enabled></LogonTrigger>", "")), None, "only by hand");
         assert_eq!(parse("<Task><Triggers /><Actions/></Task>"), None);
+    }
+
+    #[test]
+    fn a_task_of_the_system_does_not_know_what_the_account_says() {
+        let xml = |id: &str| format!("<Task><Triggers><LogonTrigger><UserId>S-1-5-18</UserId></LogonTrigger></Triggers><Principals><Principal id=\"A\"><UserId>{id}</UserId></Principal></Principals></Task>");
+        assert!(["S-1-5-18", "SYSTEM", r"NT AUTHORITY\LOCAL SERVICE"].iter().all(|id| runs_as_system(&xml(id))));
+        assert!(!["S-1-5-21-1-2-3-1001", r"PC\joe", ""].iter().any(|id| runs_as_system(&xml(id))));
+        assert_eq!(file_of_pc(r"C:\a.exe"), None);
+        assert_eq!(file_of_pc(r"%windir%\a.exe"), Some(format!(r"{}\a.exe", crate::launch::windows_dir())));
+        assert_eq!(file_of_pc("{00000000-0000-0000-0000-00000000F00D}"), None, "nobody knows it");
     }
 
     #[test]

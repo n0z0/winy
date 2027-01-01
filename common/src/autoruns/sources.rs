@@ -8,9 +8,8 @@ const CV32: &str = r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion";
 const WINLOGON: &str = r"Software\Microsoft\Windows NT\CurrentVersion\Winlogon";
 const SERVICES: &str = r"HKLM\SYSTEM\CurrentControlSet\Services";
 
-/// What a name between `%` means. Those of the PC come from Windows: every program of the account can write the environment that
-/// an elevated one gets.
-fn var(name: &str) -> Option<String> {
+/// The folders of the PC behind these names, from Windows itself.
+fn folder(name: &str) -> Option<String> {
     use crate::launch::{program_data_dir, program_files_dir, program_files_x86_dir, windows_dir};
     match name.to_ascii_lowercase().as_str() {
         "windir" | "systemroot" => Some(windows_dir()),
@@ -19,8 +18,23 @@ fn var(name: &str) -> Option<String> {
         "programfiles(x86)" => Some(program_files_x86_dir()),
         "commonprogramfiles" | "commonprogramw6432" => Some(format!(r"{}\Common Files", program_files_dir())),
         "programdata" | "allusersprofile" => Some(program_data_dir()),
-        _ => std::env::var(name).ok(),
+        _ => None,
     }
+}
+
+/// Who a command runs as. Windows expands `%windir%` with the variables of the account, and every program of the account can write
+/// those: what runs is there then, not in the Windows folder. Services do not know them.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Who {
+    Account,
+    Pc,
+}
+
+/// What a name between `%` means.
+fn var(name: &str, who: Who) -> Option<String> {
+    let Some(pc) = folder(name) else { return std::env::var(name).ok() };
+    let own = reg::get_text(r"HKCU\Environment", name).filter(|v| who == Who::Account && !v.is_empty());
+    Some(own.map_or(pc, |v| super::command::expand(&v, &|n| folder(n).or_else(|| std::env::var(n).ok()))))
 }
 
 fn there(path: &str) -> bool {
@@ -28,18 +42,18 @@ fn there(path: &str) -> bool {
 }
 
 /// The file behind a command line.
-pub(super) fn file_of(command: &str) -> String {
-    super::resolve(command, &crate::launch::windows_dir(), &var, &there)
+pub(super) fn file_of(command: &str, who: Who) -> String {
+    super::resolve(command, &crate::launch::windows_dir(), &|n| var(n, who), &there)
 }
 
-/// The same for a task, which starts in the folder `dir`.
-pub(super) fn file_of_task(command: &str, dir: &str) -> String {
-    let file = file_of(command);
-    if file.rsplit('\\').next().is_some_and(|n| n.contains('.')) { file } else { super::command::beside(command, dir, &var, &there).unwrap_or(file) }
+/// The same for a task, which starts `program` in the folder `dir`.
+pub(super) fn file_of_task(program: &str, dir: &str, who: Who) -> String {
+    let file = file_of(program, who);
+    if file.rsplit('\\').next().is_some_and(|n| n.contains('.')) { file } else { super::command::beside(program, dir, &|n| var(n, who), &there).unwrap_or(file) }
 }
 
 pub(super) fn entry(source: Source, name: String, command: String) -> Entry {
-    let file = file_of(&command);
+    let file = file_of(&command, if source == Source::Service { Who::Pc } else { Who::Account });
     Entry { source, name, command, file, last: String::new(), start: Start::default() }
 }
 
@@ -123,9 +137,11 @@ mod tests {
     #[test]
     fn the_folders_of_the_pc_do_not_come_from_the_environment() {
         let win = crate::launch::windows_dir();
-        assert_eq!(file_of(r"%WinDir%\System32\x.exe"), format!(r"{win}\System32\x.exe"));
-        assert!(["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "SystemDrive"].iter().all(|n| var(n).is_some_and(|v| v.get(1..2) == Some(":"))));
-        assert_eq!(var("winy no such name"), None);
+        for who in [Who::Pc, Who::Account] {
+            assert_eq!(file_of(r"%WinDir%\System32\x.exe", who), format!(r"{win}\System32\x.exe"), "{who:?}");
+        }
+        assert!(["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "SystemDrive"].iter().all(|n| folder(n).is_some_and(|v| v.get(1..2) == Some(":"))));
+        assert_eq!(var("winy no such name", Who::Account), None);
     }
 
     #[test]

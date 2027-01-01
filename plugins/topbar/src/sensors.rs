@@ -105,6 +105,11 @@ pub(crate) unsafe fn changed(bar: HWND) {
     notice(bar);
 }
 
+/// Nothing waits any more: it was read on the page.
+pub(crate) fn seen() {
+    FIRST.lock().unwrap().clear();
+}
+
 /// Told now, or with the next change when nothing may pop up.
 unsafe fn notice(bar: HWND) {
     if !sensors::warn_on() {

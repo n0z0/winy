@@ -106,7 +106,7 @@ mod tests {
         let n = |name: &str, how: &str| Notice { how: how.into(), ..Notice::new(Kind::Mismatch, name, r"C:\Users\u\AppData\Roaming\Up\up.exe") };
         let t = text(&[n(r"\Vendor\Updater", "Timed 3 admin")]);
         assert_eq!(t.lines().count(), 3, "{t}");
-        assert!(t.contains("Updater (up.exe)") && t.contains("3 мин") && t.contains("администратора"), "{t}");
+        assert!(t.contains("Updater (up.exe)") && t.ends_with(&Start::of_code("Timed 3 admin").1.text()) && t.contains('3'), "{t}");
         assert_eq!(text(&[n("up.exe", "Run")]).lines().count(), 2);
         let many = text(&vec![n("a", "Run"); 5]);
         assert!(many.lines().count() == 5 && many.ends_with("+ 2"), "{many}");

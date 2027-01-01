@@ -2,7 +2,7 @@
 //! kept in HKLM, where only an administrator can write: the elevated helper switches nothing else on.
 use super::{autoruns::{self as page, Group, group, tail}, ops::dispatch_op, *};
 use std::{collections::HashMap, time::{Duration, Instant}};
-use winy_common::{autoruns::{State, TASKS_OFF as OFF, set_task, switched_off, task_state}, inside::inside, reg, signature::Trust};
+use winy_common::{autoruns::{BACK, State, TASKS_OFF as OFF, back_line, file_of_pc, set_task, switched_off, task_state}, inside::inside, known, reg, signature::Trust};
 
 /// Never what is Windows', Microsoft's or Winy's. The file that runs decides, a name proves nothing: below \Microsoft\ a file
 /// outside the Windows folder that Microsoft did not sign can go too. A tool or a missing file is most likely Windows' own there.
@@ -11,6 +11,12 @@ pub(super) fn may(path: &str, file: &str, trust: &Trust, tool: bool, ours: bool,
         return false;
     }
     !inside(path, r"\Microsoft") || !tool && !inside(file, windir) && matches!(trust, Trust::Unsigned | Trust::Mismatch | Trust::Invalid | Trust::Signed(_))
+}
+
+/// A task below \Microsoft\ may be Windows' own although this account put another file in front of what it runs: then the file that the
+/// PC has for it decides. Any other task is what it runs.
+pub(super) fn of_pc(path: &str, file: &str, command: &str) -> Option<String> {
+    inside(path, r"\Microsoft").then(|| file_of_pc(command)).flatten().filter(|f| !f.eq_ignore_ascii_case(file))
 }
 
 /// In the elevated helper: everything is asked again, whoever started it may have said anything.
@@ -40,7 +46,13 @@ pub(super) fn taken_off(path: &str) -> bool {
 
 /// The tasks switched off here that still are. One that is gone or on again is left out.
 pub(super) fn list() -> Vec<String> {
-    switched_off().into_iter().map(|v| v.0).filter(|p| matches!(task_state(p), State::Off | State::Hidden)).collect()
+    let back = known::lines(BACK);
+    let off = |v: &(String, String)| match task_state(&v.0) {
+        State::Off => true,
+        State::Hidden => !back.contains(&back_line(&v.0, &v.1)),
+        _ => false,
+    };
+    switched_off().into_iter().filter(off).map(|v| v.0).collect()
 }
 
 pub(crate) fn autorun_switch(path: String, on: bool) {
@@ -90,16 +102,19 @@ pub(super) fn forget(path: &str) {
 
 /// For a notice about the task `path`.
 pub(super) fn rows_of_one(path: &str) -> Vec<Row> {
-    rows_for(path, taken_off(path), state(path))
+    let taken = reg::get_text(OFF, path);
+    // the bar may see a task that this window may not
+    let back = taken.as_ref().is_some_and(|when| known::lines(BACK).contains(&back_line(path, when)));
+    rows_for(path, taken.is_some(), state(path), back)
 }
 
 /// The name is part of the label: the second click is told apart by it. This window may not see every task that the bar sees, so one
 /// that is hidden or gone can still be tried.
-fn rows_for(path: &str, taken: bool, state: State) -> Vec<Row> {
+fn rows_for(path: &str, taken: bool, state: State, back: bool) -> Vec<Row> {
     let name = |what: &str| format!("{what}  \u{b7}  {}", tail(path, 40));
     let off = Row::Item(name(label()), String::new(), Cmd::AutorunSwitch(path.into(), false));
     match (taken, state) {
-        (true, State::On) => vec![Row::State(back_on().into(), String::new(), Tone::Todo), off],
+        (true, s) if s == State::On || s != State::Off && back => vec![Row::State(back_on().into(), String::new(), Tone::Todo), off],
         (true, _) => vec![Row::State(off_here().into(), String::new(), Tone::Good), Row::Info(still_running().into(), String::new()), Row::Item(name(again()), String::new(), Cmd::AutorunSwitch(path.into(), true))],
         (false, State::Off) => vec![Row::Info(is_off().into(), String::new())],
         _ => vec![off],
@@ -146,11 +161,16 @@ mod tests {
     #[test]
     fn a_notice_says_what_the_task_is_now() {
         let what = |taken, state| {
-            let v = rows_for(r"\Up", taken, state);
+            let v = rows_for(r"\Up", taken, state, false);
             (v.iter().any(|r| matches!(r, Row::State(_, _, Tone::Good))), v.iter().find_map(|r| if let Row::Item(s, _, Cmd::AutorunSwitch(_, on)) = r { Some((*on, s.contains("Up"))) } else { None }))
         };
         assert_eq!(what(true, State::Off), (true, Some((true, true))));
         assert_eq!(what(true, State::On), (false, Some((false, true))), "it came back: nothing green, and it can go again");
+        assert_eq!(what(true, State::Hidden), (true, Some((true, true))));
+        for (s, good) in [(State::Hidden, false), (State::Gone, false), (State::Off, true)] {
+            let green = rows_for(r"\Up", true, s, true).iter().any(|r| matches!(r, Row::State(_, _, Tone::Good)));
+            assert_eq!(green, good, "{s:?}: the bar saw it on again");
+        }
         assert_eq!(what(false, State::Off), (false, None), "somebody else did it");
         for s in [State::On, State::Hidden, State::Gone] {
             assert_eq!(what(false, s), (false, Some((false, true))), "{s:?}");

@@ -145,7 +145,7 @@ fn wide(p: &str, at: &Places) -> bool {
     }
     let Some(rest) = p.strip_prefix(at.users.as_str()).and_then(|r| r.strip_prefix('\\')) else { return false };
     let part: Vec<&str> = rest.split('\\').skip(1).collect();
-    PARTS.contains(&part.as_slice())
+    PARTS.iter().any(|known| known.len() == part.len() && part.iter().zip(*known).all(|(a, b)| fits(a, b)))
 }
 
 /// The name under which a dangerous one is remembered; None: nothing to say about it.
@@ -155,7 +155,8 @@ pub fn risk(list: List, value: &str, at: &Places) -> Option<String> {
         List::Path => (wide(&p, at), p),
         List::Process => {
             let exe = p.rsplit('\\').next().unwrap_or("").to_string();
-            let some = !p.contains('\\') && p.contains(['*', '?']) && PROGRAMS.iter().any(|n| fits(&p, n));
+            // `C:\Dev\*.exe` is somebody's own folder: a name with a `*` counts alone or in the Windows folder
+            let some = exe.contains(['*', '?']) && (exe == p || inside(&p, &at.windows)) && PROGRAMS.iter().any(|n| fits(&exe, n));
             if some { (true, p) } else if PROGRAMS.contains(&exe.as_str()) { (true, exe) } else { (wide(&p, at), p) }
         }
         List::Extension => {
@@ -288,11 +289,11 @@ mod tests {
             assert!(risk(List::Path, v, &at).is_some(), "{v}");
         }
         for v in [
-            r"C:\*\*\AppData\Roaming", r"C:\Users\*\AppData\Roaming\*.exe", r"C:\Users\joe\AppData\Roaming\*.exe", r"C:\Windows\System32\*.dll", r"C:\Us*", r"C:\*\System32", r"?:\", "%PUBLIC%", r"%TMP%\",
+            r"C:\*\*\AppData\Roaming", r"C:\Users\joe\AppData\*\*.exe", r"C:\Users\joe\AppData\*\Temp", r"C:\Users\joe\*\Roaming", r"C:\Users\*\AppData\Roaming\*.exe", r"C:\Users\joe\AppData\Roaming\*.exe", r"C:\Windows\System32\*.dll", r"C:\Us*", r"C:\*\System32", r"?:\", "%PUBLIC%", r"%TMP%\",
         ] {
             assert!(risk(List::Path, v, &at).is_some(), "{v}");
         }
-        for v in [r"C:\*\Build", r"C:\*\node_modules", r"C:\*.exe", r"C:\Dev\*.exe", r"C:\Users\joe\Documents\*.exe", r"C:\Users\*\.cargo", r"D:\*\bin", r"C:\Users\joe\AppData\Roaming\*.log"] {
+        for v in [r"C:\*\Build", r"C:\*\node_modules", r"C:\*.exe", r"C:\Dev\*.exe", r"C:\Users\joe\Documents\*.exe", r"C:\Users\*\.cargo", r"C:\Users\joe\*\bin", r"D:\*\bin", r"C:\Users\joe\AppData\Roaming\*.log"] {
             assert_eq!(risk(List::Path, v, &at), None, "{v}");
         }
         for v in [r"C:\Dev", r"E:\Games", r"C:\Users\joe\Documents", r"C:\Users\joe\.cargo", r"C:\Users\joe\AppData\Local\npm-cache", r"C:\Program Files\Winy", r"C:\Program Files\Epic Games", r"C:\ProgramData\x", r"D:\Steam\steamapps\common", "%userprofile%", r"C:\Win", ""] {
@@ -313,11 +314,11 @@ mod tests {
     #[test]
     fn programs_and_types_that_malware_uses_are_found() {
         let at = at();
-        for v in ["powershell.exe", "AddInProcess.exe", r"C:\Windows\System32\cmd.exe", "MSBuild.EXE", r"C:\Users\*", "*", "*.exe", "power*.exe", r"C:\Windows\System32\*.exe"] {
+        for v in ["powershell.exe", "AddInProcess.exe", r"C:\Windows\System32\cmd.exe", "MSBuild.EXE", r"C:\Users\*", "*", "*.exe", "power*.exe", r"C:\Windows\System32\*.exe", r"C:\Windows\System32\WindowsPowerShell\v1.0\power*.exe"] {
             assert!(risk(List::Process, v, &at).is_some(), "{v}");
         }
         assert_eq!(risk(List::Process, r"C:\Windows\System32\cmd.exe", &at), risk(List::Process, "CMD.exe", &at), "told once");
-        for v in ["cargo.exe", "rustc.exe", "devenv.exe", "game.exe", r"C:\Program Files\App\app.exe", r"C:\Dev\bin\*.exe", "rust*.exe"] {
+        for v in ["cargo.exe", "rustc.exe", "devenv.exe", "game.exe", r"C:\Program Files\App\app.exe", r"C:\Dev\bin\*.exe", r"C:\Dev\bin\c*.exe", "rust*.exe"] {
             assert_eq!(risk(List::Process, v, &at), None, "{v}");
         }
         assert!(["exe", ".EXE", "*.ps1"].iter().all(|v| risk(List::Extension, v, &at).is_some()));

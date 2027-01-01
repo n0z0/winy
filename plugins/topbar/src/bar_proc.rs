@@ -13,6 +13,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
         return 0;
     }
     if msg != 0 && msg == winy_common::notices::msg() && BAR.load(Relaxed) == hwnd as isize {
+        noticed::read();
         noticed::sync(hwnd); // read or emptied in Settings
         contacts::follow(hwnd);
         lend::sync(hwnd);

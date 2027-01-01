@@ -103,7 +103,7 @@ unsafe fn look(bar: HWND, plain: bool, tasks: bool) {
         now.extend(autoruns::tasks().unwrap_or_default());
     }
     let back = back::look(&now);
-    let again = |e: &Entry| back.iter().any(|b| b.name == e.name);
+    let again = |e: &Entry| back.iter().any(|b| b.name == e.name && b.file.eq_ignore_ascii_case(&e.file));
     let mut odd = mismatch::look(&now, plain && tasks);
     let mut new = autoruns::first_seen(&now);
     new.retain(|e| !again(e) && !odd.iter().any(|o| o.file.eq_ignore_ascii_case(&e.file))); // told once, with what weighs more
@@ -123,7 +123,7 @@ unsafe fn look(bar: HWND, plain: bool, tasks: bool) {
 
 /// For the list, with who made it: Winy's own programs carry no signature.
 fn noticed(e: &Entry) -> Notice {
-    let windir = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let windir = winy_common::launch::windows_dir();
     let ours = || winy_common::install::installed_components().iter().flat_map(|c| winy_common::install::component_exe_paths(c.0)).any(|p| p.to_string_lossy().eq_ignore_ascii_case(&e.file));
     let by = if e.file.is_empty() || e.file.contains('%') {
         signature::Trust::Unknown.code()
@@ -151,6 +151,11 @@ fn line(name: &str, file: &str) -> String {
     let last = |s: &str| s.rsplit('\\').next().unwrap_or(s).chars().take(48).collect::<String>();
     let (name, file) = (last(name), last(file));
     if file.is_empty() || name.eq_ignore_ascii_case(&file) { name } else { format!("{name} ({file})") }
+}
+
+/// Nothing waits any more: it was read on the page.
+pub(crate) fn seen() {
+    NEW.lock().unwrap().clear();
 }
 
 /// AUTORUNS: told now, or later when nothing may pop up. What does not match its signature goes first, in a notice of its own.

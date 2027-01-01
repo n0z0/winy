@@ -44,13 +44,9 @@ pub(crate) unsafe fn again(bar: HWND) {
     }
 }
 
-/// Shows `text` above the clock; what it is about is in `notices` already. True also when the page was opened meanwhile: everything
-/// there is read then, and nothing is left to say. False when nothing may be shown now: "do not disturb", a program in full screen, or another
+/// Shows `text` above the clock. False when nothing may be shown now: "do not disturb", a program in full screen, or another
 /// notice that nobody has had the time to read. It is asked again later.
 pub(crate) unsafe fn tell(bar: HWND, text: String) -> bool {
-    if notices::unread().is_empty() {
-        return true;
-    }
     let busy = OURS.get() && IsWindowVisible(TIPWND.get()) != 0;
     let shown = !busy && !quiet::on() && show(bar, text);
     if !shown {
@@ -103,6 +99,15 @@ unsafe fn icon() -> HICON {
         let mark = (x.abs() <= 1.6 && (-6.5..=1.8).contains(&y)) || x * x + (y - 5.4) * (y - 5.4) <= 3.6;
         (if mark { [255, 255, 255] } else { [38, 122, 240] }, (12.0 - far).clamp(0.0, 1.0))
     })
+}
+
+/// The list was read or emptied: what waits to be told was on that page. Without the page nobody has read it, so it is still told.
+pub(crate) fn read() {
+    if winy_common::settings::has_notices_page() && notices::unread().is_empty() {
+        autoruns::seen();
+        exclusions::seen();
+        sensors::seen();
+    }
 }
 
 /// Puts the mark up or takes it away.

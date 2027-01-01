@@ -72,7 +72,7 @@ fn judge(entry: Entry, ours: &[String], windir: &str, checked: &mut Checked) -> 
     let own = |file: &str| ours.iter().any(|d| inside(file, d));
     let (task, winy) = (matches!(entry.source, Source::Task | Source::Timed), own(&entry.file));
     let off = task
-        && match autoruns::class_of_pc(&entry.command).filter(|f| !f.eq_ignore_ascii_case(&entry.file)) {
+        && match task_off::of_pc(&entry.name, &entry.file, &entry.command) {
             Some(file) => task_off::may(&entry.name, &file, &ask(&file), tool, own(&file), windir),
             None => task_off::may(&entry.name, &entry.file, &trust, tool, winy, windir),
         };

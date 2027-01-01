@@ -16,7 +16,7 @@ pub enum CompState {
 
 /// Returns the executable paths belonging to a component id under `%ProgramFiles%`.
 pub fn component_exe_paths(id: &str) -> Vec<PathBuf> {
-    let pf = PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into()));
+    let pf = PathBuf::from(crate::launch::program_files_dir());
     match id {
         "topbar" => vec![pf.join(r"topbar\topbar.exe"), pf.join(r"topbar\reshell.exe"), pf.join(r"topbar\oxid-settings.exe")],
         "rust-explorer" => vec![pf.join(r"winy-explorer\winy-shell.exe"), pf.join(r"winy-explorer\winy-explorer.exe")],
@@ -186,7 +186,7 @@ pub fn restart_stale_component(
     std::thread::sleep(std::time::Duration::from_millis(250));
 
     if need_overlay && !run_task("rs-overlay") {
-        let pf = PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into()));
+        let pf = PathBuf::from(crate::launch::program_files_dir());
         let sh = pf.join(r"winy-explorer\winy-shell.exe");
         // Prefer starting rs-shell directly with the desktop user's normal token: `explorer.exe <shortcut>`
         // shows error -2147219195 when Explorer is replaced by Winy.
@@ -200,7 +200,7 @@ pub fn restart_stale_component(
     }
     if need_rs_search && run_task_prefix("rs-search-") == 0 {
         use std::os::windows::process::CommandExt;
-        let pf = PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into()));
+        let pf = PathBuf::from(crate::launch::program_files_dir());
         let rs = pf.join(r"winy-search\winy-search.exe");
         if rs.is_file() {
             let _ = std::process::Command::new(rs).arg("--install").creation_flags(0x0800_0000).status();

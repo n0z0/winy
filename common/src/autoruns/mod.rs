@@ -13,7 +13,7 @@ mod tasks;
 pub use command::{resolve, runs_something_else};
 pub use sources::{folders, guarded, plain, run_keys};
 pub use start::Start;
-pub use tasks::{State, TASKS_OFF, class_of_pc, set_task, switched_off, task, task_parts, task_state, tasks};
+pub use tasks::{BACK, State, TASKS_OFF, back_line, file_of_pc, set_task, switched_off, task, task_parts, task_state, tasks};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Source {

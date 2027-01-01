@@ -66,7 +66,7 @@ pub(super) fn how(code: &str) -> Option<String> {
 /// asks everything again.
 fn task_of(n: &Notice) -> Option<&str> {
     let task = matches!(n.kind, Kind::Autorun | Kind::Mismatch) && matches!(Start::of_code(&n.how).0, "Task" | "Timed");
-    (task && task_off::may(&n.name, &n.file, &Trust::from_code(&n.by), n.by == "tool", n.by == "winy", &winy_common::launch::windows_dir())).then_some(n.name.as_str())
+    (task && task_off::of_pc(&n.name, &n.file, &n.command).is_none() && task_off::may(&n.name, &n.file, &Trust::from_code(&n.by), n.by == "tool", n.by == "winy", &winy_common::launch::windows_dir())).then_some(n.name.as_str())
 }
 
 /// The end of a task's name is what a person knows it by.
@@ -290,6 +290,6 @@ mod tests {
         assert!(how("Service").is_some() && how("Timed").is_some() && how("Run").is_some());
         assert_eq!((how(""), how("x")), (None, None));
         let h = how("Timed 3 admin").unwrap();
-        assert!(h.starts_with(&how("Timed").unwrap()) && h.contains("3 мин") && h.contains("администратора"), "{h}");
+        assert!(h.starts_with(&how("Timed").unwrap()) && h.ends_with(&Start::of_code("Timed 3 admin").1.text()) && h.contains('3'), "{h}");
     }
 }

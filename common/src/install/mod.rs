@@ -194,7 +194,7 @@ pub fn installed_components_in(pf: &Path) -> Vec<(&'static str, &'static str)> {
 
 /// Returns `(id, label)` for every Winy component currently installed under `%ProgramFiles%`.
 pub fn installed_components() -> Vec<(&'static str, &'static str)> {
-    let pf = PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into()));
+    let pf = PathBuf::from(crate::launch::program_files_dir());
     installed_components_in(&pf)
 }
 

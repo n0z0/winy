@@ -1,7 +1,7 @@
 //! From a command line to the file it runs. Pure: the file system and the environment come in as functions.
 
 /// `%NAME%` replaced; an unknown name stays.
-fn expand(s: &str, var: &dyn Fn(&str) -> Option<String>) -> String {
+pub(super) fn expand(s: &str, var: &dyn Fn(&str) -> Option<String>) -> String {
     let (mut out, mut rest) = (String::new(), s);
     while let Some((before, after)) = rest.split_once('%') {
         out += before;
@@ -124,7 +124,7 @@ mod tests {
     fn finds_the_file_next_to_the_folder_a_task_starts_in() {
         let up = r"C:\Users\u\Up\up.exe";
         let var = |n: &str| (n == "APPDATA").then(|| r"C:\Users\u".to_string());
-        for (line, dir) in [("up.exe", r"C:\Users\u\Up"), ("up", "\"C:/Users/u/Up/\""), ("up.exe /s", r"%APPDATA%\Up\"), (r"C:\Users\u\Up\up", "")] {
+        for (line, dir) in [("up.exe", r"C:\Users\u\Up"), ("up", "\"C:/Users/u/Up/\""), ("up.exe /s", r"%APPDATA%\Up\"), (r"C:\Users\u\Up\up", ""), (r#""C:\Users\u\Up\up""#, "")] {
             assert_eq!(beside(line, dir, &var, &|p| p == up).as_deref(), Some(up), "{line} {dir}");
         }
         for (line, dir) in [("up.exe", ""), ("up.exe", r"\\server\x"), ("", r"C:\Users\u\Up"), ("down.exe", r"C:\Users\u\Up")] {

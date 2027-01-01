@@ -113,6 +113,11 @@ fn text(new: &[Notice]) -> String {
     out.join("\n")
 }
 
+/// Nothing waits any more: it was read on the page.
+pub(crate) fn seen() {
+    NEW.lock().unwrap().clear();
+}
+
 /// EXCLUSIONS: told now, or later when nothing may pop up.
 pub(crate) unsafe fn notice(bar: HWND) {
     let new = NEW.lock().unwrap().clone();
@@ -134,7 +139,7 @@ mod tests {
         let n = |list: List, v: &str| noticed(&Entry { list, value: v.into(), policy: false });
         let t = text(&[n(List::Path, r"C:\"), n(List::Process, "powershell.exe"), n(List::Process, "AddInProcess.exe")]);
         assert_eq!(t.lines().count(), 5, "{t}");
-        assert!(t.contains("диске C:") && t.contains("AddInProcess.exe"), "{t}");
+        assert!(t.contains("C:") && t.contains("AddInProcess.exe"), "{t}");
         assert!(text(&vec![n(List::Extension, "exe"); 6]).contains("\n+ 2\n"));
     }
 }

@@ -123,9 +123,14 @@ $theirs = Get-ScheduledTask -TaskPath '\Microsoft\Windows\*' | Where-Object { $_
 foreach ($path in "$($theirs.TaskPath)$($theirs.TaskName)", '\topbar') { $was = State $path; Check ((Sec 'task', $path, '0') -eq 1 -and (State $path) -eq $was -and -not (Kept $path)) "$path stays as it is ($was)" }
 # a class of Windows for which this account has another file stays Windows': any program of the account can write that
 $com = Get-ScheduledTask -TaskPath '\Microsoft\Windows\*' | Where-Object { $_.State -ne 'Disabled' -and $_.Triggers -and $_.Actions[0].ClassId -and (Test-Path "HKLM:\SOFTWARE\Classes\CLSID\$($_.Actions[0].ClassId)\InprocServer32") } | Select-Object -First 1
-$key = "HKCU:\Software\Classes\CLSID\$($com.Actions[0].ClassId)\InprocServer32"; New-Item $key -Force | Out-Null; Set-ItemProperty $key '(default)' $fine
+$key = "HKCU:\Software\Classes\CLSID\$($com.Actions[0].ClassId)\InprocServer32"; New-Item $key -Force | Out-Null; Set-ItemProperty $key '(default)' $up
 $path = "$($com.TaskPath)$($com.TaskName)"; $was = State $path
 Check ($com -and (Sec 'task', $path, '0') -eq 1 -and (State $path) -eq $was) "$path stays Windows' own ($was)"
+$null = Enable-ScheduledTask -TaskPath $com.TaskPath -TaskName $com.TaskName
+# but a task of somebody else that borrows the class is what it runs
+$xml = "<Task version=`"1.2`" xmlns=`"http://schemas.microsoft.com/windows/2004/02/mit/task`"><Triggers><TimeTrigger><StartBoundary>2035-01-01T00:00:00</StartBoundary></TimeTrigger></Triggers><Principals><Principal id=`"Author`"><UserId>$env:USERDOMAIN\$env:USERNAME</UserId><LogonType>InteractiveToken</LogonType></Principal></Principals><Actions Context=`"Author`"><ComHandler><ClassId>$($com.Actions[0].ClassId)</ClassId></ComHandler></Actions></Task>"
+$null = Register-ScheduledTask -TaskPath '\winy-test\' -TaskName 'Com' -Xml $xml -Force
+Check ((Sec 'task', '\winy-test\Com', '0') -eq 0 -and (State '\winy-test\Com') -eq 'Disabled') 'a task that borrows a class of Windows is switched off'
 Remove-Item (Split-Path $key) -Recurse -Force
 $null = Disable-ScheduledTask -TaskPath '\winy-test\' -TaskName 'Other'
 Check ((Sec 'task', '\winy-test\Other', '1') -eq 1 -and (State '\winy-test\Other') -eq 'Disabled') 'what somebody else switched off is not switched on'

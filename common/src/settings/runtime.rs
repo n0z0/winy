@@ -76,11 +76,9 @@ pub(super) fn runtime_instead() -> bool {
         return false;
     }
     let old = running().and_then(age);
-    let found = start_runtime(|| {
-        // tied to the shell that is gone: what it frames would stay hidden (see `run`)
-        proc::pids("ApplicationFrameHost.exe").into_iter().filter(|&p| session(p) == mine).for_each(proc::kill);
-        mark_autostart_done();
-    });
+    // what frames the Store apps may stay, unlike with Explorer (`run`): Settings shows in a frame host older than the runtime, and
+    // ending it would close the user's Calculator
+    let found = start_runtime(mark_autostart_done);
     wait(tenths(time_left(found, old)), settings_shell);
     let up = settings_shell();
     if up {

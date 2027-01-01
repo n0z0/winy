@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetShellWindow};
-use winy_common::{reg, settings::{Runtime, explorer_lent, start_runtime}};
+use winy_common::{reg, settings::{Runtime, end_desktop, explorer_lent, start_runtime}};
 
 /// `rs-shell --overlay`: runs next to explorer.exe, which stays the real shell (Win+D / Win+E / wallpaper / Run keys are
 /// its job). Starts topbar and the rust-explorer desktop on top of it and keeps the bar alive. Started from the user's
@@ -209,9 +209,10 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
         if misses < 2 { continue; }
         if !bar.allow(Instant::now()) {
             // the bar will not stay up: give the system's taskbar (and, if we ended it, Explorer) back and stop
+            let gone = replace && (killed || winy_common::proc::shell_explorers().is_empty());
+            if gone { end_desktop(); } // next to it Explorer would only open folder windows: no taskbar at all
             let _ = quiet(find_exe("topbar.exe")).arg("--restore").creation_flags(NO_WINDOW).status();
-            // next to an Explorer that is the shell a second one only opens a folder window
-            if replace && (killed || winy_common::proc::shell_explorers().is_empty()) { start_shell_explorer(); }
+            if gone && winy_common::proc::shell_explorers().is_empty() { start_shell_explorer(); } // `--restore` started it, when it could
             log("overlay: topbar keeps dying, system shell restored");
             if !replace || gave_up { return; }
             // it may only have been slow: once it stays, Explorer goes again instead of running next to it until the next sign-in

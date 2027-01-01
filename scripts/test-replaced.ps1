@@ -76,7 +76,8 @@ Write-Host '== a page of Settings while the small stand-in of Windows is gone'
 $page = { Start-Process "$pf\winy-explorer\winy-explorer.exe" '--settings ms-settings:easeofaccess-display' }
 Close-All; & $page # once as usual: the process that frames it stays, tied to the stand-in that is ended next
 Check (Until 45 { [U]::Shown($settings).Count -gt 0 }) 'Settings opens as usual'
-Close-All; Stop-Process -Name ShellAppRuntime -Force -ErrorAction SilentlyContinue; & $page
+Close-All; $frames = @(Get-Process ApplicationFrameHost -ErrorAction SilentlyContinue | ForEach-Object Id)
+Stop-Process -Name ShellAppRuntime -Force -ErrorAction SilentlyContinue; & $page
 $whole = 0; $opened = $false; $t.Restart()
 while ($t.Elapsed.TotalSeconds -lt 45) { if (@(Shells).Count) { $whole++ }; if ([U]::Shown($settings).Count) { $opened = $true }; Start-Sleep -Milliseconds 500 }
 Note 'Settings'
@@ -84,6 +85,7 @@ Check $opened 'Settings opens and can be seen'
 Check ($whole -eq 0) "the whole Explorer does not start for it (seen $whole times)"
 Check (Runs ShellAppRuntime) 'the small stand-in is back'
 Check (Desktop-Up) 'the desktop of Winy was not taken away for it'
+Check ($frames.Count -gt 0 -and -not @($frames | Where-Object { -not (Get-Process -Id $_ -ErrorAction SilentlyContinue) }).Count) 'what frames the other Store apps was not ended: they stay open'
 
 Write-Host '== an Explorer that starts as the shell'
 # with a desktop up it would only open a folder window
@@ -94,7 +96,25 @@ Stop-Process -Name ShellAppRuntime -Force -ErrorAction SilentlyContinue; Start-P
 Check (Until 30 { (& $strays) -gt $n }) 'an Explorer that starts as the shell is noticed'
 Check (Until 45 { @(Shells).Count -eq 0 }) 'it is ended'
 Check (Until 60 { (Runs ShellAppRuntime) -and (Desktop-Up) }) 'and the small stand-in and the desktop are back'
+Note 'after that'
+
+Write-Host '== an Explorer that is there when Winy starts again in the same session, as after an update'
+Close-All; Stop-Process -Name winy-shell, winy-explorer, ShellAppRuntime -Force -ErrorAction SilentlyContinue; Start-Process explorer.exe
+Check (Until 30 { @(Shells).Count -and [U]::Shown('Progman').Count }) 'the whole Explorer is there'
+Start-ScheduledTask rs-overlay
+Check (Until 30 { (Desktop-Up) -and @(Shells).Count -eq 0 }) 'it goes at once, not after the wait for the programs of the sign-in'
+
+Write-Host '== a bar that does not stay up'
+# nobody may be left without a taskbar: the one of Windows comes, with the whole Explorer
+$given = { @(Select-String -Path "$env:LOCALAPPDATA\rs-shell\log.txt" -Pattern 'system shell restored' -ErrorAction SilentlyContinue).Count }
+Close-All; $n = & $given
+Check (Until 75 { Stop-Process -Name topbar -Force -ErrorAction SilentlyContinue; (& $given) -gt $n }) 'the bar is given up after some tries'
+Check (Until 40 { @(Shells).Count -eq 1 -and [U]::Shown('Shell_TrayWnd').Count -gt 0 }) 'the taskbar of Windows is there instead'
+Check ([U]::Shown($theirs).Count -eq 0 -and [U]::Shown($ours).Count -eq 0) 'and no folder window that nobody asked for'
+Note 'without the bar'
+schtasks /run /tn topbar | Out-Null
+Check (Until 120 { (Runs topbar) -and @(Shells).Count -eq 0 -and (Runs ShellAppRuntime) -and (Desktop-Up) }) 'once the bar stays, Explorer goes again and the desktop of Winy is back'
 Note 'at the end'
-$log = @(Get-Content "$env:LOCALAPPDATA\rs-shell\log.txt" -Tail 30 -ErrorAction SilentlyContinue) -join '%0A'
+$log = @(Get-Content "$env:LOCALAPPDATA\rs-shell\log.txt" -Tail 45 -ErrorAction SilentlyContinue) -join '%0A'
 Write-Host "::notice title=Explorer is replaced, what was seen::$($seen -join '%0A')%0A-- winy-shell%0A$log"
 Finish 'Explorer is replaced'

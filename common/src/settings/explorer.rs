@@ -267,6 +267,11 @@ pub(super) fn has_desktop(p: u32) -> bool {
     proc::cmdline(p).is_some_and(|c| c.contains("--desktop"))
 }
 
+/// Our desktop is a window of class Progman too: with it up Explorer thinks a shell exists and starts as a plain folder host.
+pub fn end_desktop() {
+    crate::renamed::pids("winy-explorer.exe").into_iter().filter(|&p| has_desktop(p)).for_each(proc::kill);
+}
+
 pub(super) const LENT: &str = "Local\\Winy-ExplorerLent";
 
 /// True while a Settings page holds Explorer as the shell (rs-shell must not raise our desktop then: a desktop raised under it

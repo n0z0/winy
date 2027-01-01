@@ -7,7 +7,7 @@ mod explorer;
 mod runtime;
 
 pub use explorer::{
-    ensure_explorer_shell, explorer_comes, explorer_lent, explorer_ready, explorer_shell,
+    end_desktop, ensure_explorer_shell, explorer_comes, explorer_lent, explorer_ready, explorer_shell,
     mark_autostart_done, wait_for_explorer,
 };
 
@@ -31,8 +31,7 @@ fn run(uri: &str) {
     let mut lent = std::ptr::null_mut();
     if !settings_shell() && !runtime::runtime_instead() {
         lent = unsafe { windows_sys::Win32::System::Threading::CreateMutexW(std::ptr::null(), 0, w(LENT).as_ptr()) };
-        // our desktop is a window of class Progman too: with it up Explorer thinks a shell exists and starts as a plain folder host
-        crate::renamed::pids("winy-explorer.exe").into_iter().filter(|&p| has_desktop(p)).for_each(proc::kill);
+        end_desktop();
         // a frame host left from an earlier Explorer stays tied to that dead shell: the Settings frame it hosts is cloaked for
         // good. Without a shell its windows are not on screen anyway; COM starts a fresh one for the new Explorer.
         proc::pids("ApplicationFrameHost.exe").into_iter().for_each(proc::kill);

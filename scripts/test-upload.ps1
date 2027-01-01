@@ -36,6 +36,9 @@ public static class T {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   // what gets the typing in the window in front
   public static string Focus() { var g = new G(); g.size = Marshal.SizeOf(g); if (!GetGUIThreadInfo(0, ref g)) return ""; var s = new StringBuilder(80); GetClassName(g.focus, s, 80); return s.ToString(); }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, StringBuilder s, uint flags, uint ms, out IntPtr r);
+  // what stands in the field that gets the typing
+  public static string Field() { var g = new G(); g.size = Marshal.SizeOf(g); if (!GetGUIThreadInfo(0, ref g)) return ""; var s = new StringBuilder(400); IntPtr r; SendMessageTimeout(g.focus, 0x0D, (IntPtr)400, s, 2, 2000, out r); return s.ToString(); }
   public static void Click(int x, int y) { SetCursorPos(x, y); Thread.Sleep(150); mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(80); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
   public static void Pull(int x, int y) { SetCursorPos(50, 40); Thread.Sleep(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(300);
     for (int i = 1; i <= 20; i++) { SetCursorPos(50 + (x - 50) * i / 20, 40 + (y - 40) * i / 20); mouse_event(1, 1, 0, 0, IntPtr.Zero); Thread.Sleep(40); } Thread.Sleep(400); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
@@ -80,9 +83,15 @@ function Pick($file) {
     # its title is there before the field for the name takes the keys
     while (($focus = [T]::Focus()) -ne 'Edit' -and $t.Elapsed.TotalSeconds -lt 45) { Start-Sleep -Milliseconds 200 }
     $opened = $t.ElapsedMilliseconds; Start-Sleep 1
-    [Windows.Forms.SendKeys]::SendWait($file); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); $t.Restart()
+    # the first dialog of a new machine loses letters although the field has the keys: read it before Enter, and type again if need be
+    $wrong = ''
+    foreach ($try in 1..6) {
+        [Windows.Forms.SendKeys]::SendWait($file); Start-Sleep 1; $field = [T]::Field(); if ($field -eq $file) { break }
+        $wrong += " (the field had '$field')"; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('^a')
+    }
+    [Windows.Forms.SendKeys]::SendWait('{ENTER}'); $t.Restart()
     $r = ''; do { Start-Sleep -Milliseconds 200; $r = "$r $([T]::Take())".Trim() } while ($r -notmatch 'GOT' -and $t.Elapsed.TotalSeconds -lt 8)
-    $times.Add("$(Split-Path -Leaf $file): '$dialog' after $opened ms, typed into '$focus', answer after $($t.ElapsedMilliseconds) ms: $r")
+    $times.Add("$(Split-Path -Leaf $file): '$dialog' after $opened ms, typed into '$focus'$wrong, answer after $($t.ElapsedMilliseconds) ms: $r$(if ($r -notmatch 'GOT') { "; in front '$([T]::Front())', '$([T]::Focus())'" })")
     Write-Host "    $($times[$times.Count - 1])"; $r
 }
 function Drop($file) {

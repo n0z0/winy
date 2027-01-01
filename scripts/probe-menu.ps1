@@ -109,24 +109,26 @@ function Second-Start {
 # the person goes on in another program while the menu is being made: it must not stay there, where no key and no click elsewhere ends it,
 # and the window must go on. Up to v0.8.55 it did stay
 function Left-Behind {
-    Close-All; Set-Content "$own\full-menu" 1; $seen = @(); $stuck = 0; $came = 0
+    Close-All; Set-Content "$own\full-menu" 1; $seen = @(); $stuck = 0; $came = 0; $tried = 0
     Start-Process $exe $a; $null = Until 25 { [E]::Windows('RustExplorer').Count -gt 0 }; Start-Sleep 3
-    $h = [E]::Windows('RustExplorer')[0]; $null = [E]::SetWindowPos($h, [IntPtr]::Zero, 20, 20, 660, 600, 0); Start-Sleep 1
-    foreach ($wait in 0, 40, 90, 150, 220, 300) {
-        [E]::Twice(330, 145, 820, 600, $wait); $menu = Until 3 { [E]::Windows('#32768').Count -gt 0 }; Start-Sleep 2
+    $h = [E]::Windows('RustExplorer')[0]; $null = [E]::ShowWindow($h, 9); $null = [E]::SetWindowPos($h, -1, 20, 20, 660, 600, 0); Start-Sleep 1
+    foreach ($wait in 0, 0, 10, 20, 40, 80, 0, 0, 10, 20) { # some more than are needed: a terminal or Start may come in between
+        if ($tried -eq 6) { break }
+        [E]::Click(330, 450, $false); Start-Sleep 1; $list = [E]::Under(330, 145); [E]::Twice(330, 145, 820, 600, $wait); $menu = Until 3 { [E]::Windows('#32768').Count -gt 0 }; Start-Sleep 2
         $front = [E]::Title([E]::GetForegroundWindow()); [E]::Escape(); Start-Sleep 1
         $stays = [E]::Windows('#32768').Count -gt 0; if ($menu) { $came++ }; if ($stays) { $stuck++ }
-        $seen += "after $wait ms: menu seen $menu, in front '$front', stays $stays"
+        if ($list -ne 'SysListView32' -or $front -ne 'other work') { $seen += "not counted: $list, '$front'"; [E]::Escape(); Start-Sleep 1; if (-not $stays) { continue } }
+        $tried++; $seen += "after $wait ms: menu seen $menu, in front '$front', stays $stays"
         if ($stays) { [E]::Click(330, 450, $false); $null = Until 5 { [E]::Windows('#32768').Count -eq 0 } } # a click into the window itself ends it
         Start-Sleep 1
     }
     $null = [E]::PostMessage($h, 0x10, 0, 0); $closes = Until 6 { [E]::Windows('RustExplorer').Count -eq 0 }
     Remove-Item "$own\full-menu"; Close-All
-    @{ stuck = $stuck; closes = $closes; text = "stays in $stuck of 6, seen in $came, the window closes then $closes; $($seen -join '; ')" }
+    @{ stuck = $stuck; tried = $tried; closes = $closes; text = "stays in $stuck of $tried, seen in $came, the window closes then $closes; $($seen -join '; ')" }
 }
 # a new Windows 11 asks for an account, over everything
 if ([E]::Title([E]::GetForegroundWindow()) -eq 'Microsoft account') { Stop-Process -Id ([E]::Owner([E]::GetForegroundWindow())) -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
 
 if ((Winy $new 'install', 'rust-explorer-app', '--yes') -ne 0) { throw $said }
 [E]::Window(); Start-Sleep 2
-foreach ($n in 1..3) { $left = Left-Behind; Write-Host "::notice title=another program while the menu is made, ${n}::$($left.text)" }
+foreach ($n in 1..2) { $left = Left-Behind; Write-Host "::notice title=another program while the menu is made, ${n}::$($left.text)" }

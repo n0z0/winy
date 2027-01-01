@@ -115,6 +115,30 @@ fn shortcut_file(lnk: &str) -> Option<String> {
     (!file.is_empty()).then_some(file)
 }
 
+/// A shortcut to "File Explorer" itself, without a folder: Windows' own in the Start Menu names no file, only the app.
+pub fn explorer_shortcut(lnk: &str) -> bool {
+    use windows::{Win32::{Foundation::PROPERTYKEY, System::Com::StructuredStorage::PropVariantToStringAlloc, UI::Shell::PropertiesSystem::IPropertyStore}, core::GUID};
+    const APP_ID: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0x9F4C2855_9F79_4B39_A8D0_E1D42DE1D5F3), pid: 5 }; // PKEY_AppUserModel_ID
+    if !lnk.to_ascii_lowercase().ends_with(".lnk") { return false; }
+    let path: Vec<u16> = lnk.encode_utf16().chain([0]).collect();
+    let text = |b: &[u16]| String::from_utf16_lossy(&b[..b.iter().position(|&c| c == 0).unwrap_or(b.len())]);
+    let _com = Apartment::new();
+    (|| unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        link.cast::<IPersistFile>().ok()?.Load(PCWSTR(path.as_ptr()), STGM_READ).ok()?;
+        let (mut file, mut args) = ([0u16; 520], [0u16; 520]);
+        link.GetPath(&mut file, std::ptr::null_mut(), 0).ok()?;
+        link.GetArguments(&mut args).ok()?;
+        if !text(&args).trim().is_empty() { return None; }
+        let file = text(&file);
+        if !file.is_empty() { return Some(crate::files::windows_explorer(&file)); }
+        let id = PropVariantToStringAlloc(&link.cast::<IPropertyStore>().ok()?.GetValue(&APP_ID).ok()?).ok()?;
+        let app = id.to_string().is_ok_and(|id| crate::files::explorer_app(&id));
+        CoTaskMemFree(Some(id.0 as *const _));
+        Some(app)
+    })().unwrap_or(false)
+}
+
 /// The Start Menu shortcuts [`load`] left out, lower case: the file search still finds them.
 static GONE: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -173,4 +197,36 @@ pub fn refresh_if_older(age: Duration) {
 /// The display name of the app search row `row`, from the apps read last.
 pub fn name_of(row: &str) -> Option<String> {
     CACHE.lock().unwrap().as_ref()?.1.iter().find(|a| a.row.eq_ignore_ascii_case(row)).map(|a| a.name.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shortcut(name: &str, target: &str, args: &str) -> String {
+        let file = std::env::temp_dir().join(format!("winy-{}-{name}.lnk", std::process::id())).to_string_lossy().into_owned();
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let _com = Apartment::new();
+        unsafe {
+            let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
+            link.SetPath(PCWSTR(wide(target).as_ptr())).unwrap();
+            link.SetArguments(PCWSTR(wide(args).as_ptr())).unwrap();
+            link.cast::<IPersistFile>().unwrap().Save(PCWSTR(wide(&file).as_ptr()), true).unwrap();
+        }
+        file
+    }
+
+    #[test]
+    fn only_a_shortcut_to_explorer_without_a_folder_is_file_explorer() {
+        let explorer = format!(r"{}\explorer.exe", std::env::var("windir").unwrap());
+        for (name, target, args, is) in [("plain", &explorer, "", true), ("folder", &explorer, r"C:\Windows", false), ("other", &format!("{explorer}.mui"), "", false)] {
+            let lnk = shortcut(name, target, args);
+            assert_eq!(explorer_shortcut(&lnk), is, "{name}");
+            let _ = std::fs::remove_file(lnk);
+        }
+        assert!(!explorer_shortcut(&explorer) && !explorer_shortcut(r"C:\no such.lnk"));
+        // Windows' own names no file; not every account has it
+        let own = std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap()).join(r"Microsoft\Windows\Start Menu\Programs\File Explorer.lnk");
+        assert!(!own.is_file() || explorer_shortcut(&own.to_string_lossy()));
+    }
 }

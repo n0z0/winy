@@ -87,6 +87,17 @@ mod tests {
     use crate::{autostart::*, lnk::*, overlay::*, shell::find_explorer};
 
     #[test]
+    fn the_runtime_waits_for_an_explorer_that_is_on_its_way() {
+        let s = std::time::Duration::from_secs;
+        assert!(!wants_runtime(false, true, || true, s(3)), "signing in on a slow PC: Explorer runs, its desktop comes later");
+        assert!(!wants_runtime(false, true, || false, s(3)), "the overlay can be earlier than Explorer");
+        assert!(wants_runtime(false, true, || false, s(9)), "no Explorer at all");
+        assert!(wants_runtime(false, true, || true, s(30)), "one that does not become the shell");
+        assert!(!wants_runtime(false, false, || true, s(60)), "it is the shell and has not been ended yet");
+        assert!(wants_runtime(true, false, || unreachable!(), s(0)), "ended: the bar may have the shell window now");
+    }
+
+    #[test]
     fn finds_rust_explorer_next_to_shell_then_program_files_folders() {
         let base = std::env::temp_dir().join(format!("winy-find-explorer-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);

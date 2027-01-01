@@ -45,6 +45,11 @@ impl Target {
     }
 }
 
+/// "File Explorer" in the list of apps (Start, search), with or without the folder of apps in front.
+pub fn explorer_app(id: &str) -> bool {
+    crate::apps::id_of(id).unwrap_or(id).eq_ignore_ascii_case("Microsoft.Windows.Explorer")
+}
+
 pub fn windows_explorer(exe: &str) -> bool {
     exe.eq_ignore_ascii_case("explorer")
         || exe.eq_ignore_ascii_case("explorer.exe")
@@ -154,6 +159,12 @@ mod tests {
         for address in ["shell:MyComputerFolder", "shell:ControlPanelFolder", "ms-settings:", "/factory,{1234} -Embedding"] {
             assert_eq!(Target::explorer_args(address), None);
         }
+    }
+
+    #[test]
+    fn file_explorer_in_the_list_of_apps_is_recognized() {
+        assert!(explorer_app("Microsoft.Windows.Explorer") && explorer_app(r"shell:appsFolder\microsoft.windows.explorer"));
+        assert!(!explorer_app("Microsoft.Windows.ControlPanel") && !explorer_app(r"shell:AppsFolder\") && !explorer_app("explorer.exe") && !explorer_app(""));
     }
 
     #[test]

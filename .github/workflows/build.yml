@@ -95,6 +95,8 @@ jobs:
           - { name: a menu that stays open in Windows 11, run: scripts\test-menu.ps1, os: windows-11-arm }
           - { name: folders as tabs, run: scripts\test-tabs.ps1 }
           - { name: folders as tabs in Windows 11, run: scripts\test-tabs.ps1, os: windows-11-arm }
+          - { name: Explorer is replaced, run: scripts\test-replaced.ps1 }
+          - { name: Explorer is replaced in Windows 11, run: scripts\test-replaced.ps1, os: windows-11-arm }
           - { name: removing the apps of Windows 11, run: scripts\test-purge.ps1, os: windows-11-arm }
           - { name: go back to an earlier version, run: scripts\test-reissue.ps1 }
     runs-on: ${{ matrix.os || 'windows-latest' }}

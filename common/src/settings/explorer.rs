@@ -168,16 +168,32 @@ pub(super) fn wait(n: u32, mut done: impl FnMut() -> bool) {
 /// runs the Run keys and the Startup folder again otherwise (a second Chrome window each time Settings opened). The keys
 /// are volatile: they go with the session.
 pub fn mark_autostart_done() {
-    use windows_sys::Win32::System::{Registry::*, RemoteDesktop::ProcessIdToSessionId};
-    let mut sid = 0u32;
-    unsafe { ProcessIdToSessionId(std::process::id(), &mut sid) };
     for name in ["RunStuffHasBeenRun", "StartupHasBeenRun"] {
-        let key = w(&format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\SessionInfo\{sid}\{name}"));
-        let mut h: HKEY = std::ptr::null_mut();
-        if unsafe { RegCreateKeyExW(HKEY_CURRENT_USER, key.as_ptr(), 0, std::ptr::null(), REG_OPTION_VOLATILE, KEY_WRITE, std::ptr::null(), &mut h, std::ptr::null_mut()) } == 0 {
-            unsafe { RegCloseKey(h) };
-        }
+        mark_session(name);
     }
+}
+
+fn session_key(name: &str) -> Vec<u16> {
+    let mut sid = 0u32;
+    unsafe { windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId(std::process::id(), &mut sid) };
+    w(&format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\SessionInfo\{sid}\{name}"))
+}
+
+/// Something to remember until the user signs out.
+pub(super) fn mark_session(name: &str) {
+    use windows_sys::Win32::System::Registry::*;
+    let mut h: HKEY = std::ptr::null_mut();
+    if unsafe { RegCreateKeyExW(HKEY_CURRENT_USER, session_key(name).as_ptr(), 0, std::ptr::null(), REG_OPTION_VOLATILE, KEY_WRITE, std::ptr::null(), &mut h, std::ptr::null_mut()) } == 0 {
+        unsafe { RegCloseKey(h) };
+    }
+}
+
+pub(super) fn session_marked(name: &str) -> bool {
+    use windows_sys::Win32::System::Registry::*;
+    let mut h: HKEY = std::ptr::null_mut();
+    let there = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, session_key(name).as_ptr(), 0, KEY_READ, &mut h) } == 0;
+    if there { unsafe { RegCloseKey(h) }; }
+    there
 }
 
 /// After Winy's shell parts are gone: makes sure Explorer is the shell with its taskbar. An explorer.exe started while

@@ -22,6 +22,7 @@ pub use progress::{
 };
 pub use reach::{curl_try_again, curl_unreachable, release_copy};
 pub use reason::{Cause, cause, cause_named, cause_word, why};
+pub(crate) use running::running_since_100ns;
 pub use running::{running_exe_snapshot, running_programs};
 pub use stale::{
     CompState, component_exe_paths, component_statuses, is_outdated, is_running_stale, matches_exe_or_old,

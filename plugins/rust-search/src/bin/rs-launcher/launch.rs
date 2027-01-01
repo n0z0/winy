@@ -34,6 +34,13 @@ pub(crate) fn open_path(p: String) {
 
 pub(crate) fn launch_row(mut p: String) -> bool {
     use windows_sys::Win32::{System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx}, UI::Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW}};
+    // "File Explorer" itself: Windows' own would come up, 160 MB, only to be taken over
+    if let Some(rx) = winy_common::replacement_file_manager()
+        && (winy_common::files::explorer_app(&p) || winy_common::apps::explorer_shortcut(&p))
+        && winy_common::files::Target::Default.launch(&rx, false)
+    {
+        return true;
+    }
     if let Some(id) = winy_common::apps::id_of(&p) {
         if winy_common::apps::activate(id) { return true; }
         p = winy_common::apps::program_path(id).unwrap_or(p);

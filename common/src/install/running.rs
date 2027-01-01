@@ -8,7 +8,7 @@ pub(super) fn file_mtime_100ns(path: &Path) -> Option<u64> {
 }
 
 /// When it started, `Some(None)` when that may not be read. None: it has ended, and stays in the list while somebody holds a handle.
-fn running_since_100ns(pid: u32) -> Option<Option<u64>> {
+pub(crate) fn running_since_100ns(pid: u32) -> Option<Option<u64>> {
     use windows_sys::Win32::{
         Foundation::{CloseHandle, FILETIME, STILL_ACTIVE},
         System::Threading::{GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},

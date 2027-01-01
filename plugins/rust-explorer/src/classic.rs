@@ -1,7 +1,8 @@
 //! rust-explorer --desktop: Explorer's own folder windows, which apps and scripts that start `explorer.exe /select,<file>`
 //! themselves still get (#342: rust-explorer only answers `SHOpenFolderAndSelectItems`), come here instead. Such a window is hidden as soon as it shows, its folder and selected file are
 //! read through `IShellWindows`, it is closed, and a window of ours opens on the same folder with the same file selected.
-//! Namespace folders (This PC, Control Panel, Recycle Bin, ZIP files...) have no file system folder: those stay in Explorer,
+//! So do its start pages (Home, quick access, This PC): "File Explorer" opened by name shows one, and a whole Explorer stayed for it.
+//! Other namespace folders (Control Panel, Recycle Bin, ZIP files...) have no file system folder: those stay in Explorer,
 //! where rust-explorer itself sends them (the "explore" verb).
 use std::{cell::RefCell, os::windows::process::CommandExt, path::PathBuf, sync::atomic::{AtomicIsize, Ordering::Relaxed}, time::{Duration, Instant}};
 use windows::Win32::{System::{Com::*, Variant::VARIANT}, UI::Shell::*};
@@ -12,12 +13,15 @@ use windows_sys::Win32::{Foundation::HWND, UI::{Accessibility::{HWINEVENTHOOK, S
 pub const TIMER: usize = 14;
 static OWNER: AtomicIsize = AtomicIsize::new(0);
 thread_local! {
-    static PENDING: RefCell<Vec<(isize, Instant)>> = const { RefCell::new(Vec::new()) };
+    // window, since when it is hidden, and since when it shows a start page
+    static PENDING: RefCell<Vec<(isize, Instant, Option<Instant>)>> = const { RefCell::new(Vec::new()) };
     static KEPT: RefCell<Vec<isize>> = const { RefCell::new(Vec::new()) }; // given back: showing them again is not a new window
 }
 
 /// Explorer selects the `/select` file a moment after its window shows: a window still without a selection then is a plain folder.
 const SELECT_WAIT: Duration = Duration::from_millis(1500);
+/// A program may open a start page and go on from there to its folder: only a window that stays on it is taken over.
+const START_WAIT: Duration = Duration::from_millis(500);
 /// A window whose folder never shows (hung, or no folder window after all) is given back.
 const GIVE_UP: Duration = Duration::from_secs(5);
 /// How long the Explorer window has to go after WM_CLOSE before its process is left alone.
@@ -43,7 +47,7 @@ unsafe extern "system" fn shown(_: HWINEVENTHOOK, _: u32, hwnd: HWND, obj: i32, 
     }
     unsafe {
         ShowWindow(hwnd, SW_HIDE);
-        PENDING.with_borrow_mut(|p| if !p.iter().any(|&(w, _)| w == h) { p.push((h, Instant::now())) });
+        PENDING.with_borrow_mut(|p| if !p.iter().any(|&(w, ..)| w == h) { p.push((h, Instant::now(), None)) });
         SetTimer(OWNER.load(Relaxed) as HWND, TIMER, 50, None);
     }
 }
@@ -58,6 +62,8 @@ fn is_explorer_window(hwnd: HWND) -> bool {
 enum Seen {
     NotYet,
     Namespace,
+    /// A start page of Explorer; the command line that opens ours.
+    Start(&'static str),
     Folder(PathBuf, Option<PathBuf>),
 }
 
@@ -72,6 +78,9 @@ fn look(h: isize) -> Seen {
             }
             let Some(view) = b.Document().ok().and_then(|d| d.cast::<IShellFolderViewDual>().ok()) else { return Seen::NotYet };
             let Some(dir) = text(view.Folder().and_then(|f| f.cast::<Folder2>()).and_then(|f| f.Self_()).and_then(|s| s.Path())) else { return Seen::NotYet };
+            if let Some(args) = start_page(&dir.to_string_lossy()) {
+                return Seen::Start(args);
+            }
             if !dir.is_dir() {
                 return Seen::Namespace;
             }
@@ -80,6 +89,14 @@ fn look(h: isize) -> Seen {
         }
     }
     Seen::NotYet
+}
+
+/// Explorer's own start pages by their address, and what opens the same here: Home and quick access are where a plain start goes.
+fn start_page(address: &str) -> Option<&'static str> {
+    const HOME: [&str; 2] = ["::{F874310E-B6B7-47DC-BC84-B9E6B38F5903}", "::{679F85CB-0220-4080-B29B-5540CC05AAB6}"];
+    let a = address.strip_prefix("shell:").unwrap_or(address);
+    if HOME.iter().any(|h| h.eq_ignore_ascii_case(a)) { return Some(""); }
+    winy_common::is_this_pc_address(a).then_some(winy_common::THIS_PC)
 }
 
 /// The command line that opens `dir` here, `file` selected: what rust-explorer's start understands.
@@ -99,8 +116,8 @@ fn give_back(h: isize) {
     unsafe { ShowWindow(h as HWND, SW_SHOW) };
 }
 
-fn hand_over(h: isize, dir: PathBuf, file: Option<PathBuf>) {
-    let started = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).raw_arg(open_args(&dir, file.as_deref())).spawn());
+fn hand_over(h: isize, args: &str) {
+    let started = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).raw_arg(args).spawn());
     match started {
         Ok(_) => {
             let mut pid = 0u32;
@@ -158,16 +175,20 @@ fn shows_a_window(pid: u32) -> bool {
 pub fn tick() -> bool {
     let now = Instant::now();
     let mut left = Vec::new();
-    for (h, since) in PENDING.take() {
+    for (h, since, start) in PENDING.take() {
         if unsafe { IsWindow(h as HWND) } == 0 {
             continue;
         }
         let waited = now.duration_since(since);
-        match look(h) {
-            Seen::Folder(dir, file) if file.is_some() || waited >= SELECT_WAIT => hand_over(h, dir, file),
+        let seen = look(h);
+        let start = matches!(seen, Seen::Start(_)).then(|| start.unwrap_or(now));
+        match seen {
+            Seen::Folder(dir, file) if file.is_some() || waited >= SELECT_WAIT => hand_over(h, &open_args(&dir, file.as_deref())),
+            Seen::Start(args) if start.is_some_and(|t| now.duration_since(t) >= START_WAIT) => hand_over(h, args),
+            Seen::Start(_) => left.push((h, since, start)),
             Seen::Namespace => give_back(h),
             _ if waited >= GIVE_UP => give_back(h),
-            _ => left.push((h, since)),
+            _ => left.push((h, since, start)),
         }
     }
     let more = !left.is_empty();
@@ -177,8 +198,18 @@ pub fn tick() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::open_args;
+    use super::{open_args, start_page};
     use std::path::Path;
+
+    #[test]
+    fn explorers_start_pages_open_here_and_other_namespace_folders_do_not() {
+        assert_eq!(start_page("::{f874310e-b6b7-47dc-bc84-b9e6b38f5903}"), Some(""));
+        assert_eq!(start_page("shell:::{679F85CB-0220-4080-B29B-5540CC05AAB6}"), Some(""));
+        assert_eq!(start_page("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"), Some(winy_common::THIS_PC));
+        for stays in ["::{26EE0668-A00A-44D7-9371-BEB064C98683}", "::{645FF040-5081-101B-9F08-00AA002F954E}", r"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\\?\usb#vid_1", r"C:\", ""] {
+            assert_eq!(start_page(stays), None, "{stays}");
+        }
+    }
 
     #[test]
     fn hand_over_command_lines() {

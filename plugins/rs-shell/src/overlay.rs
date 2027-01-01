@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetShellWindow};
-use winy_common::reg;
+use winy_common::{reg, settings::{Runtime, explorer_lent, start_runtime}};
 
 /// `rs-shell --overlay`: runs next to explorer.exe, which stays the real shell (Win+D / Win+E / wallpaper / Run keys are
 /// its job). Starts topbar and the rust-explorer desktop on top of it and keeps the bar alive. Started from the user's
@@ -49,15 +49,19 @@ fn kill_shell_explorer() -> bool {
 }
 
 
-/// Store apps (Calculator) need the immersive shell services Explorer hosted: without them activation fails with "Class not
-/// registered" or a hidden window (#242). ShellAppRuntime provides them without an Explorer shell.
-pub(crate) fn start_app_runtime() {
-    if winy_common::settings::explorer_shell() { return; } // any other shell window (the topbar's, our desktop's) hosts no Store apps
-    let Some(root) = std::env::var_os("SystemRoot") else { return };
-    let runtime = PathBuf::from(root).join(r"System32\ShellAppRuntime.exe");
-    if !runtime.exists() || winy_common::proc::list().iter().any(|(_, n)| n.eq_ignore_ascii_case("ShellAppRuntime.exe")) { return; }
-    mark_autostart_done(); // whoever calls this has run the autostart
-    log(&format!("ShellAppRuntime spawn -> {:?}", quiet(runtime).spawn().map(|p| p.id())));
+/// Store apps (Calculator) need what Explorer hosted for them: Windows' ShellAppRuntime does that without Explorer. False = it has
+/// to be tried again: an Explorer that is just being ended still has the shell window.
+pub(crate) fn start_app_runtime() -> bool {
+    let r = start_runtime(mark_autostart_done);
+    if matches!(r, Runtime::Started | Runtime::Failed) { log(&format!("ShellAppRuntime: {r:?}")); }
+    r != Runtime::Explorer
+}
+
+/// Whether the runtime is to be started. Before we ended Explorer only when none becomes the shell: one that is still on its way after
+/// signing in would stay next to the runtime, and would find its autostart marked as done. `there` = an Explorer runs, `waited` = since
+/// the overlay looks.
+pub(crate) fn wants_runtime(killed: bool, no_shell_window: bool, there: impl FnOnce() -> bool, waited: Duration) -> bool {
+    killed || (no_shell_window && waited >= Duration::from_secs(if there() { 30 } else { 9 }))
 }
 
 /// Gives the user Explorer back (with a normal, not elevated, token: the shell must never run elevated).
@@ -100,7 +104,8 @@ pub(crate) fn overlay() {
     let _ = wp.join(); // the BMP conversion (only on a fresh install or a new wallpaper) finishes before the desktop paints it
     let desktop = find_explorer_exe().unwrap_or_else(|| dir().join("winy-explorer.exe"));
     let up = || unsafe { !FindWindowW(wide("Progman").as_ptr(), wide("rs-desktop").as_ptr()).is_null() };
-    if policy.custom_desktop && desktop.exists() && !up() { log(&format!("desktop spawn -> {:?}", quiet(&desktop).arg("--desktop").spawn().map(|_| ()))); }
+    // after an update of Winy a page of Settings may still hold Explorer: the watch below starts the desktop when it is closed
+    if policy.custom_desktop && desktop.exists() && !up() && !explorer_lent() { log(&format!("desktop spawn -> {:?}", quiet(&desktop).arg("--desktop").spawn().map(|_| ()))); }
     if replace {
         // Explorer is being replaced: this thread watches, the main one owns Win+D / Win+E
         thread::spawn(move || overlay_watch(policy, desktop, up));
@@ -115,7 +120,7 @@ pub(crate) fn overlay() {
 fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool) {
     let replace = policy.replace;
     let mut native_retry = Instant::now();
-    let (mut misses, mut dmiss, mut stable, mut killed) = (0, 0, 0, false);
+    let (mut misses, mut dmiss, mut stable, mut killed, mut was_lent, mut gave_up) = (0, 0, 0, false, false, false);
     let mut runtime_check: Option<Instant> = None;
     let began = Instant::now();
     let (mut bar, mut desk, mut desk_rest) = (Restarts::new(began), Restarts::new(began), began); // desk_rest: no desktop is started before
@@ -127,7 +132,7 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
     } else {
         (Vec::new(), Vec::new(), 0)
     };
-    let handled = replace && autostart_handled();
+    let mut handled = replace && autostart_handled();
     let markers_at_start = replace && startup_run();
     if replace { log(&format!("autostart to wait for: {} exe(s) {:?}, {} other entr(ies)", expected.len(), expected, untracked)); }
     // what the shell Explorer has started so far, and when it last started something (Startup folder shortcuts and Store
@@ -141,13 +146,18 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
             native_retry = Instant::now();
             if winy_common::proc::shell_explorers().is_empty() { start_native_explorer(); }
         }
+        if explorer_lent() != was_lent {
+            was_lent = !was_lent;
+            log(if was_lent { "explorer lent to Settings" } else { "explorer given back by Settings" });
+        }
         if replace && !killed {
             // both our surfaces must be on screen before the system's one goes away
             stable = if bar_up() && up() { stable + 1 } else { 0 };
             record_running(&mut seen_procs, &winy_common::proc::list());
             let missing = missing_autostart(&expected, &seen_procs);
             last = last_start(&mut kids, winy_common::proc::children(&winy_common::proc::shell_explorers()), last, Instant::now());
-            if stable >= 3 && may_end_explorer(began.elapsed(), missing.is_empty(), untracked, last.elapsed()) {
+            // started again in the same session (an update): the autostart is long over, a stray Explorer need not stay for it
+            if stable >= 3 && !was_lent && (handled || may_end_explorer(began.elapsed(), missing.is_empty(), untracked, last.elapsed())) {
                 log(&format!("autostart done (markers: {}, after {} s, last start {} s ago, not running: {:?})", startup_run(), began.elapsed().as_secs(), last.elapsed().as_secs(), missing));
                 let ended = kill_shell_explorer();
                 killed = true;
@@ -166,17 +176,18 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
         }
         // The runtime can exit later, leaving Snipping Tool's clipboard formats without image data.
         // Once Explorer has ended, a shell window does not mean the runtime is up: the topbar can own it, and then no Store app opens.
-        if replace && runtime_check.is_none_or(|last| last.elapsed() >= Duration::from_secs(30))
-            && (unsafe { GetShellWindow().is_null() } || (killed && !winy_common::settings::explorer_lent()))
+        // Never while Explorer is lent: it has no shell window for a moment either, and both would stay.
+        if replace && !explorer_lent() && runtime_check.is_none_or(|last| last.elapsed() >= Duration::from_secs(30))
+            && wants_runtime(killed, unsafe { GetShellWindow().is_null() }, || !winy_common::proc::shell_explorers().is_empty(), began.elapsed())
+            && start_app_runtime()
         {
-            start_app_runtime();
             runtime_check = Some(Instant::now());
         }
         // after we ended Explorer, a shell Explorer is back only because Settings needs it (common/src/settings.rs ends our
         // desktop for that and brings it back when Settings closes): a desktop raised under it leaves Store apps cloaked
         // asked only when the desktop is missing: a process snapshot plus a PEB read per explorer.exe every 3 s was for nothing
         // the marker first: Settings sets it before it ends our desktop, so the gap until Explorer shows up is covered too
-        let lent = || winy_common::settings::explorer_lent() || (replace && killed && !winy_common::proc::shell_explorers().is_empty());
+        let lent = || explorer_lent() || (replace && killed && !winy_common::proc::shell_explorers().is_empty());
         dmiss = if policy.custom_desktop && desktop.exists() && !up() && !lent() { dmiss + 1 } else { 0 };
         if dmiss >= 2 && Instant::now() >= desk_rest && !desk.allow(Instant::now()) {
             log("overlay: the desktop keeps dying, left alone for 5 minutes");
@@ -186,7 +197,7 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
         // After we ended the shell Explorer, a stray one may come back (Settings, an app, or a restart). End it again,
         // unless it is only lent by Settings. Kill promptly (no long cooldown) so a stray never stays visible for more
         // than one 3 s poll tick; the tick itself bounds how often we act.
-        if replace && killed && !winy_common::settings::explorer_lent() {
+        if replace && killed && !explorer_lent() {
             let explorers = winy_common::proc::shell_explorers();
             if !explorers.is_empty() {
                 log(&format!("stray shell explorer detected: {}", explorers.len()));
@@ -199,9 +210,23 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
         if !bar.allow(Instant::now()) {
             // the bar will not stay up: give the system's taskbar (and, if we ended it, Explorer) back and stop
             let _ = quiet(find_exe("topbar.exe")).arg("--restore").creation_flags(NO_WINDOW).status();
-            if replace { start_shell_explorer(); }
+            // next to an Explorer that is the shell a second one only opens a folder window
+            if replace && (killed || winy_common::proc::shell_explorers().is_empty()) { start_shell_explorer(); }
             log("overlay: topbar keeps dying, system shell restored");
-            return;
+            if !replace || gave_up { return; }
+            // it may only have been slow: once it stays, Explorer goes again instead of running next to it until the next sign-in
+            gave_up = true;
+            let mut stays = 0;
+            while stays < 10 {
+                thread::sleep(Duration::from_secs(3));
+                schedule::apply();
+                record_running(&mut seen_procs, &winy_common::proc::list()); // what starts and ends meanwhile is not started again
+                stays = if bar_up() { stays + 1 } else { 0 };
+            }
+            log("overlay: topbar is back");
+            handled |= killed; // its autostart is over only if it was ended before
+            (misses, dmiss, stable, killed, bar) = (0, 0, 0, false, Restarts::new(Instant::now()));
+            continue;
         }
         log(&format!("topbar respawn -> {:?}", quiet(find_exe("topbar.exe")).spawn().map(|_| ()))); // a failed start counts as one of the tries
         misses = 0;

@@ -1,13 +1,17 @@
 //! Opens a Settings page (`ms-settings:...`). Settings is a Store app: it opens only while Explorer is the shell (activation
-//! fails with 0x80040900 otherwise, also with a shell window of our own registered). So with rust-explorer in place of Explorer:
-//! start Explorer for as long as Settings is open, then end it again, which keeps the RAM saving. Done on a background thread:
+//! fails with 0x80040900 otherwise, also with a shell window of our own registered) or Windows' ShellAppRuntime. So with rust-explorer
+//! in place of Explorer: see that the runtime is up (`runtime`), and only where that is not enough start Explorer for as long as
+//! Settings is open, then end it again, which keeps the RAM saving. Done on a background thread:
 //! it waits for processes, a hook or UI thread must not. Shared by Win+I (reshell) and the topbar's menus.
 mod explorer;
+mod runtime;
 
 pub use explorer::{
     ensure_explorer_shell, explorer_comes, explorer_lent, explorer_ready, explorer_shell,
     mark_autostart_done, wait_for_explorer,
 };
+
+pub use runtime::{Runtime, explorer_replaced, start_runtime};
 
 use crate::proc;
 use explorer::{
@@ -25,7 +29,7 @@ fn run(uri: &str) {
     kill_stale();
     let mut started = false;
     let mut lent = std::ptr::null_mut();
-    if !settings_shell() {
+    if !settings_shell() && !runtime::runtime_instead() {
         lent = unsafe { windows_sys::Win32::System::Threading::CreateMutexW(std::ptr::null(), 0, w(LENT).as_ptr()) };
         // our desktop is a window of class Progman too: with it up Explorer thinks a shell exists and starts as a plain folder host
         crate::renamed::pids("winy-explorer.exe").into_iter().filter(|&p| has_desktop(p)).for_each(proc::kill);
@@ -73,7 +77,8 @@ fn run(uri: &str) {
             // was on screen (while the blue splash shows, its window is still cloaked)
             let on_screen = proc::pids(SETTINGS).into_iter().any(showing);
             shown |= on_screen;
-            bad = if !enrolling && (any_hung() || (shown && !on_screen)) { bad + 1 } else { 0 };
+            // an Explorer that is not the shell (any more) holds nothing: it crashed, was ended, or something else was the shell first
+            bad = if !enrolling && (any_hung() || (shown && !on_screen) || !explorer_shell()) { bad + 1 } else { 0 };
         }
         kill_stale();
         proc::kill_shell_explorers();

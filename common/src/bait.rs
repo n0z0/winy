@@ -4,6 +4,9 @@
 //! Winy's Run box, address bar, file manager and Task Manager ask here before they start something.
 use std::path::Path;
 
+mod encoded;
+pub use encoded::{Encoded, disguised, encoded, visible};
+
 /// Programs that fetch and run what an address names.
 const FETCHERS: [&str; 14] = ["mshta", "regsvr32", "msiexec", "rundll32", "wscript", "cscript", "certutil", "bitsadmin", "curl", "wget", "installutil", "msbuild", "regasm", "hh"];
 /// PowerShell's own ways to get something from outside or out of a disguise, as words and as parts of a longer name.
@@ -38,7 +41,7 @@ fn at_home(host: &str) -> bool {
 }
 
 /// PowerShell takes any beginning of "-EncodedCommand", with "-", "/" or a long dash.
-fn encoded(low: &str) -> bool {
+fn has_code(low: &str) -> bool {
     low.split_whitespace().filter_map(|w| w.strip_prefix(['-', '/', '–', '—'])).any(|w| w == "ec" || (!w.is_empty() && "encodedcommand".starts_with(w)))
 }
 
@@ -56,7 +59,7 @@ pub fn is_bait(line: &str, typed: bool) -> bool {
     let outside = address || names_server(&low);
     let padded = low.split(|c: char| !c.is_whitespace()).any(|gap| gap.chars().count() >= 40); // pushes the rest out of sight
     let opens_page = !typed && any(&["fileprotocolhandler", "openurl"]); // how a shortcut opens the default browser
-    (shell && (has(&WORDS) || any(&PARTS) || outside || encoded(&low) || (typed && has(&["hidden"]))))
+    (shell && (has(&WORDS) || any(&PARTS) || outside || has_code(&low) || (typed && has(&["hidden"]))))
         || (fetcher && outside && !opens_page)
         || (cmd && typed && names_server(&low))
         || (cmd && has(&["finger"]) && low.contains('@'))

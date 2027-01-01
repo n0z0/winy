@@ -1,7 +1,7 @@
 //! "What starts by itself": every program, service and task that starts without the user, who signed it, and what is worth a look.
 use super::*;
 use std::{collections::HashMap, sync::atomic::Ordering::SeqCst, time::{Duration, Instant, SystemTime}};
-use winy_common::{autoruns::{self, Entry, Source}, inside::inside, signature::{Trust, check}};
+use winy_common::{autoruns::{self, Entry, Source}, bait, inside::inside, signature::{Trust, check}};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Group {
@@ -68,7 +68,7 @@ fn judge(entry: Entry, ours: &[String], windir: &str, checked: &mut Checked) -> 
         checked.entry(key).or_insert_with(|| check(file)).clone()
     };
     let trust = ask(&entry.file);
-    let tool = autoruns::runs_something_else(&entry.command, windir);
+    let tool = autoruns::is_tool(&entry.command, &entry.file, windir);
     let own = |file: &str| ours.iter().any(|d| inside(file, d));
     let (task, winy) = (matches!(entry.source, Source::Task | Source::Timed), own(&entry.file));
     let off = task
@@ -151,7 +151,12 @@ fn push(out: &mut Vec<Row>, list: &[Seen], group: Group) {
         let from = if e.last.is_empty() { source(e.source).to_string() } else { format!("{}  ·  {}", source(e.source), e.last) };
         let name = tail(&e.name, 48);
         out.push(if s.off { Row::Item(name, format!("{}  ·  {}", who(s), task_off::label()), Cmd::AutorunSwitch(e.name.clone(), false)) } else { Row::Info(name, who(s)) });
-        out.push(Row::Info(from, tail(if s.tool || e.file.is_empty() { &e.command } else { &e.file }, 60)));
+        let code = bait::encoded(&e.command);
+        out.push(Row::Info(from, match &code {
+            Some(c) => command::beginning(&c.line, &e.file),
+            None => tail(if s.tool || e.file.is_empty() { &e.command } else { &e.file }, 60),
+        }));
+        out.extend(code.iter().flat_map(|c| command::disguised(c, 2)));
         let start = e.start.text();
         if matches!(group, Group::Mismatch | Group::Look) && !start.is_empty() {
             out.push(Row::Info(start, String::new()));

@@ -141,7 +141,7 @@ fn details(out: &mut Vec<Row>, n: &Notice) {
         out.push(Row::Info(address_label().into(), n.command.clone()));
         out.push(Row::Item(format!("{}…", super::contacts::title()), String::new(), Cmd::ContactsOpen));
     } else if !n.command.is_empty() && !n.command.trim_matches('"').eq_ignore_ascii_case(&n.file) {
-        out.push(Row::Info(command_label().into(), tail(&n.command, 66)));
+        out.extend(command::rows(&n.command, &n.file));
     }
     if !n.file.is_empty() {
         out.push(Row::Item(t!("Показать файл в папке…", "Show the file in its folder…", ja: "フォルダーでファイルを表示…", pt: "Mostrar o arquivo na pasta…", zh: "在文件夹中显示文件…", es: "Mostrar el archivo en su carpeta…", de: "Datei im Ordner anzeigen…", fr: "Afficher le fichier dans son dossier…", tr: "Dosyayı klasöründe göster…", tw: "在資料夾中顯示檔案…", ko: "폴더에서 파일 표시…", uk: "Показати файл у папці…", id: "Tampilkan berkas di foldernya…").into(), String::new(), Cmd::NoticeFile(n.file.clone())));

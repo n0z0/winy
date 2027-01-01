@@ -217,6 +217,7 @@ mod paint;
 mod rows;
 mod ask;
 mod autoruns;
+mod command;
 mod contacts;
 mod notices;
 mod sensors;

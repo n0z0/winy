@@ -46,6 +46,9 @@ pub use palette::{
     reset_custom, rgb, set_custom_color, try_reset_custom, try_set_custom_color,
 };
 pub use storage::{SHARED_FILES, data_dir, data_file, is_writable, write_atomic_bytes};
+#[cfg(test)]
+pub(crate) use themes::b64url_encode;
+pub(crate) use themes::b64url_decode;
 pub use themes::{Theme, reset_all, save_themes, themes, themes_from_text, themes_text};
 pub use windows_looks::{
     WindowsLooks, following_windows, refresh_windows_look, set_windows_looks, windows_looks,
@@ -220,7 +223,6 @@ mod tests {
     use super::bar::valid_icon_size;
     use super::fonts::{message_face, parse_font_substitute, set_custom_ui_font_in};
     use super::storage::{is_writable_in, keep_tmp_on_replace_error, split_atomic_target, write_file_in};
-    use super::themes::{b64url_decode, b64url_encode};
     use std::path::Path;
 
     #[test]

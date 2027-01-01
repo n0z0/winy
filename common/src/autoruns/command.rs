@@ -1,4 +1,5 @@
 //! From a command line to the file it runs. Pure: the file system and the environment come in as functions.
+use crate::{bait::encoded, inside::inside};
 
 /// `%NAME%` replaced; an unknown name stays.
 pub(super) fn expand(s: &str, var: &dyn Fn(&str) -> Option<String>) -> String {
@@ -88,6 +89,12 @@ pub fn runs_something_else(line: &str, windir: &str) -> bool {
     }
 }
 
+/// Also a program of Windows that hands a disguised line on (`conhost.exe --headless powershell -enc ...`). Only for a file of
+/// Windows: any other is judged by its own signature, and must not get out of that with such words behind it.
+pub fn is_tool(line: &str, file: &str, windir: &str) -> bool {
+    runs_something_else(line, windir) || inside(file, windir) && encoded(line).is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,6 +141,11 @@ mod tests {
 
     #[test]
     fn tells_the_tools_that_run_other_things() {
+        let hidden = |f: &str| format!("\"{f}\" --headless powershell -enc dwBpAG4AeQAgAHQAZQBzAHQA");
+        for (f, tool) in [(r"C:\Windows\System32\conhost.exe", true), (r"C:\Users\u\AppData\Roaming\up.exe", false), (r"C:\Windows2\up.exe", false)] {
+            assert_eq!(is_tool(&hidden(f), f, W), tool, "{f}");
+        }
+        assert!(!is_tool(r"C:\Windows\System32\conhost.exe --headless a.exe", r"C:\Windows\System32\conhost.exe", W));
         let s = |l: &str| runs_something_else(l, W);
         assert!(s("cmd.exe /c start evil"));
         assert!(s(r#""C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -enc AAAA"#));

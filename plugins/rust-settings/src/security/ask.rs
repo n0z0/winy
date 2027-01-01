@@ -1,7 +1,7 @@
 //! "What Winy noticed" as a text, to ask somebody or an AI about it: on the clipboard or in a file. Winy itself sends nothing.
 //! The full paths and commands are in it, without what names the person: the account, the PC, passwords in a command.
 use super::{notices::{address_label, by, command_label, file_label, how, imitated, imitates, made_by, what}, *};
-use winy_common::notices::{self, Kind, Notice};
+use winy_common::{bait, notices::{self, Kind, Notice}};
 
 pub(super) fn copy_label() -> &'static str {
     t!("Скопировать, чтобы спросить ИИ", "Copy to ask an AI", ja: "AI に質問するためにコピー", pt: "Copiar para perguntar a uma IA", zh: "复制以询问 AI", es: "Copiar para preguntar a una IA", de: "Kopieren, um eine KI zu fragen", fr: "Copier pour demander à une IA", tr: "Yapay zekâya sormak için kopyala", tw: "複製以詢問 AI", ko: "AI에 물어보려고 복사", uk: "Скопіювати, щоб запитати ШІ", id: "Salin untuk ditanyakan ke AI")
@@ -131,7 +131,14 @@ fn entry(n: &Notice, hide: &Hide, hash: Option<String>) -> String {
         let mut line = |label: &str, text: &str| if !text.is_empty() { out.push(format!("  {label}: {text}")) };
         line(made_by(), &by(&n.by).0);
         line(file_label(), &hide.text(&n.file));
-        line(if n.kind == Kind::Usage { address_label() } else { command_label() }, &hide.text(&n.command));
+        match bait::encoded(&n.command) {
+            // what it says, not the code: nobody would see the account's name in that
+            Some(c) => {
+                line(command_label(), &hide.text(&c.line));
+                line(command::plain_label(), &hide.text(&bait::visible(&c.text, 4000)));
+            }
+            None => line(if n.kind == Kind::Usage { address_label() } else { command_label() }, &hide.text(&n.command)),
+        }
         line("SHA-256", &hash.unwrap_or_default());
         if let Some(real) = imitated(n) {
             out.push(format!("  ! {}", imitates(real)));
@@ -218,6 +225,16 @@ mod tests {
         ] {
             assert_eq!(h.text(from), to);
         }
+    }
+
+    #[test]
+    fn a_disguised_command_is_told_as_text_without_the_person() {
+        // Write-Output 'Joe' --token abc123
+        let code = "VwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAnAEoAbwBlACcAIAAtAC0AdABvAGsAZQBuACAAYQBiAGMAMQAyADMA";
+        let n = Notice { by: "tool".into(), how: "Timed 3".into(), command: format!("powershell.exe -w hidden -enc {code}"), ..Notice::new(Kind::Autorun, "Up", r"C:\Windows\powershell.exe") };
+        let t = entry(&n, &Hide::new(&["Joe"]), None);
+        assert!(t.contains("-w hidden -enc …") && t.contains("Write-Output '(user)' --token (hidden)"), "{t}");
+        assert!(!t.contains(code) && !t.contains("abc123"), "{t}");
     }
 
     #[test]

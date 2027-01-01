@@ -74,5 +74,20 @@ if ($first + $rest -gt $r.b) { [A]::Wheel($x, [int](($r.t + $r.b) / 2), -40); St
 Write-Host "::notice title=one program, clicked at $($y - $r.t)::$(($one -replace '%', '%25') -replace "`r`n", '%0A')"
 Check ($one -match 'nvchost\.exe' -and $one -match $hash) 'one program alone has the hash of its file'
 Stop-Process -Id $p.Id -Force
+
+# a command that is not to be read (Base64) is told as text, without the account and the password in it; it is never run
+$says = "Write-Output 'winy test' # $env:USERNAME --token abc123"; $code = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($says))
+$ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+$line = '1798300000000', '2026-12-27 08:31', 'autorun', '\Up', $ps, "`"$ps`" -WindowStyle Hidden -enc $code", 'Timed 3', 'tool' -join "`t"
+[IO.File]::WriteAllText("$env:APPDATA\Winy\notices.txt", "$line`n")
+$p = Start-Process "$pf\winy-settings\winy-settings.exe" 'winy-notices' -PassThru
+$end = (Get-Date).AddSeconds(20); do { Start-Sleep -Milliseconds 500; $p.Refresh() } while ($p.MainWindowHandle -eq 0 -and (Get-Date) -lt $end)
+$w = $p.MainWindowHandle; $null = [A]::SetForegroundWindow($w); Start-Sleep 3; $null = [A]::GetWindowRect($w, [ref]$r)
+$x = [int]($r.l + ($r.r - $r.l) * 0.6); [Windows.Forms.Clipboard]::Clear(); $y = $r.t + 60; $all = ''
+while (-not $all -and $y -lt $r.b - 40) { [A]::Click($x, $y); Start-Sleep -Milliseconds 350; $all = Clip; if (-not $all) { $y += 14 } }
+Write-Host "::notice title=a disguised command::$(($all -replace '%', '%25') -replace "`r`n", '%0A')"
+Check ($all -match 'WindowStyle Hidden -enc' -and $all -match "Write-Output 'winy test'") 'the switches and the text behind the code are there'
+Check ($all.Length -gt 0 -and -not $all.Contains($code) -and $all -notmatch 'abc123' -and $all -notmatch [regex]::Escape($env:USERNAME)) 'neither the code nor the account nor the password is'
+Stop-Process -Id $p.Id -Force
 if ($bad.Count) { throw "$($bad.Count) of $count checks are wrong" }
 Write-Host "::notice title=ask::$count checks passed"

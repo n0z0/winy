@@ -11,7 +11,7 @@ use windows_sys::Win32::{
     Storage::FileSystem::{FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FindFirstChangeNotificationW, FindNextChangeNotification},
     System::{Registry::*, Threading::{CreateEventW, INFINITE, WaitForMultipleObjects, WaitForSingleObject}},
 };
-use winy_common::{autoruns::{self, Entry}, notices::{self, Kind, Notice}, signature};
+use winy_common::{autoruns::{self, Entry}, bait, notices::{self, Kind, Notice}, signature};
 
 /// The sign-in is busy enough; what was added while the PC was off can wait this long.
 const AFTER_START: Duration = Duration::from_secs(60);
@@ -130,7 +130,7 @@ fn noticed(e: &Entry) -> Notice {
     let ours = || winy_common::install::installed_components().iter().flat_map(|c| winy_common::install::component_exe_paths(c.0)).any(|p| p.to_string_lossy().eq_ignore_ascii_case(&e.file));
     let by = if e.file.is_empty() || e.file.contains('%') {
         signature::Trust::Unknown.code()
-    } else if autoruns::runs_something_else(&e.command, &windir) {
+    } else if autoruns::is_tool(&e.command, &e.file, &windir) {
         "tool".into()
     } else if ours() {
         "winy".into()
@@ -154,6 +154,23 @@ fn line(name: &str, file: &str) -> String {
     let last = |s: &str| s.rsplit('\\').next().unwrap_or(s).chars().take(48).collect::<String>();
     let (name, file) = (last(name), last(file));
     if file.is_empty() || name.eq_ignore_ascii_case(&file) { name } else { format!("{name} ({file})") }
+}
+
+/// What hides its command goes first, with a word about it: behind "+ 2" nobody would see that.
+fn text(new: &[Notice]) -> String {
+    let head = t!("Теперь запускается само", "Now starts by itself", ja: "自動で起動するようになりました", pt: "Agora inicia sozinho", zh: "现在会自行启动", es: "Ahora se inicia solo", de: "Startet jetzt von selbst", fr: "Démarre maintenant tout seul", tr: "Artık kendiliğinden başlıyor", tw: "現在會自行啟動", ko: "이제 스스로 시작됨", uk: "Тепер запускається саме", id: "Sekarang berjalan sendiri");
+    let (odd, rest): (Vec<&Notice>, Vec<&Notice>) = new.iter().partition(|n| bait::encoded(&n.command).is_some());
+    let hides = odd.len();
+    let mut out = vec![head.to_string()];
+    for (i, n) in odd.into_iter().chain(rest).take(SHOWN).enumerate() {
+        out.extend([line(&n.name, &n.file), made_by(n)]);
+        out.extend(bait::disguised().into_iter().filter(|_| i < hides).map(String::from));
+    }
+    if new.len() > SHOWN {
+        out.push(format!("+ {}", new.len() - SHOWN));
+    }
+    out.retain(|l| !l.is_empty());
+    out.join("\n")
 }
 
 /// Nothing waits any more: it was read on the page.
@@ -182,19 +199,27 @@ pub(crate) unsafe fn notice(bar: HWND) {
         }
         return;
     }
-    let head = t!("Теперь запускается само", "Now starts by itself", ja: "自動で起動するようになりました", pt: "Agora inicia sozinho", zh: "现在会自行启动", es: "Ahora se inicia solo", de: "Startet jetzt von selbst", fr: "Démarre maintenant tout seul", tr: "Artık kendiliğinden başlıyor", tw: "現在會自行啟動", ko: "이제 스스로 시작됨", uk: "Тепер запускається саме", id: "Sekarang berjalan sendiri");
-    let mut lines: Vec<String> = new.iter().take(SHOWN).map(|n| [line(&n.name, &n.file), made_by(n)].join("\n").trim_end().to_string()).collect();
-    if new.len() > SHOWN {
-        lines.push(format!("+ {}", new.len() - SHOWN));
-    }
-    if noticed::tell(bar, format!("{head}\n{}", lines.join("\n"))) {
+    if noticed::tell(bar, text(&new)) {
         NEW.lock().unwrap().retain(|e| !new.contains(e));
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::line;
+    use super::{Kind, Notice, bait, line, text};
+
+    #[test]
+    fn what_hides_its_command_is_told_first() {
+        let n = |name: &str, command: &str| Notice { by: "tool".into(), command: command.into(), ..Notice::new(Kind::Autorun, name, r"C:\Windows\powershell.exe") };
+        let mut list: Vec<Notice> = (0..6).map(|i| n(&format!("Plain{i}"), "powershell.exe -File a.ps1")).collect();
+        let before = text(&list);
+        assert!(!before.contains(bait::disguised()[0]) && !before.contains("\n\n") && before.lines().nth(1).unwrap().starts_with("Plain0"), "{before}");
+        list.push(n("Odd", "powershell.exe -w hidden -enc dwBpAG4AeQAgAHQAZQBzAHQA"));
+        let t = text(&list);
+        let lines: Vec<&str> = t.lines().collect();
+        assert!(lines[1].starts_with("Odd") && lines[2..4] == bait::disguised() && lines[4].starts_with("Plain0"), "{t}");
+        assert!(!t.contains("winy test"), "the text itself is only on the page");
+    }
 
     #[test]
     fn a_line_names_the_entry_and_its_file() {

@@ -302,4 +302,5 @@ fn main() {
         }
     }
     undo::wait_for_deletes();
+    menus::wait_for_office();
 }

@@ -1,5 +1,6 @@
 //! "Make this an office folder" in the menu of a folder (`common::lend`). The work is `Winy.exe lend …`, for which Windows asks.
 use super::*;
+use std::{sync::Mutex, thread::JoinHandle};
 use winy_common::lend::{self, Change};
 
 pub(crate) const MENU_OFFICE: u32 = 0x9022;
@@ -17,19 +18,33 @@ pub(crate) fn office_label(change: Change) -> &'static str {
     }
 }
 
+static AT_WORK: Mutex<Vec<JoinHandle<()>>> = Mutex::new(Vec::new());
+
 /// On a thread: a large folder takes a while. Then the page with the office folders opens: it shows the folder and how the PC is
 /// lent, or why it did not work. "No" to Windows' question changes nothing and opens nothing.
 pub(crate) fn office_apply(h: HWND, folder: &Path, change: Change) {
     let (h, args) = (h as isize, lend::command(&lend::changed(folder, change)));
-    std::thread::spawn(move || {
+    let work = std::thread::spawn(move || {
         if !as_administrator(h as HWND, &winy_common::install::self_exe(), &args) {
             return;
         }
         winy_common::notices::tell(); // the bar shows its mark, or takes it away
         if !winy_common::settings::open_lend() {
-            if let Some(why) = lend::failure() { warn(h as HWND, &why); }
+            if let Some(why) = lend::failure() {
+                // a message that belongs to a closed window does not appear
+                warn(if unsafe { IsWindow(h as HWND) } != 0 { h as HWND } else { std::ptr::null_mut() }, &why);
+            }
         }
     });
+    AT_WORK.lock().unwrap_or_else(|e| e.into_inner()).push(work);
+}
+
+/// The last window closed in the meantime: the process stays until the answer was shown.
+pub(crate) fn wait_for_office() {
+    let all = std::mem::take(&mut *AT_WORK.lock().unwrap_or_else(|e| e.into_inner()));
+    for work in all {
+        let _ = work.join();
+    }
 }
 
 /// Waits for the end; false when it was not started.

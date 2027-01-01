@@ -156,14 +156,16 @@ pub fn executable_cmdline(exe: &Path, args: &str) -> bool {
 
 /// This process really has admin rights: the Administrators group is on. The "basic user" token says it is elevated too
 /// (High integrity), but there the group is deny-only.
-fn elevated() -> bool {
-    unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 }
+pub(crate) fn elevated() -> bool {
+    static YES: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); // `as_user` asks first, before it lends the thread other rights
+    *YES.get_or_init(|| unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 })
 }
 
 /// Starts `cmdline` with the token of the session's own shell host (sihost.exe, always there and never elevated; Explorer
 /// when it is missing): the token a program started from the desktop gets. Needs an elevated caller (CreateProcessWithTokenW
 /// wants SeImpersonatePrivilege). False when nothing was started.
 fn as_session_user(cmdline: &str) -> bool {
+    debug_assert!(!crate::as_user::inside(), "only files in there");
     use windows_sys::Win32::{
         Foundation::{CloseHandle, HANDLE},
         Security::{DuplicateTokenEx, SecurityImpersonation, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_QUERY, TokenPrimary},
@@ -253,6 +255,7 @@ pub fn url(target: &str) -> bool {
 
 /// `ShellExecuteW("open", file, args)`: true when the shell started it.
 pub(crate) fn shell_execute_args(file: &str, args: &str) -> bool {
+    debug_assert!(!crate::as_user::inside(), "only files in there");
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::{UI::Shell::ShellExecuteW, UI::WindowsAndMessaging::SW_SHOWNORMAL};
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();

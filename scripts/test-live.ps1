@@ -44,5 +44,8 @@ Write-Host '== the day of another time zone'
 tzutil /s 'New Zealand Standard Time'; $env:WINY_DAY = '2026-12-11'
 Run-Test 'rust-settings' 'security::history::tests::live_the_day_is_the_one_here' 'in New Zealand'
 Run-Test 'winy-common' 'apps::admin::tests::live_which_apps_offer_it' 'run as administrator'
+
+Write-Host '== files of the user'
+& "$PSScriptRoot\test-own-files.ps1" -Ask { param($test, $what) Run-Test 'winy-common' $test $what }
 Write-Host "::notice title=what Windows said::$(($told -replace '%', '%25') -join '%0A')"
 Finish 'live'

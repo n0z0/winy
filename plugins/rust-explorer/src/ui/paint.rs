@@ -74,7 +74,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     let mut cr: RECT = std::mem::zeroed();
     GetClientRect(hwnd, &mut cr);
     // everything painting needs from the window state, copied out so nothing is borrowed while drawing
-    let snap = ST.with(|c| c.try_borrow().ok().map(|s| (s.tabs.iter().map(|t| label(&t.dir)).collect::<Vec<_>>(), s.active, s.hist.pos > 0, s.hist.pos + 1 < s.hist.v.len(), s.thumbs, s.edit, s.dir.clone())));
+    let snap = ST.with(|c| c.try_borrow().ok().map(|s| (s.tabs.iter().map(|t| label(&t.dir)).collect::<Vec<_>>(), s.active, s.tabs.get(s.active).is_some_and(|t| t.hist.pos > 0), s.tabs.get(s.active).is_some_and(|t| t.hist.pos + 1 < t.hist.v.len()), s.thumbs, s.edit, s.dir.clone())));
     let Some((labels, active, can_back, can_fwd, thumbs, edit, dir)) = snap else { EndPaint(hwnd, &ps); return };
     thread_local!(static FRAME: winy_common::backbuf::BackBuffer = const { winy_common::backbuf::BackBuffer::new() });
     let dc = FRAME.with(|f| f.get(wdc, cr.right, cr.bottom));
@@ -93,8 +93,9 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     // tabs
     let drag = TABDRAG.get().filter(|d| d.moved);
     for (i, t) in l.tabs.iter().enumerate() {
+        if t.right <= t.left { continue; } // no room for it: the arrow lists it
         let on = i == active;
-        let (th, ta) = (hv(TAB + i as i32, hot == TAB + i as i32 || hot == CLOSE + i as i32), hv(1000 + i as i32, on));
+        let (th, ta) = (hv(TAB + i as i32, hot == TAB + i as i32 || hot == CLOSE + i as i32), hv(FRONT + i as i32, on));
         let p = press_t(TAB + i as i32);
         let base = mix(mix(mix(pal().bg, pal().hover, th), pal().active, ta), pal().accent, 0.35 * p);
         let (picked, pulled) = drag.map_or((false, false), |d| (d.from == i, d.from == i && d.outside && (l.tabs.len() > 1 || !d.target.is_null())));
@@ -102,9 +103,9 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
         fill(dc, *t, if pulled { mix(base, pal().accent, 0.45) } else if picked { mix(base, pal().bg, 0.55) } else { base }, sc(8));
         if ta > 0.01 { fill(dc, rc(t.left + (t.right - t.left) / 2 - sc(12), t.bottom - sc(3), t.left + (t.right - t.left) / 2 + sc(12), t.bottom), mix(pal().active, pal().accent, ta), sc(3)); }
         SelectObject(dc, f_txt);
-        text(dc, &labels[i], rc(t.left + sc(14), t.top, t.right - sc(if labels.len() > 1 { 30 } else { 10 }), t.bottom), mix(pal().dim, pal().text, ta.max(th)), DT_LEFT);
-        if labels.len() > 1 && (on || th > 0.05) {
-            let c = l.close[i];
+        text(dc, &labels[i], rc(t.left + sc(14), t.top, t.right - sc(if l.close[i].right > 0 { 30 } else { 10 }), t.bottom), mix(pal().dim, pal().text, ta.max(th)), DT_LEFT);
+        let c = l.close[i];
+        if c.right > 0 && (on || th > 0.05) {
             glow(dc, CLOSE + i as i32, c, mix(pal().bg, pal().active, ta), pal().hover, sc(6), hot == CLOSE + i as i32);
             SelectObject(dc, f_small);
             text(dc, "\u{E711}", c, mix(pal().dim, pal().text, if hot == CLOSE + i as i32 { 1.0 } else { 0.4 }), DT_CENTER);
@@ -138,6 +139,10 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     glow(dc, PLUS, l.plus, pal().bg, pal().hover, sc(6), hot == PLUS);
     SelectObject(dc, f_small);
     text(dc, "\u{E710}", l.plus, pal().dim, DT_CENTER);
+    if l.all.right > 0 {
+        glow(dc, ALL, l.all, pal().bg, pal().hover, sc(6), hot == ALL);
+        text(dc, "\u{E70D}", l.all, pal().dim, DT_CENTER);
+    }
 
     // the window's own buttons, right of the tabs
     SelectObject(dc, kept_font(10, 400, winy_common::style::icon_face()) as HFONT);

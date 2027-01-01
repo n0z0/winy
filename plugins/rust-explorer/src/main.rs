@@ -198,24 +198,12 @@ fn main() {
         while winy_common::msg::next(&mut msg) {
             let list = ST.with_borrow(|st| st.list);
             // Before translating or dispatching to the focused child: the list, address/search
-            // edit and navigation all share the close-tab and reopen-tab shortcuts, but owned dialogs have their own root
+            // edit and navigation all share the shortcuts of the tabs, but owned dialogs have their own root
             // and bare/Shift-only bindings must not steal typing in text boxes.
             if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN)
                 && !browser.is_null() && GetAncestor(msg.hwnd, GA_ROOT) == browser && IsWindowEnabled(browser) != 0
             {
-                let mods = winy_common::shortcuts::current_mods();
-                if handlers::allow_close_tab_globally(msg.hwnd == list, mods)
-                    && winy_common::shortcuts::get(winy_common::shortcuts::Action::ExplorerCloseTab).matches(mods, msg.wParam as u32)
-                {
-                    if msg.lParam & (1 << 30) == 0 { tab_close(browser); }
-                    continue;
-                }
-                if handlers::allow_close_tab_globally(msg.hwnd == list, mods)
-                    && winy_common::shortcuts::get(winy_common::shortcuts::Action::ExplorerReopenTab).matches(mods, msg.wParam as u32)
-                {
-                    if msg.lParam & (1 << 30) == 0 { tab_reopen(browser); }
-                    continue;
-                }
+                if handlers::tab_key(browser, list, &msg) { continue; }
             }
             // F11 (configurable): the whole screen and back, as in Explorer (#779)
             if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN)

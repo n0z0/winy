@@ -177,7 +177,7 @@ pub(crate) unsafe fn on_notify(h: HWND, lp: LPARAM) -> LRESULT {
                         if desk() { ui::select_rename_stem(e, is_dir, &name); } // only the stem: no details-view alignment on the desktop (#682)
                         else { ui::begin_rename(list, e, i, is_dir, &name); }
                     }
-                    if let Some((at, for_name, typed)) = RETRY.with_borrow_mut(|r| r.take()) {
+                    if let Some((_, at, for_name, typed)) = RETRY.with_borrow_mut(|r| r.take()) {
                         if idx == Some(at) && orig.as_deref() == Some(for_name.as_str()) {
                             // a refused rename reopening (#683): the typed text back in, selected to fix; posted so it lands after begin_rename's own label and selection
                             let _ = wm::LABEL_FULL.post(e as isize, (w(&typed), usize::MAX)); // usize::MAX: select it all
@@ -199,8 +199,8 @@ pub(crate) unsafe fn on_notify(h: HWND, lp: LPARAM) -> LRESULT {
                     let new = wstr(it.pszText);
                     if !new.is_empty() && ui::has_invalid_name_chars(&new) {
                         // refused (#683): returning FALSE ends this editor, so retry_rename reopens it on the typed text with an explanation; separators alone would also move the item
-                        if let Some((i, _, orig, _)) = row {
-                            RETRY.with_borrow_mut(|r| *r = Some((i, orig, new)));
+                        if let Some((i, dir, orig, _)) = row {
+                            RETRY.with_borrow_mut(|r| *r = Some((dir, i, orig, new)));
                             PostMessageW(h, WM_RETRY, 0, 0);
                         }
                     } else if !new.is_empty() {

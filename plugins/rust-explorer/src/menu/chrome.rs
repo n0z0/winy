@@ -30,7 +30,7 @@ unsafe fn insert_pad(m: HMENU, pos: u32) {
     let mut mi: MENUITEMINFOW = std::mem::zeroed();
     mi.cbSize = size_of::<MENUITEMINFOW>() as u32;
     mi.fMask = MIIM_FTYPE | MIIM_ID | MIIM_DATA | MIIM_STATE;
-    mi.fType = MFT_OWNERDRAW;
+    mi.fType = MFT_OWNERDRAW | MFT_SEPARATOR; // the arrow keys pass it over
     mi.fState = MFS_DISABLED;
     mi.wID = 0;
     mi.dwItemData = &*e as *const Entry as usize;
@@ -97,7 +97,7 @@ mod tests {
                     mi.cbSize = size_of::<MENUITEMINFOW>() as u32;
                     mi.fMask = MIIM_FTYPE | MIIM_STATE | MIIM_DATA;
                     assert_ne!(GetMenuItemInfoW(menu, pos as u32, 1, &mut mi), 0);
-                    assert_eq!(mi.fType, MFT_OWNERDRAW);
+                    assert_eq!(mi.fType, MFT_OWNERDRAW | MFT_SEPARATOR);
                     assert_ne!(mi.fState & MFS_DISABLED, 0);
                     let e = ours(ODT_MENU, mi.dwItemData).unwrap();
                     assert!(is_pad(e) && e.off && !e.sep);

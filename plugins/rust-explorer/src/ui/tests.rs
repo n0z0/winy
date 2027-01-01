@@ -304,7 +304,7 @@ mod tip_tests {
         assert_eq!(tip_text(CMD + 4), "Удалить");
         assert_eq!(tip_text(CMD + 5), "Открыть PowerShell здесь");
         assert_eq!(tip_text(CMD + 6), "Открыть PowerShell от имени администратора");
-        assert_eq!(tip_text(TAB), "");
+        assert_eq!(tip_of(&layout(1200, 1), TAB), "");
         assert_eq!(tip_text(CRUMB), "");
         assert_eq!(tip_text(CLOSE), "");
     }
@@ -330,7 +330,7 @@ mod tip_tests {
         assert_eq!(box_of(key_rect(&l, NEW)), box_of(Some(l.new)));
         assert_eq!(box_of(key_rect(&l, MORE)), box_of(Some(l.more)));
         assert_eq!(box_of(key_rect(&l, CMD + 2)), box_of(l.cmds.get(2).copied()));
-        assert_eq!(box_of(key_rect(&l, TAB)), None);
+        assert_eq!((box_of(key_rect(&l, TAB)), box_of(key_rect(&l, TAB + 1))), (box_of(Some(l.tabs[0])), None));
         assert_eq!(box_of(key_rect(&l, CMD_END)), None);
     }
 
@@ -366,12 +366,48 @@ mod new_button_tests {
     #[test]
     fn tabs_leave_the_window_buttons_free() {
         set_dpi(96);
-        for (cw, most) in [(sc(460), 3), (sc(1000), 12), (sc(1920), 30)] {
-            for n in 1..=most {
+        for cw in [sc(460), sc(1000), sc(1920)] {
+            for n in 1..=60 {
                 let l = layout(cw, n);
-                assert!(l.plus.right <= cw - winy_common::caption::wide(sc(96)), "{n} tabs in {cw}");
+                assert!(l.plus.right.max(l.all.right) <= cw - winy_common::caption::wide(sc(96)), "{n} tabs in {cw}");
             }
         }
+    }
+
+    #[test]
+    fn a_click_on_a_tab_brings_it_to_the_front_and_closes_only_with_a_cross_to_be_seen() {
+        for dpi in [96, 120, 144, 192] {
+            set_dpi(dpi);
+            for (cw, n, front) in [460, 1000, 1920].into_iter().flat_map(|cw| (2..=40).flat_map(move |n| [(cw, n, 0), (cw, n, n - 1)])) {
+                ST.with_borrow_mut(|st| st.active = front);
+                tab_came();
+                let l = layout(sc(cw), n);
+                for (i, t) in l.tabs.iter().enumerate().filter(|(_, t)| t.right > t.left) {
+                    let at = |x| hit(&l, x, sc(22));
+                    assert_eq!(at((t.left + t.right) / 2), TAB + i as i32, "the middle of tab {i} of {n} in {cw}");
+                    let crosses = (t.left..t.right).any(|x| at(x) == CLOSE + i as i32);
+                    assert_eq!(crosses, winy_common::caption::has_cross(t.right - t.left, sc(96), i == front), "tab {i} of {n} in {cw} at {dpi}");
+                }
+                assert_eq!(hit(&l, l.all.left + 1, sc(22)) == ALL, l.tabs.iter().any(|t| t.right <= t.left));
+            }
+        }
+        ST.with_borrow_mut(|st| st.active = 0);
+        set_dpi(96);
+    }
+
+    #[test]
+    fn a_dragged_tab_lands_beside_one_that_is_to_be_seen() {
+        set_dpi(96);
+        tab_came();
+        ST.with_borrow_mut(|st| st.active = 20);
+        let l = layout(1000, 30);
+        let seen: Vec<usize> = (0..30).filter(|&i| l.tabs[i].right > l.tabs[i].left).collect();
+        let (first, last) = (seen[0], seen[seen.len() - 1]);
+        assert!(first > 0 && last < 29);
+        assert_eq!((tab_gap(&l.tabs, -9), tab_gap(&l.tabs, 13), tab_gap(&l.tabs, l.plus.left), tab_gap(&l.tabs, 999)), (first, first, last + 1, last + 1));
+        ST.with_borrow_mut(|st| st.active = 0);
+        let few = layout(1000, 3);
+        assert_eq!((tab_gap(&few.tabs, 0), tab_gap(&few.tabs, 999)), (0, 3));
     }
 
     #[test]

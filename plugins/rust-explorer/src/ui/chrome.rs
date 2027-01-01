@@ -1,10 +1,28 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 use super::*;
 use super::WM_MOUSELEAVE;
-use windows_sys::Win32::{UI::Input::KeyboardAndMouse::{TRACKMOUSEEVENT, TME_LEAVE, TrackMouseEvent}};
+use windows_sys::Win32::{UI::Input::KeyboardAndMouse::{GetDoubleClickTime, TRACKMOUSEEVENT, TME_LEAVE, TrackMouseEvent}};
 use crate::wm::WM_UI;
 
 // ---------- chrome window ----------
+
+thread_local!(static CHOSEN: Cell<(i32, i32, i32)> = const { Cell::new((-1, 0, 0)) }); // the tab clicked last, where and when
+
+/// The second click of a double click on tab `i`: the first brought it to the front, and its cross to where the pointer is.
+fn twice(i: i32, x: i32) -> bool {
+    let (tab, at, t) = CHOSEN.get();
+    // when it was pressed, not when its turn came: the first click may have taken long to show its folder
+    tab == i && (x - at).abs() <= sc(4) && unsafe { GetMessageTime().wrapping_sub(t) as u32 <= GetDoubleClickTime() }
+}
+
+/// Maximized, the tabs reach up to the edge of the screen: a pointer thrown there is over the tab, not over the title bar.
+fn on_tabs(h: HWND, y: i32) -> i32 { if (0..sc(10)).contains(&y) && unsafe { IsZoomed(GetParent(h)) } != 0 { sc(10) } else { y } }
+
+/// A tab is pulled out of the bar: clearly, not by a click that slipped over its edge.
+fn pulled_out(x: i32, y: i32, cw: i32) -> bool {
+    let far = sc(24);
+    x < -far || x >= cw + far || y < -far || y >= sc(40) + far
+}
 
 pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let (x, y) = ((lp & 0xFFFF) as i16 as i32, ((lp >> 16) & 0xFFFF) as i16 as i32);
@@ -15,7 +33,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
     };
     match m {
         // empty space beside the tabs is the title bar: the window answers for it
-        WM_NCHITTEST if strip(GetParent(h)).through(lp, |x, y| hit(&layout_now(), x, y) == NONE) => return HTTRANSPARENT as LRESULT,
+        WM_NCHITTEST if strip(GetParent(h)).through(lp, |x, y| hit(&layout_now(), x, on_tabs(h, y)) == NONE) => return HTTRANSPARENT as LRESULT,
         WM_PAINT => paint_chrome(h),
         WM_ERASEBKGND => return 1,
         WM_SIZE => { hide_tip(h); place_edit(h); InvalidateRect(h, ptr::null(), 0); } // the pill and the tabs re-flow: repaint it all
@@ -30,7 +48,6 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
                     GetClientRect(h, &mut cr);
                     d.x = x;
                     d.slot = tab_gap(&l.tabs, x);
-                    d.outside = x < 0 || x >= cr.right || y < 0 || y >= sc(40);
                     // over another explorer window? then that window shows the gap and takes the tab on release
                     let mut sp = POINT { x, y };
                     ClientToScreen(h, &mut sp);
@@ -40,6 +57,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
                         d.target = ptr::null_mut();
                     }
                     if !hit.is_null() && send_tab_hover(hit, sp).is_some() { d.target = hit; }
+                    d.outside = !d.target.is_null() || pulled_out(x, y, cr.right);
                     TABDRAG.set(Some(d));
                     if d.outside {
                         if !d.target.is_null() {
@@ -59,12 +77,12 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
                 }
             }
             let l = layout_now();
-            let k = match hit(&l, x, y) { NONE => crumb_at(x, y).map_or(NONE, |i| CRUMB + i as i32), k => k };
+            let k = match hit(&l, x, on_tabs(h, y)) { NONE => crumb_at(x, y).map_or(NONE, |i| CRUMB + i as i32), k => k };
             let mut tme = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: h, dwHoverTime: 0 };
             TrackMouseEvent(&mut tme);
             if HOT.replace(k) != k {
                 hide_tip(h);
-                if key_rect(&l, k).is_some() && !tip_text(k).is_empty() { SetTimer(h, TIP_TIMER, TIP_DELAY, None); }
+                if key_rect(&l, k).is_some() && !tip_of(&l, k).is_empty() { SetTimer(h, TIP_TIMER, TIP_DELAY, None); }
                 InvalidateRect(h, ptr::null(), 0);
             }
         }
@@ -76,7 +94,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
         WM_LBUTTONDOWN | WM_MBUTTONDOWN => {
             hide_tip(h);
             let l = layout_now();
-            let k = hit(&l, x, y);
+            let k = match hit(&l, x, on_tabs(h, y)) { k if k >= CLOSE && m == WM_LBUTTONDOWN && twice(k - CLOSE, x) => TAB + k - CLOSE, k => k };
             if k == NONE {
                 if let Some(i) = crumb_at(x, y) {
                     PRESS.set((CRUMB + i as i32, now()));
@@ -99,11 +117,12 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             // a tab pressed can be dragged along the bar, pulled out into a window of its own, or dropped on another explorer
             if m == WM_LBUTTONDOWN && (TAB..CLOSE).contains(&k) {
                 let from = (k - TAB) as usize;
+                CHOSEN.set((k - TAB, x, GetMessageTime()));
                 TABDRAG.set(Some(TabDrag { from, x0: x, y0: y, x, moved: false, slot: from, outside: false, target: ptr::null_mut() }));
                 SetCapture(h);
             }
             let (act, idx) = match k {
-                k if (CMD..CMD_END).contains(&k) => (k as usize - CMD as usize + 10, 0), NEW => (24, 0), BACK => (4, 0), FWD => (5, 0), UP => (6, 0), RELOAD => (7, 0), SEARCH => (9, 0), VIEW => (8, 0), MORE => (23, 0), SCOPE => (25, 0), SIDE => (26, 0), PLUS => (3, 0),
+                k if (CMD..CMD_END).contains(&k) => (k as usize - CMD as usize + 10, 0), NEW => (24, 0), BACK => (4, 0), FWD => (5, 0), UP => (6, 0), RELOAD => (7, 0), SEARCH => (9, 0), VIEW => (8, 0), MORE => (23, 0), SCOPE => (25, 0), SIDE => (26, 0), PLUS => (3, 0), ALL => (30, 0),
                 k if k >= CLOSE => (2, (k - CLOSE) as isize),
                 k => (if m == WM_MBUTTONDOWN { 2 } else { 1 }, (k - TAB) as isize), // middle click on a tab closes it
             };
@@ -134,8 +153,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
                 let l = layout_now();
                 let mut cr: RECT = std::mem::zeroed();
                 GetClientRect(h, &mut cr);
-                let outside = x < 0 || x >= cr.right || y < 0 || y >= sc(40);
-                if outside {
+                if pulled_out(x, y, cr.right) {
                     // pulled out of the tab bar: the tab opens in a new explorer window
                     if l.tabs.len() > 1 { PostMessageW(GetParent(h), WM_UI, 28, d.from as isize); }
                 } else {
@@ -153,6 +171,14 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
                 InvalidateRect(h, ptr::null(), 0);
             }
             return 0;
+        }
+        WM_MOUSEWHEEL => {
+            let mut p = POINT { x, y };
+            ScreenToClient(h, &mut p);
+            if p.y >= sc(40) || !tabstrip::wheel((wp >> 16) as u16 as i16 as i32) { return DefWindowProcW(h, m, wp, lp); }
+            hide_tip(h);
+            HOT.set(NONE);
+            InvalidateRect(h, ptr::null(), 0);
         }
         WM_RBUTTONDOWN => return 0, // handled on the release; the painted chrome has no default menu
         WM_RBUTTONUP => {

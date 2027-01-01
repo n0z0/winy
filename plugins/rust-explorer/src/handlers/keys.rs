@@ -59,7 +59,7 @@ fn resolve_explorer_shortcut(table: &winy_common::shortcuts::Table, vk: u32, mod
     if mods == MOD_CONTROL && vk == 0x44 && !table[Action::ExplorerDelete as usize].is_none() && free(MOD_CONTROL, 0x44) {
         return Some(Action::ExplorerDelete);
     }
-    if mods == MOD_CONTROL && vk == 0x4E && free(MOD_CONTROL, 0x4E) && !is_this_pc {
+    if mods == MOD_CONTROL && vk == 0x4E && free(MOD_CONTROL, 0x4E) && !(is_desk && is_this_pc) {
         return Some(if is_desk { Action::ExplorerNewFolder } else { Action::ExplorerNewTab });
     }
     None
@@ -91,12 +91,9 @@ pub(crate) unsafe fn handle_list_key(h: HWND, vk: u32, mods: u32) -> bool {
             Action::ExplorerSearch => search_focus(),
             Action::ExplorerAddress => address_focus(),
             Action::ExplorerToggleView => toggle_view(h),
-            Action::ExplorerNewTab => { tab_new(); reload(h); }
+            Action::ExplorerNewTab => tab_new(h),
             Action::ExplorerCloseTab => tab_close(h),
-            Action::ExplorerNextTab => {
-                let next = ST.with_borrow(|st| (st.active + 1) % st.tabs.len());
-                tab_select(h, next);
-            }
+            Action::ExplorerNextTab => tab_next(h, true),
             Action::ExplorerBack => unsafe { PostMessageW(h, WM_NAV, 1, 0); },
             Action::ExplorerForward => unsafe { PostMessageW(h, WM_NAV, 2, 0); },
             Action::ExplorerProperties => unsafe { PostMessageW(h, WM_NAV, 3, 0); },
@@ -218,8 +215,8 @@ mod tests {
         assert_eq!(super::resolve_explorer_shortcut(&t, 0x4E, MOD_CONTROL, true, false), Some(Action::ExplorerNewFolder));
         assert_eq!(super::resolve_explorer_shortcut(&t, 0x4E, MOD_CONTROL | MOD_SHIFT, true, false), Some(Action::ExplorerNewFolder));
 
-        // This PC: neither Ctrl+N tab fallback nor Ctrl+N folder applies
-        assert_eq!(super::resolve_explorer_shortcut(&t, 0x4E, MOD_CONTROL, false, true), None);
+        // This PC, where a new tab opens: Ctrl+N opens one more
+        assert_eq!(super::resolve_explorer_shortcut(&t, 0x4E, MOD_CONTROL, false, true), Some(Action::ExplorerNewTab));
 
         // Remapping an Explorer action to Ctrl+N overrides the fallback
         let mut custom = t;

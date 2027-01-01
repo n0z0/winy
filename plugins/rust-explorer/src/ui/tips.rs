@@ -20,6 +20,7 @@ pub(crate) fn tip_text(k: i32) -> &'static str {
         MORE => t!("Меню папки", "Folder menu", ja: "フォルダー メニュー", pt: "Menu da pasta", zh: "文件夹菜单", es: "Menú de carpeta", de: "Ordner-Menü", fr: "Menu du dossier", tr: "Klasör menüsü", tw: "資料夾功能表", uk: "Меню теки", id: "Menu folder"),
         SCOPE => t!("Область поиска (нажмите для смены)", "Search scope (click to switch)", ja: "検索範囲（クリックして切替）", pt: "Escopo da pesquisa (clique para alternar)", zh: "搜索范围（点击切换）", es: "Ámbito de búsqueda (clic para cambiar)", de: "Suchbereich (Klick zum Wechseln)", fr: "Portée de recherche (cliquer pour changer)", tr: "Arama kapsamı (değiştirmek için tıkla)", tw: "搜尋範圍（按一下即可切換）", ko: "검색 범위 (클릭하여 전환)", uk: "Область пошуку (натисніть для зміни)", id: "Cakupan pencarian (klik untuk mengganti)"),
         SIDE => t!("Панель сведений", "Details pane", ja: "詳細ウィンドウ", pt: "Painel de detalhes", zh: "详细信息窗格", es: "Panel de detalles", de: "Detailbereich", fr: "Volet Détails", tr: "Ayrıntılar bölmesi", tw: "詳細資料窗格", ko: "세부 정보 창", uk: "Панель відомостей", id: "Panel detail"),
+        ALL => t!("Все вкладки", "All tabs", ja: "すべてのタブ", pt: "Todas as guias", zh: "所有标签页", es: "Todas las pestañas", de: "Alle Tabs", fr: "Tous les onglets", tr: "Tüm sekmeler", tw: "所有分頁", ko: "모든 탭", uk: "Усі вкладки", id: "Semua tab"),
         PLUS => t!("Новая вкладка", "New tab", ja: "新しいタブ", pt: "Nova guia", zh: "新建标签页", es: "Nueva pestaña", de: "Neuer Tab", fr: "Nouvel onglet", tr: "Yeni sekme", tw: "新增分頁", uk: "Нова вкладка", id: "Tab baru"),
         k if (CMD..CMD_END).contains(&k) => [
             t!("Вырезать", "Cut", ja: "切り取り", pt: "Recortar", zh: "剪切", es: "Cortar", de: "Ausschneiden", fr: "Couper", tw: "剪下", uk: "Вирізати", id: "Potong"),
@@ -34,13 +35,22 @@ pub(crate) fn tip_text(k: i32) -> &'static str {
     }
 }
 
+/// The same with the tabs: one too narrow for its name says which folder it is.
+pub(crate) fn tip_of(l: &Layout, k: i32) -> std::borrow::Cow<'static, str> {
+    let Some(i) = k.checked_sub(TAB).and_then(|i| usize::try_from(i).ok()).filter(|_| k < CLOSE) else { return tip_text(k).into() };
+    let narrow = l.tabs.get(i).is_some_and(|t| !winy_common::caption::has_cross(t.right - t.left, sc(96), false));
+    let dir = ST.with(|c| c.try_borrow().ok().and_then(|s| s.tabs.get(i).map(|t| t.dir.clone()))).filter(|_| narrow);
+    dir.map_or("".into(), |d| if this_pc(&d) { label(&d) } else { d.display().to_string() }.into())
+}
+
 /// The box of toolbar element `k` in the chrome's client coordinates.
 pub(crate) fn key_rect(l: &Layout, k: i32) -> Option<RECT> {
     match k {
         BACK => Some(l.back), FWD => Some(l.fwd), UP => Some(l.up), RELOAD => Some(l.reload), NEW => Some(l.new),
-        SEARCH => Some(l.search), VIEW => Some(l.view), SIDE => Some(l.side), MORE => Some(l.more), PLUS => Some(l.plus),
+        SEARCH => Some(l.search), VIEW => Some(l.view), SIDE => Some(l.side), MORE => Some(l.more), PLUS => Some(l.plus), ALL => Some(l.all),
         SCOPE => { let r = SCOPE_RECT.get(); (r.right > r.left).then_some(r) }
         k if (CMD..CMD_END).contains(&k) => l.cmds.get((k - CMD) as usize).copied(),
+        k if (TAB..CLOSE).contains(&k) => l.tabs.get((k - TAB) as usize).copied(),
         _ => None,
     }
 }
@@ -81,11 +91,11 @@ pub(crate) unsafe fn hide_tip(hwnd: HWND) {
 
 /// Shows the tooltip of toolbar element `k` right under its button.
 pub(crate) unsafe fn show_tip(hwnd: HWND, k: i32) {
-    let text = tip_text(k);
-    if text.is_empty() { return; }
     let mut cr: RECT = std::mem::zeroed();
     GetClientRect(hwnd, &mut cr);
     let l = layout(cr.right, ST.with(|c| c.try_borrow().map_or(1, |s| s.tabs.len())));
+    let text = tip_of(&l, k);
+    if text.is_empty() { return; }
     let Some(r) = key_rect(&l, k) else { return };
     let mut tw = TIPWND.get() as HWND;
     if tw.is_null() {
@@ -102,7 +112,7 @@ pub(crate) unsafe fn show_tip(hwnd: HWND, k: i32) {
     let f = font(12, 400, ui_face()) as HFONT;
     let of = SelectObject(dc, f);
     let mut tr = rc(0, 0, 0, 0);
-    DrawTextW(dc, w(text).as_ptr(), -1, &mut tr, DT_CALCRECT | DT_NOPREFIX | DT_SINGLELINE);
+    DrawTextW(dc, w(&text).as_ptr(), -1, &mut tr, DT_CALCRECT | DT_NOPREFIX | DT_SINGLELINE);
     SelectObject(dc, of);
     DeleteObject(f);
     ReleaseDC(tw, dc);
@@ -119,7 +129,7 @@ pub(crate) unsafe fn show_tip(hwnd: HWND, k: i32) {
         rc(0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN))
     };
     let (x, y) = tip_pos(anchor, (t_w, t_h), area, sc(TIP_GAP));
-    TIPTEXT.replace(text.to_owned());
+    TIPTEXT.replace(text.into_owned());
     SetWindowRgn(tw, CreateRoundRectRgn(0, 0, t_w + 1, t_h + 1, sc(8), sc(8)), 1);
     SetWindowPos(tw, HWND_TOPMOST, x, y, t_w, t_h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     InvalidateRect(tw, ptr::null(), 1);

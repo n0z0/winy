@@ -55,6 +55,12 @@ pub fn room(dpi: i32) -> i32 {
     wide(dpi) + px(DRAG, dpi)
 }
 
+/// Whether a tab `wide` pixels across has its cross. A narrow one only while it is in front: on the others the cross would be where one
+/// clicks to bring the tab to the front. One that is hardly wider than the cross has none at all.
+pub fn has_cross(wide: i32, dpi: i32, front: bool) -> bool {
+    wide >= px(if front { 60 } else { 90 }, dpi)
+}
+
 /// False while the window has no title bar at all: over the full screen.
 pub fn framed(h: HWND) -> bool {
     unsafe { GetWindowLongW(h, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION }
@@ -225,6 +231,14 @@ impl Strip {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_narrow_tab_has_its_cross_only_in_front() {
+        for dpi in [96, 120, 144, 192] {
+            let crosses = |wide| (has_cross(px(wide, dpi), dpi, true), has_cross(px(wide, dpi), dpi, false));
+            assert_eq!([crosses(220), crosses(90), crosses(76), crosses(40)], [(true, true), (true, true), (true, false), (false, false)]);
+        }
+    }
 
     #[test]
     fn the_strip_drags_its_edge_resizes_and_the_buttons_are_windows_own() {

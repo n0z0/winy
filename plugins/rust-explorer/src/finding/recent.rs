@@ -78,8 +78,7 @@ fn newest_of_each(mut found: Vec<(PathBuf, u64)>) -> Vec<(PathBuf, u64)> {
 }
 
 fn remote(p: &Path) -> bool {
-    let root: PathBuf = p.components().take(2).collect();
-    p.to_string_lossy().starts_with(r"\\") || unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(w(&root.to_string_lossy()).as_ptr()) } == 4 // DRIVE_REMOTE
+    p.to_string_lossy().starts_with(r"\\") || mapped(p)
 }
 
 /// The files that are still there, with their size. Folders are left out.

@@ -26,6 +26,7 @@ pub(crate) fn tab_reopen(h: HWND) {
 /// Puts `closed` back in its place, in front; `show` lists its folder.
 pub(crate) fn tab_put_back(closed: Closed, show: impl FnOnce()) {
     save_tab_view();
+    ui::tab_came();
     let at = ST.with_borrow_mut(|st| {
         let at = closed.at.min(st.tabs.len());
         st.tabs.insert(at, closed.tab);

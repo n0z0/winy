@@ -61,6 +61,19 @@ pub(crate) fn clear_shares() {
     if let Ok(mut g) = SHARES.lock() { *g = None; }
 }
 
+/// Whether `server` has been listed: asks nobody.
+pub(crate) fn shares_known(server: &str) -> bool {
+    SHARES.lock().is_ok_and(|g| g.as_ref().is_some_and(|(s, _)| s.eq_ignore_ascii_case(server)))
+}
+
+/// A drive letter that stands for a share.
+pub(crate) fn mapped(p: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    let Some(Component::Prefix(d)) = p.components().next() else { return false };
+    let Prefix::Disk(d) = d.kind() else { return false };
+    unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(w(&format!("{}:\\", d as char)).as_ptr()) == 4 } // DRIVE_REMOTE
+}
+
 /// Cached `shares_of`: the worker has just enumerated the server when the folder is loaded.
 pub(crate) fn shares_of_cached(server: &str) -> Option<Vec<String>> {
     if let Ok(g) = SHARES.lock() {
@@ -119,7 +132,7 @@ pub(crate) fn net_connect(h: HWND, unc: &Path, share: &Path) -> std::io::Result<
 
 pub(super) fn connected_folder(path: &Path, rc: u32) -> std::io::Result<()> {
     if rc == ERROR_CANCELLED { return Err(net_error(rc)); }
-    match path.metadata() {
+    match crate::exact::metadata(path) {
         Ok(m) if m.is_dir() => Ok(()), // an existing session may still give access
         _ if rc != 0 => Err(net_error(rc)),
         Ok(_) => Err(net_error(ERROR_DIRECTORY)),

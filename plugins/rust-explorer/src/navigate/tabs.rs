@@ -1,5 +1,5 @@
 use crate::*;
-use super::{closed, cur_dir, put, tab_text};
+use super::{choose::load_tab, closed, cur_dir, put, reach, tab_text};
 #[cfg(test)]
 use super::{col, w};
 
@@ -74,26 +74,9 @@ pub(super) fn restore_tab_view(i: usize) {
     }
 }
 
-fn load_tab(h: HWND, i: usize) -> bool {
-    wm::NETWORK_NAV.bump();
-    let dir = ST.with_borrow(|st| st.tabs[i].dir.clone());
-    load(h, dir.clone());
-    if cur_dir() != dir { return false; }
-    restore_tab_view(i);
-    true
-}
-
-/// Opens a new tab on the current folder.
-pub(crate) fn tab_new() {
-    wm::NETWORK_NAV.bump();
-    let scroll = save_tab_view();
-    let tab = ST.with_borrow_mut(|st| {
-        st.tabs.push(Tab { dir: st.dir.clone(), scroll, selected: None });
-        st.active = st.tabs.len() - 1;
-        st.tab
-    });
-    tab_text(tab, 0, "", true);
-}
+/// Opens a new tab at This PC, as Windows' own opens at Home. One more of the folder shown looked the same as the first: changing between
+/// them changed nothing to be seen.
+pub(crate) fn tab_new(h: HWND) { tab_insert(h, usize::MAX, THIS_PC.into(), true); }
 
 /// Opens `dir` in a new tab, staying on the current one (middle click on a folder row).
 pub(crate) fn tab_open(dir: PathBuf) {
@@ -146,6 +129,7 @@ pub(crate) fn tab_insert(h: HWND, at: usize, dir: PathBuf, activate: bool) {
     if activate {
         load_tab(h, at);
     } else {
+        ui::tab_came();
         tab_text(tab, 0, "", true);
     }
 }
@@ -159,6 +143,7 @@ pub(crate) fn tab_give(h: HWND, i: usize) {
         unsafe { SendMessageW(h, WM_CLOSE, 0, 0) };
         return;
     }
+    reach::forget(i);
     let (tab, was_active) = ST.with_borrow_mut(|st| {
         st.tabs.remove(i);
         st.active = if i < active { active - 1 } else { active.min(st.tabs.len() - 1) };
@@ -177,6 +162,7 @@ pub(crate) fn tab_detach(h: HWND, i: usize) {
     let dir = ST.with_borrow(|st| (st.tabs.len() > 1).then(|| st.tabs.get(i).map(|t| t.dir.clone())).flatten());
     let Some(dir) = dir else { return };
     if !window_open(h, &dir) { return; }
+    reach::forget(i);
     let (tab, was_active) = ST.with_borrow_mut(|st| {
         st.tabs.remove(i);
         let before = st.active;
@@ -191,16 +177,6 @@ pub(crate) fn tab_detach(h: HWND, i: usize) {
     }
 }
 
-pub(crate) fn tab_select(h: HWND, i: usize) {
-    let before = ST.with_borrow(|st| st.active);
-    if before == i { return; }
-    save_tab_view();
-    ST.with_borrow_mut(|st| st.active = i);
-    if !load_tab(h, i) {
-        ST.with_borrow_mut(|st| st.active = before);
-    }
-}
-
 pub(crate) fn tab_close(h: HWND) {
     let (count, active) = ST.with_borrow(|st| (st.tabs.len(), st.active));
     if count == 1 { unsafe { SendMessageW(h, WM_CLOSE, 0, 0) }; } else { tab_close_at(h, active); }
@@ -209,6 +185,7 @@ pub(crate) fn tab_close(h: HWND) {
 /// Closes tab `i` (the last one stays). The listing changes only when the active tab was the one closed.
 pub(crate) fn tab_close_at(h: HWND, i: usize) {
     save_tab_view(); // Ctrl+Shift+T brings the tab back as it was left
+    reach::forget(i);
     let (tab, was_active) = ST.with_borrow_mut(|st| {
         if st.tabs.len() < 2 || i >= st.tabs.len() { return (st.tab, None); }
         closed::remember(i, st.tabs.remove(i));

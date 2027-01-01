@@ -92,10 +92,10 @@ fn give_to_open_window() -> bool {
 pub(crate) fn tab_show(h: HWND, dir: PathBuf) {
     let (at, active) = ST.with_borrow(|st| (st.tabs.iter().position(|t| pins::same_path(&t.dir, &dir)), st.active));
     match at {
-        Some(i) if i != active => tab_select(h, i),
+        Some(i) if i != active => choose::to_front(h, i), // at once: a file in it may be picked next
         Some(_) if !ui::searching() => {}
-        Some(_) => load(h, dir),
-        None => { tab_new(); load(h, dir); }
+        Some(_) => { load(h, dir); }
+        None => tab_insert(h, usize::MAX, dir, true),
     }
 }
 
@@ -151,7 +151,8 @@ fn bring_tabs(h: HWND) {
         st.active = active;
         st.tab
     });
-    load(h, dir);
+    ui::tab_came();
+    load_or_near(h, &dir);
     tab_text(bar, 0, "", true);
 }
 

@@ -131,7 +131,8 @@ pub fn portable_rows(dir: &PathBuf) -> Option<Vec<(String, bool)>> {
     if dir.as_os_str() == PORTABLE {
         return Some(portable_devices().into_iter().map(|n| (n, true)).collect());
     }
-    let it = ITEMS.with_borrow(|m| m.get(dir).cloned()).or_else(|| { portable_devices(); ITEMS.with_borrow(|m| m.get(dir).cloned()) })?;
+    // a folder that was not reached from here (a tab of another window, or from before an update): from the device down to it
+    let it = ITEMS.with_borrow(|m| m.get(dir).cloned()).or_else(|| { portable_rows(&dir.parent()?.to_path_buf())?; ITEMS.with_borrow(|m| m.get(dir).cloned()) })?;
     unsafe {
         Some(children(&it)?.iter().filter_map(|c| {
             let shown = name_of(c, SIGDN_NORMALDISPLAY)?;

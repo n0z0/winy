@@ -7,7 +7,10 @@ use super::tabs::{close_all, close_tab, new_tab, open, switch};
 use crate::{draw, gui::*, sci::{Note, SCN_CHARADDED, SCN_MACRORECORD, SCN_SAVEPOINTLEFT, SCN_SAVEPOINTREACHED, SCN_UPDATEUI, SCN_ZOOM}};
 use std::path::PathBuf;
 use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
+use winy_common::caption::has_cross;
 use windows_sys::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
+
+thread_local!(static CHOSEN: std::cell::Cell<(isize, i32, i32)> = const { std::cell::Cell::new((0, 0, 0)) }); // the tab brought to the front last, where and when
 
 const SCEN_SETFOCUS: u32 = 512;
 
@@ -48,14 +51,21 @@ fn control(id: usize, code: u32, from: isize) {
         }
         (BN_CLICKED, _) => {
             let Some(i) = DOCS.with_borrow(|d| d.iter().position(|d| d.tab == from)) else { return };
-            // the cross at the tab's right end closes it
+            // the cross at the tab's right end closes it, where the tab has one
             let mut at = POINT { x: 0, y: 0 };
             unsafe {
                 GetCursorPos(&mut at);
                 ScreenToClient(from as HWND, &mut at);
             }
+            let (wide, front, now) = (client(from as HWND).0, i == CUR.get(), unsafe { GetMessageTime() });
+            // the second click of a double click: the first brought the tab to the front, and its cross under the pointer
+            let (tab, x, t) = CHOSEN.get();
+            let twice = tab == from && (x - at.x).abs() <= px(4) && now.wrapping_sub(t) as u32 <= unsafe { GetDoubleClickTime() };
+            if !front {
+                CHOSEN.set((from, at.x, now));
+            }
             switch(i);
-            if at.x > client(from as HWND).0 - px(30) {
+            if at.x > wide - px(30) && has_cross(wide, px(96), front) && !twice {
                 close_tab();
             }
         }

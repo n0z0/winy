@@ -4,10 +4,12 @@
 
 mod keys;
 mod notify;
+mod tab_keys;
 
 use super::*;
-pub(super) use keys::{allow_close_tab_globally, allow_fullscreen_key, handle_list_key};
+pub(super) use keys::{allow_fullscreen_key, handle_list_key};
 pub(super) use notify::{keyboard_menu, on_notify};
+pub(super) use tab_keys::tab_key;
 
 thread_local! { static LOOKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; } // a WM_LOOK is on its way
 
@@ -39,7 +41,7 @@ fn ask_picture(dir: &Path, r: &mut Row, i: usize) {
     thumbq::THUMBS.push(thumbq::Ask { era: wm::LISTING.current(), row: i, path: crate::exact::row_path(dir, &r.name), make: false });
 }
 
-thread_local! { static RETRY: std::cell::RefCell<Option<(usize, String, String)>> = const { std::cell::RefCell::new(None) }; } // a rename refused for bad characters: (row, name it was for, typed text) to reopen the editor on (#683)
+thread_local! { static RETRY: std::cell::RefCell<Option<(PathBuf, usize, String, String)>> = const { std::cell::RefCell::new(None) }; } // a rename refused for bad characters: (row, name it was for, typed text) to reopen the editor on (#683)
 
 pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
         ui::set_dpi(GetDpiForWindow(h));
@@ -124,7 +126,7 @@ pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
         // and walks up from there to the desktop window: it must accept the drop too
         if desk() { let _ = sh::register_drop(h as _, h as isize); }
         let (start, pick) = if desk() { (sh::desktop_dirs().into_iter().next().unwrap_or_default(), None) } else { window_target() };
-        load(h, start);
+        if desk() { load(h, start); } else { navigate::load_or_near(h, &start); }
         // the list is still 0x0 here, so scrolling to the row now is lost: select it once the window is shown and sized
         if let Some(name) = pick { let _ = wm::SELECT.post(h as isize, name); }
         if desk() {
@@ -142,9 +144,9 @@ pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
 
 pub(super) unsafe fn on_ui(h: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
         match wp {
-            1 => { let n = ST.with_borrow(|st| st.tabs.len()); if (lp as usize) < n { tab_select(h, lp as usize); } }
+            1 => { let n = ST.with_borrow(|st| st.tabs.len()); if (lp as usize) < n { tab_pick(h, lp as usize); } }
             2 => tab_close_at(h, lp as usize),
-            3 => tab_new(),
+            3 => tab_new(h),
             4 => nav(h, true),
             5 => nav(h, false),
             6 => { if let Some(p) = up_target(&cur_dir()) { go(h, p) } }
@@ -199,6 +201,7 @@ pub(super) unsafe fn on_ui(h: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
             27 => tab_move((lp as usize) & 0xffff, ((lp as usize) >> 16) & 0xffff), // a tab was dragged to a new place on the bar
             28 => tab_detach(h, lp as usize), // a tab was dragged out of the bar: open it in a new window
             29 => tab_give(h, lp as usize), // a tab was dropped on another explorer window: remove it, or close this window if it was the last
+            30 => tab_list(h), // the arrow at the end of a full bar
             21 => { if let Some(p) = ui::crumb_path(lp as usize) { go(h, p); } } // a part of the path in the address pill
             _ => {}
         }
@@ -210,9 +213,11 @@ pub(super) fn bad_name_text() -> &'static str { t!("Имя файла не мо�
 /// A rename typed with bad characters was refused: say why (as Explorer does), then reopen the editor on the same row;
 /// LVN_BEGINLABELEDIT puts the typed text back and selects it (#683).
 pub(super) unsafe fn retry_rename(h: HWND) {
-    let Some((i, _, _)) = RETRY.with_borrow(|r| r.clone()) else { return };
+    let Some((dir, i, name, _)) = RETRY.with_borrow(|r| r.clone()) else { return };
     warn(h, bad_name_text());
     let list = ST.with_borrow(|st| st.list);
+    // not when a click on a tab ended the name box: the row is another file by now
+    if ST.with_borrow(|st| st.dir != dir || st.rows.get(i).is_none_or(|r| r.hdr || r.name != name)) { return RETRY.set(None); }
     SetFocus(list);
     put(list, LVM_EDITLABELW, i, 0); // LVN_BEGINLABELEDIT consumes RETRY and restores the text
     RETRY.with_borrow_mut(|r| *r = None); // still there: the editor never opened, do not restore it on a later rename

@@ -29,7 +29,7 @@ The file manager, Recycle Bin and desktop. `main.rs` wires modules, re-exports s
 | `main_tests.rs` | unit tests moved out of `main.rs`. |
 | `menu/` | Winy menu drawing on top of native, keyboard-accessible popup menus. |
 | `menus/` | the context menus and "open terminal here"; `unpack.rs`: "Extract here" and "Extract to folder". |
-| `navigate/` | going to folders, the address bar, tabs and drive names. `onewindow.rs`: a folder opened anywhere becomes a tab of the open window (on by default), and the tabs come back after an update. |
+| `navigate/` | going to folders, the address bar, tabs and drive names. `choose.rs`: what brings a tab to the front, and what it shows when its folder is gone. `reach.rs`: a folder in the network is asked for on a worker. `onewindow.rs`: a folder opened anywhere becomes a tab of the open window (on by default), and the tabs come back after an update. |
 | `newfile/` | "New" submenu: registry ShellNew file types with their icons, plus "Shortcut…" (`shortcut.rs`, #1888) and "New file type…". |
 | `openwith.rs` | "Open with…" (#667): Windows' picker when Explorer is the shell, else our own list of the file type's programs (`IAssocHandler`) and "Choose another app…". |
 | `ownstyle.rs` | the file manager's own theme (#1426, "Theme" in the View menu): as the bar, as Windows' app mode, or a fixed style. |
@@ -47,7 +47,7 @@ The file manager, Recycle Bin and desktop. `main.rs` wires modules, re-exports s
 | `startup.rs` | the command line and handing a folder to an open window. |
 | `state.rs` | shared types (`Row`, `Hist`, `Tab`, `State`), constants (`MENU_*`, `BIN`) and TLS state. |
 | `thumbq.rs` | which picture of a folder is made next: on-screen rows first (pure, tested). |
-| `ui/` | window look and controls (`mod.rs`, `frame.rs`, `thumb_rename.rs`, `list_draw.rs`, `groups.rs`, `columns.rs`, `marquee.rs`, `list_proc.rs`, `layout.rs`, `paint.rs`, `status.rs`, `tips.rs`, `chrome.rs`, `nav_pins.rs`, `drives.rs`, `nav_layout.rs`, `nav_paint.rs`, `tests.rs`). |
+| `ui/` | window look and controls (`mod.rs`, `frame.rs`, `thumb_rename.rs`, `list_draw.rs`, `groups.rs`, `columns.rs`, `marquee.rs`, `list_proc.rs`, `layout.rs`, `tabstrip.rs` (which tabs the bar shows), `paint.rs`, `status.rs`, `tips.rs`, `chrome.rs`, `nav_pins.rs`, `drives.rs`, `nav_layout.rs`, `nav_paint.rs`, `tests.rs`). |
 | `undo/` | Ctrl+Z / Ctrl+Y undo and redo of file operations. |
 | `viewmode.rs` | the named views (extra large, large, medium, small icons, details) and their menu. |
 | `wall.rs` | desktop wallpaper painting. |

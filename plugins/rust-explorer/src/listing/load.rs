@@ -110,7 +110,8 @@ unsafe fn insert_icon_groups(list: HWND, specs: &[(String, i32)], titles: &[Stri
     }
 }
 
-pub(crate) fn load(h: HWND, dir: PathBuf) {
+/// False: the folder cannot be read, and what was shown stays.
+pub(crate) fn load(h: HWND, dir: PathBuf) -> bool {
     let dir = folder_path::normalize(dir);
     let moved = ST.with_borrow(|st| st.dir != dir);
     if moved { wm::NETWORK_NAV.bump(); }
@@ -132,10 +133,11 @@ pub(crate) fn load(h: HWND, dir: PathBuf) {
     let Some(rows) = rows_of(&dir) else {
         set_sort(sort);
         apply_folder_view(view_before.0, view_before.1);
-        return
+        return false;
     };
     if moved && !desk() { folders::visited(&dir); }
     load_rows(h, dir, seen, rows);
+    true
 }
 
 /// Shows `rows` of another folder, sorted by `sort`: the second half of `load`, for rows read on a worker.
@@ -170,11 +172,13 @@ pub(super) fn load_rows(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTim
     reset_thumbs();
     if !same { cancel_dir_sizes(); }
     let (list, main_list, glist, tab, edit, active, n) = ST.with_borrow_mut(|st| {
-        if let Some(t) = st.tabs.get_mut(st.active) { t.set_dir(dir.clone()); }
+        if let Some(t) = st.tabs.get_mut(st.active) {
+            t.set_dir(dir.clone());
+            if !NAV.load(Relaxed) { t.hist.visit(dir.clone()); }
+        }
         st.dir = dir.clone(); st.rows = rows; st.groups = groups; st.hidden = hidden; st.collapsed = collapsed;
         st.grouped_icons = grouped_icons;
         st.list = if grouped_icons { st.glist } else { st.main_list };
-        if !NAV.load(Relaxed) { st.hist.visit(dir.clone()); }
         (st.list, st.main_list, st.glist, st.tab, st.edit, st.active, st.rows.len())
     });
     if !desk() {

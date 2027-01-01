@@ -187,22 +187,7 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
             WM_RENAMED => { show_renamed(wm::RENAMED.take(wp)); 0 }
             wm::WM_ROWS => { listing::answered(h, wm::ROWS.take(wp)); 0 }
             WM_SELECT => { select_row(&wm::SELECT.take(wp)); 0 }
-            WM_NET => {
-                let (request, p, result) = wm::NET.take(wp);
-                if !wm::NETWORK_NAV.is_live(request) { return 0; }
-                match result {
-                    Ok(()) => go(h, p),
-                    Err(e) if e.raw_os_error() == Some(ERROR_CANCELLED as i32) => (),
-                    Err(e) => {
-                        let header = tf!("Не удалось открыть «{}»", "Couldn't open \u{201C}{}\u{201D}", ja: "「{}」を開けませんでした", pt: "Não foi possível abrir \u{201C}{}\u{201D}", zh: "无法打开「{}」", es: "No se pudo abrir «{}»", de: "„{}“ konnte nicht geöffnet werden", fr: "Impossible d’ouvrir « {} »", tr: "\u{201C}{}\u{201D} açılamadı", tw: "無法開啟「{}」", uk: "Не вдалося відкрити «{}»", id: "\u{201C}{}\u{201D} tidak bisa dibuka", p.to_string_lossy());
-                        let message = format!("{header}\n\n{e}");
-                        if MessageBoxW(h, w(&message).as_ptr(), w("Winy Explorer").as_ptr(), MB_RETRYCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDRETRY && wm::NETWORK_NAV.is_live(request) {
-                            open_path(h, p);
-                        }
-                    }
-                }
-                0
-            }
+            WM_NET => { navigate::reached(h, wm::NET.take(wp)); 0 }
             wm::WM_SHELL_SELECT => { shell_select(h as isize, wm::SHELL_SELECT.take(wp)); 0 }
             WM_JOB => {
                 let done = wm::JOB.take(wp);

@@ -40,7 +40,7 @@ fn soon<T>(rx: Receiver<T>, wait: std::time::Duration) -> Result<Option<T>, ()> 
 /// usable, until its rows are there. Going elsewhere meanwhile drops it.
 pub(crate) fn go(h: HWND, dir: PathBuf) {
     let dir = folder_path::normalize(dir);
-    if desk() || dir == cur_dir() || this_pc(&dir) || unc_server(&dir).is_some() || sh::is_portable(&dir) { return load(h, dir); }
+    if desk() || dir == cur_dir() || this_pc(&dir) || unc_server(&dir).is_some() || sh::is_portable(&dir) { load(h, dir); return; }
     if read(h, NAV.load(Relaxed), None, dir.clone()).is_err() { load(h, dir); } // no thread to be had
 }
 

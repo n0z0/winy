@@ -57,7 +57,7 @@ thread_local! { pub(crate) static BIN_SHOWN: std::cell::Cell<u8> = const { std::
 pub(crate) const SIZE_UNKNOWN: u64 = u64::MAX; // a folder whose size the background walk has not found yet
 pub(crate) struct Row { pub(crate) name: String, pub(crate) dir: bool, pub(crate) size: u64, pub(crate) time: u64, pub(crate) icon: i32, pub(crate) thumb: i32, pub(crate) hdr: bool, pub(crate) grp: i32 } // size: SIZE_UNKNOWN = folder size not known yet; time: FILETIME ticks; thumb: -2 not asked, -1 asked, >=0 image-list index; grp: group number, -1 when not grouped (0..7 by date)
 
-/// Back / forward trail of visited folders (one for the whole window, not per tab).
+/// Back / forward trail of the folders a tab was in.
 #[derive(Default)]
 pub(crate) struct Hist { pub(crate) v: Vec<PathBuf>, pub(crate) pos: usize }
 impl Hist {
@@ -78,9 +78,9 @@ impl Hist {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TabScroll { DetailsTop(i32), IconY(i32) }
 
-pub(crate) struct Tab { pub(crate) dir: PathBuf, pub(crate) scroll: Option<TabScroll>, pub(crate) selected: Option<Vec<PathBuf>> }
+pub(crate) struct Tab { pub(crate) dir: PathBuf, pub(crate) scroll: Option<TabScroll>, pub(crate) selected: Option<Vec<PathBuf>>, pub(crate) hist: Hist }
 impl Tab {
-    pub(crate) fn new(dir: PathBuf) -> Self { Self { dir, scroll: None, selected: None } }
+    pub(crate) fn new(dir: PathBuf) -> Self { Self { dir, scroll: None, selected: None, hist: Hist::default() } }
 
     pub(crate) fn set_dir(&mut self, dir: PathBuf) {
         if self.dir != dir { self.scroll = None; self.selected = None; }
@@ -88,9 +88,9 @@ impl Tab {
     }
 }
 
-pub(crate) struct State { pub(crate) list: HWND, pub(crate) main_list: HWND, pub(crate) glist: HWND, pub(crate) grouped_icons: bool, pub(crate) groups: Vec<String>, pub(crate) collapsed: std::collections::BTreeSet<String>, pub(crate) hidden: Vec<Vec<Row>>, pub(crate) tab: HWND, pub(crate) edit: HWND, pub(crate) dir: PathBuf, pub(crate) rows: Vec<Row>, pub(crate) labels: Vec<String>, pub(crate) thumbs: bool, pub(crate) himl: isize, pub(crate) ghiml: isize, pub(crate) tabs: Vec<Tab>, pub(crate) active: usize, pub(crate) hist: Hist }
+pub(crate) struct State { pub(crate) list: HWND, pub(crate) main_list: HWND, pub(crate) glist: HWND, pub(crate) grouped_icons: bool, pub(crate) groups: Vec<String>, pub(crate) collapsed: std::collections::BTreeSet<String>, pub(crate) hidden: Vec<Vec<Row>>, pub(crate) tab: HWND, pub(crate) edit: HWND, pub(crate) dir: PathBuf, pub(crate) rows: Vec<Row>, pub(crate) labels: Vec<String>, pub(crate) thumbs: bool, pub(crate) himl: isize, pub(crate) ghiml: isize, pub(crate) tabs: Vec<Tab>, pub(crate) active: usize }
 thread_local! {
-    pub(crate) static ST: RefCell<State> = const { RefCell::new(State { list: 0 as _, main_list: 0 as _, glist: 0 as _, grouped_icons: false, groups: vec![], collapsed: std::collections::BTreeSet::new(), hidden: vec![], tab: 0 as _, edit: 0 as _, dir: PathBuf::new(), rows: vec![], labels: vec![], thumbs: false, himl: 0, ghiml: 0, tabs: vec![], active: 0, hist: Hist { v: vec![], pos: 0 } }) };
+    pub(crate) static ST: RefCell<State> = const { RefCell::new(State { list: 0 as _, main_list: 0 as _, glist: 0 as _, grouped_icons: false, groups: vec![], collapsed: std::collections::BTreeSet::new(), hidden: vec![], tab: 0 as _, edit: 0 as _, dir: PathBuf::new(), rows: vec![], labels: vec![], thumbs: false, himl: 0, ghiml: 0, tabs: vec![], active: 0 }) };
 }
 pub(crate) static SORT_COL: AtomicUsize = AtomicUsize::new(0); // 0 name, 1 modified, 2 type, 3 size
 pub(crate) static SORT_ASC: AtomicBool = AtomicBool::new(true);

@@ -14,6 +14,7 @@ mod columns;
 mod marquee;
 mod list_proc;
 mod layout;
+mod tabstrip;
 mod paint;
 mod status;
 mod tips;
@@ -37,8 +38,9 @@ pub use marquee::{forward_margin_press, over_list_area};
 pub(crate) use marquee::*;
 pub use list_proc::{row_hot};
 pub(crate) use list_proc::*;
-pub use layout::{clear_remote_tab_drag, new_menu_anchor, place_edit, remote_tab_drag, tab_at, view_menu_anchor};
+pub use layout::{all_tabs_anchor, clear_remote_tab_drag, new_menu_anchor, place_edit, remote_tab_drag, tab_at, view_menu_anchor};
 pub(crate) use layout::*;
+pub(crate) use tabstrip::{came as tab_came, names as tab_names};
 pub use paint::{gdiplus_start};
 pub(crate) use paint::*;
 pub use status::{paint_status, status_dirty};
@@ -79,14 +81,16 @@ pub(crate) const VIEW: i32 = 6;
 pub(crate) const PLUS: i32 = 7;
 pub(crate) const MORE: i32 = 8; // the folder menu
 pub(crate) const NEW: i32 = 9; // the New button with its drop-down
+pub(crate) const ALL: i32 = 10; // the list of all tabs, while there is no room for them
 pub(crate) const SCOPE: i32 = 20; // search scope chip inside the address pill
 pub(crate) const SIDE: i32 = 16; // the details pane on / off
 pub(crate) const CMD: i32 = 30; // + 0..7: cut, copy, paste, rename, delete (Windows 11 command buttons), PowerShell, PowerShell as administrator
 pub(crate) const CMD_GLYPHS: [&str; 7] = ["\u{E8C6}", "\u{E8C8}", "\u{E77F}", "\u{E8AC}", "\u{E74D}", "\u{E756}", "\u{E7EF}"];
 pub(crate) const CMD_END: i32 = CMD + CMD_GLYPHS.len() as i32;
-pub(crate) const TAB: i32 = 100; // + index
-pub(crate) const CLOSE: i32 = 200; // + index
-pub(crate) const CRUMB: i32 = 400; // + index: a part of the path in the address pill
+pub(crate) const TAB: i32 = 100_000; // + index
+pub(crate) const CLOSE: i32 = 200_000; // + index
+pub(crate) const CRUMB: i32 = 300_000; // + index: a part of the path in the address pill
+pub(crate) const FRONT: i32 = 400_000; // + index: how much a tab looks as the one in front
 
 thread_local! {
     pub(crate) static CRUMBS: RefCell<Vec<(RECT, PathBuf)>> = const { RefCell::new(Vec::new()) }; // where each path part was painted

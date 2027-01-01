@@ -7,9 +7,9 @@ use super::*;
 
 const SEE_MASK_FLAG_NO_UI: u32 = 0x0000_0400;
 
-/// Back / forward along the visited-folder trail.
+/// Back / forward along the trail of the tab in front.
 pub(super) fn nav(h: HWND, back: bool) {
-    let to = ST.with_borrow_mut(|st| if back { st.hist.back() } else { st.hist.forward() });
+    let to = ST.with_borrow_mut(|st| st.tabs.get_mut(st.active).and_then(|t| if back { t.hist.back() } else { t.hist.forward() }));
     if let Some(p) = to {
         NAV.store(true, Relaxed);
         go(h, p.clone());
@@ -79,31 +79,6 @@ fn run_address_cmd(h: HWND, raw: &str, dir: &Path) -> bool {
     sei.lpDirectory = cwd_w.as_ref().map_or(ptr::null(), |c| c.as_ptr());
     sei.nShow = SW_SHOWNORMAL;
     unsafe { ShellExecuteExW(&mut sei) != 0 }
-}
-
-/// Opens `p` from the address bar or the left pane: network paths connect on a worker (the server and the login box
-/// can wait), virtual/portable/archive folders load directly, bare commands like `cmd` or `code .` run in the current
-/// folder, and everything else opens right away (`go`).
-pub(super) fn open_path(h: HWND, p: PathBuf) {
-    let request = wm::NETWORK_NAV.bump();
-    let (server, share) = (unc_server(&p), unc_share(&p));
-    if server.is_some() || share.is_some() {
-        let hw = h as usize; // HWND is not Send
-        std::thread::spawn(move || {
-            if !wm::NETWORK_NAV.is_live(request) { return; }
-            let result = match (server, share) {
-                (Some(server), _) => net_list_shares(hw as HWND, &server),
-                (_, Some(share)) if !p.is_dir() => {
-                    if !wm::NETWORK_NAV.is_live(request) { return; } // the share probe may have waited
-                    net_connect(hw as HWND, &p, &share)
-                }
-                _ => Ok(()), // already accessible; no login needed
-            };
-            let _ = wm::NET.post(hw as isize, (request, p, result));
-        });
-    } else if this_pc(&p) || is_bin(&p) || sh::is_portable(&p) || zipx::split_zip(&p).is_some() || p.is_dir() || !run_address_cmd(h, &p.to_string_lossy(), &cur_dir()) {
-        go(h, p);
-    }
 }
 
 pub(super) fn put(h: HWND, msg: u32, wp: usize, lp: isize) -> isize { unsafe { SendMessageW(h, msg, wp, lp) } }
@@ -275,12 +250,16 @@ pub(super) fn col(list: HWND, i: i32, text: &str, width: i32) {
 }
 
 
+mod choose;
+mod reach;
 mod closed;
 mod tabs; mod onewindow;
 pub(super) use onewindow::{keep_tabs, opened, separate_marker, tab_show, tab_taken, TAB_QUEUED, tabs_on, turn_to_open, window_open};
 mod view;
+pub(super) use choose::{load_or_near, tab_list, tab_next, tab_pick};
+pub(super) use reach::{Reached, open_path, reached};
 pub(super) use closed::{Closed, tab_put_back, tab_reopen};
-pub(super) use tabs::{parse_tab_move, tab_close, tab_close_at, tab_detach, tab_drop_index, tab_give, tab_insert, tab_move, tab_new, tab_open, tab_select};
+pub(super) use tabs::{parse_tab_move, tab_close, tab_close_at, tab_detach, tab_drop_index, tab_give, tab_insert, tab_move, tab_new, tab_open};
 pub(super) use view::{apply_folder_view, replace_normal_imagelist, set_thumb_size, set_thumbs, toggle_compact, toggle_view, zoom};
 
 #[cfg(test)]
@@ -289,7 +268,7 @@ pub(super) fn sample_state(dir: &str, names: &[&str]) -> RefCell<State> {
         list: ptr::null_mut(), main_list: ptr::null_mut(), glist: ptr::null_mut(), grouped_icons: false, groups: vec![], collapsed: Default::default(), hidden: vec![], ghiml: 0, tab: ptr::null_mut(), edit: ptr::null_mut(),
         dir: PathBuf::from(dir), labels: vec![],
         rows: names.iter().map(|&n| Row { name: n.into(), dir: false, size: 0, time: 0, icon: -1, thumb: -2, hdr: false, grp: -1 }).collect(),
-        thumbs: false, himl: 0, tabs: vec![], active: 0, hist: Hist::default(),
+        thumbs: false, himl: 0, tabs: vec![], active: 0,
     })
 }
 

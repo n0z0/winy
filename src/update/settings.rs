@@ -126,8 +126,7 @@ pub(crate) fn set_autoupdate(on: bool) -> Result<String, String> {
         log(&format!("autoupdate: {msg}"));
         Ok(msg)
     } else {
-        event(Event::UpdatesOff, "Automatic updates were switched off");
-        told_off(true);
+        told_off(event(Event::UpdatesOff, "Automatic updates were switched off")); // not taken: the hourly task says it
         let msg = t!("автообновление отключено", "automatic updates disabled", ja: "自動更新を無効にしました", pt: "atualizações automáticas desativadas", zh: "已禁用自动更新", es: "actualizaciones automáticas desactivadas", tw: "已停用自動更新", uk: "автооновлення вимкнено", id: "pembaruan otomatis dimatikan").to_string();
         log(&format!("autoupdate: {msg}"));
         Ok(msg)
@@ -226,5 +225,6 @@ pub(super) fn enable() -> Result<(), String> {
     }
     start_menu_entry();
     sync_updater_presence(&me);
+    know_source();
     register_watch_task()
 }

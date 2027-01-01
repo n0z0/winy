@@ -47,6 +47,7 @@ $state = 'HKLM:\SOFTWARE\Winy\lend'; $exe = "$pf\winy-files\winy-files.exe"; $se
 function Until($seconds, $what) { $t = [Diagnostics.Stopwatch]::StartNew(); while (-not (& $what) -and $t.Elapsed.TotalSeconds -lt $seconds) { Start-Sleep -Milliseconds 200 }; [bool](& $what) }
 function State($name) { (Get-ItemProperty $state -ErrorAction SilentlyContinue).$name }
 function Seen { "Settings: $(@([U]::Windows('WinySettings')).Count), folders: $(@([U]::Windows('RustExplorer') | ForEach-Object { [U]::Title($_) }) -join ', '), question: $(@([U]::Windows('WinyOfficeQuestion')).Count), in front: $([U]::Title([U]::GetForegroundWindow())), office folders: $(State folders)" }
+function Programs { 'at ' + (Get-Date -Format 'HH:mm:ss') + ': ' + (@(Get-Process winy*, runas -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + ' since ' + $_.StartTime }) -join ', ') }
 function Close-All($cls) { foreach ($h in [U]::Windows($cls)) { $null = [U]::PostMessage($h, 0x10, 0, 0) }; $null = Until 10 { @([U]::Windows($cls)).Count -eq 0 } }
 # what the hourly task does, as SYSTEM and without waiting for the answer
 function Watch-Now {
@@ -92,7 +93,13 @@ Check ($at.Count -eq 2) "the menu offers it: $(Seen)"
 if ($at.Count -eq 2) {
     [U]::Click($at[0], $at[1], $false)
     Check (Until 60 { (State folders) -eq $folder }) "the folder is an office folder: $(State folders); $(State failure)"
-    Check (Until 25 { @([U]::Windows('WinySettings')).Count -eq 1 }) "Settings shows it: $(Seen)"
+    # the folders are written in the middle of the work. After that Windows makes the profile of the account out of C:\Users\Default, which
+    # holds a whole Rust toolchain on these machines. `failure` is written last (empty: all went well), and only when that program has
+    # ended does Winy Explorer open Settings
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    $done = Until 240 { $null -ne (State failure) }; $took = [int]$t.Elapsed.TotalSeconds
+    Check ($done -and -not (State failure)) "the work for it ended well, $took s after the folder was named: $(State failure); profile: $(Test-Path C:\Users\Pinjam); $(Programs)"
+    Check (Until 25 { @([U]::Windows('WinySettings')).Count -eq 1 }) "Settings shows it, after $took s of work: $(Seen); $(Programs); $(Get-Content "$env:LOCALAPPDATA\Winy\rust-settings-crash.log" -TotalCount 1 -ErrorAction SilentlyContinue)"
     Check ([bool](Get-LocalUser Pinjam -ErrorAction SilentlyContinue)) 'the account is there'
     $at = Menu
     Check ($at.Count -eq 2) 'the menu offers to take it back'

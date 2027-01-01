@@ -63,8 +63,7 @@ fn look_after() -> Result<String, String> {
     if !autoupdate_enabled() {
         // switched off, perhaps in the registry and not by us: said once
         if !held::Watch::read(&home()).off_told {
-            event(Event::UpdatesOff, "Automatic updates are switched off");
-            told_off(true);
+            told_off(event(Event::UpdatesOff, "Automatic updates are switched off"));
         }
         return Ok(String::new());
     }

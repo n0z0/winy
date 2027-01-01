@@ -26,6 +26,9 @@ public static class F {
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
   [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+  // to be seen: neither hidden nor cloaked
+  public static bool Seen(IntPtr h) { int c; return IsWindowVisible(h) && (DwmGetWindowAttribute(h, 14, out c, 4) != 0 || c == 0); }
   public static int Owner(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return (int)p; }
   public static string Class(IntPtr h) { var s = new StringBuilder(80); GetClassName(h, s, 80); return s.ToString(); }
   public static string Title(IntPtr h) { var s = new StringBuilder(400); GetWindowText(h, s, 400); return s.ToString(); }
@@ -55,10 +58,17 @@ function Edge($side) { $y = if ($side -eq 'top') { 4 } else { $high - 5 }; @(0.1
 function Names($side) { (Edge $side | ForEach-Object { [F]::Class($_) }) -join ', ' }
 function Whole($h, $side) { @(Edge $side | Where-Object { $_ -ne $h }).Count -eq 0 }
 function Bar($side) { @(Edge $side | Where-Object { [F]::Class($_) -eq 'topbar' }).Count -gt 0 }
+# the window in front now. other: one of another program that can be seen, and for that the bar is right to come. Not for a hidden one or one of Winy
+function Who {
+    $f = [F]::GetForegroundWindow(); $n = (Get-Process -Id ([F]::Owner($f)) -ErrorAction SilentlyContinue).Name; $see = [F]::Seen($f)
+    @{ name = $n; text = "'$([F]::Title($f))' $([F]::Class($f)) of $n, to be seen: $see"; other = [bool]($see -and $n -and $n -notmatch '^(winy|topbar|reshell|oxid-settings|plugin-launcher)') }
+}
+# the search of Windows 11 gives the front to nobody who asks for it: it goes with Escape
+function Away { if ((Who).name -in 'SearchHost', 'StartMenuExperienceHost', 'ShellExperienceHost') { [F]::Key(0, 0x1B); Start-Sleep 1 } }
 
 # F11 with the bar at that edge: whether each step is right, and what was seen
 function Try-Edge($side) {
-    function Is($ok, $text) { @{ ok = [bool]$ok; text = "$side, $text" } }
+    function Is($ok, $text) { @{ ok = [bool]$ok; text = "$side, $text" + $(if (-not $ok) { " [in front: $((Who).text)]" }) } }
     Close-All; Set-Content "$shared\side.txt" $side -NoNewline -Encoding ascii
     Is (Until 15 { Bar $side }) "the bar is there: $(Names $side)"
     foreach ($max in $false, $true) {
@@ -72,17 +82,25 @@ function Try-Edge($side) {
         $hit = [F]::Click($h, 100, 22); $null = Until 4 { [F]::Title($h) -eq $a }; Start-Sleep 2
         Is ($hit -and [F]::Title($h) -eq $a -and (Whole $h $side)) "a click on the other tab: '$([F]::Title($h))', $(Names $side) at the edge"
         if (-not $max) {
-            $null = [F]::Click($h, 260, 22); $null = Until 4 { [F]::Title($h) -eq $b }; $null = [F]::Click($h, 600, 450); $no = (Press $h 0x11 0x41) + (Press $h 0x10 0x2E)
-            $asked = Until 5 { [F]::Class([F]::GetForegroundWindow()) -eq '#32770' }; $box = [F]::GetForegroundWindow(); Start-Sleep 4; $seen = Names $side; $still = Whole $h $side
-            Is ($asked -and $still) "while it asks whether to delete ($asked, '$([F]::Title($box))' $([F]::Class($box))): $seen at the edge$no"
+            $null = [F]::Click($h, 260, 22); $null = Until 4 { [F]::Title($h) -eq $b }; $by = ''
+            foreach ($try in 1..3) {
+                $null = [F]::Click($h, 600, 450); $no = (Press $h 0x11 0x41) + (Press $h 0x10 0x2E)
+                $asked = Until 5 { [F]::Class([F]::GetForegroundWindow()) -eq '#32770' }; $box = [F]::GetForegroundWindow(); Start-Sleep 4; $seen = Names $side; $still = Whole $h $side; $now = Who
+                if ($still -or -not $asked -or -not $now.other -or $try -eq 3) { break }
+                # another program came to the front meanwhile, and for it the bar has to come: No, and asked anew
+                $by += "; try ${try}: $($now.text) came to the front"; Away
+                if (Press $box 0 0x0D) { break } # not to be had back: the question stays open for the steps below
+                $null = Until 5 { [F]::GetForegroundWindow() -eq $h }; $null = Until 5 { Whole $h $side }
+            }
+            Is ($asked -and $still) "while it asks whether to delete ($asked, '$([F]::Title($box))' $([F]::Class($box))): $seen at the edge$no$by"
             $p = Start-Process "$env:windir\System32\charmap.exe" -PassThru; $null = Until 10 { $p.Refresh(); $p.MainWindowHandle -ne 0 -and [F]::GetForegroundWindow() -eq $p.MainWindowHandle }
             $null = Front $p.MainWindowHandle
             Is (Until 8 { Bar $side }) "another program in front ($([F]::Title([F]::GetForegroundWindow()))): $(Names $side) at the edge"
             Stop-Process $p -Force; Start-Sleep 1; if ($asked) { $null = Front $box }; $ok = Until 5 { Whole $h $side }
             Is ($asked -and $ok) "back at the question ($([F]::Class([F]::GetForegroundWindow()))): $(Names $side) at the edge"
             if ($asked) { $null = Press $box 0 0x0D } # No
-            $null = Until 5 { [F]::GetForegroundWindow() -eq $h }; Start-Sleep 2; $null = [F]::Click($h, 600, 450)
-            Is (Until 5 { Whole $h $side }) "back in the window: $(Names $side) at the edge"
+            $null = Until 5 { [F]::GetForegroundWindow() -eq $h }; Start-Sleep 2; $now = Who; if ($now.other) { Away; $null = Front $h }; $null = [F]::Click($h, 600, 450)
+            Is (Until 5 { Whole $h $side }) "back in the window: $(Names $side) at the edge$(if ($now.other) { "; before that $($now.text) was in front" })"
         }
         $no = Press $h 0 0x7A; $ok = Until 5 { Bar $side }; Start-Sleep 2
         Is ($ok -and (Bar $side) -and [F]::Place($h) -eq $was) "F11 again: $(Names $side) at the edge, the window at $([F]::Place($h)), before $was$no"

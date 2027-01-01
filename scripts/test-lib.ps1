@@ -51,7 +51,17 @@ function Has-New-Names($version) {
     cmd /c "git -C `"$root`" cat-file -e ${version}:src/install/moved.rs 2>nul"
     $LASTEXITCODE -eq 0
 }
+# After a search by ProviderName that did not find what it should: is the event missing in the log itself, or is its source not named?
+function Event-Trace($id) {
+    $why = @($Error | Select-Object -First 3 | ForEach-Object { "$($_.FullyQualifiedErrorId)" -replace ',.*' }) -join ', '
+    $raw = { @(Get-WinEvent -LogName Application -FilterXPath "*[System[Provider[@Name='Winy'] and EventID=$id]]" -ErrorAction SilentlyContinue) }
+    $first = @(& $raw); $text = @($first | ForEach-Object { "$($_.TimeCreated.ToString('HH:mm:ss.fff')) '$($_.Message)'" }) -join '; '
+    $now = Get-Date -Format 'HH:mm:ss.fff'; Start-Sleep 10
+    "at $now the search said [$why]; in the log itself $($first.Count) [$text], 10 s later $(@(& $raw).Count); the source is $(if (Test-Path HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Application\Winy) { 'there' } else { 'missing' })"
+}
 function Finish($title) {
+    # what worked only at the second try does not go unseen
+    Get-Content "$env:ProgramData\plugin-launcher\install.log" -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -match 'event log: ' } | ForEach-Object { Write-Host "::warning title=${title}::$_" }
     if ($bad.Count) { Write-Host "::error title=$title::$(($bad | Select-Object -First 40) -join '%0A')%0A$(Install-Log 25)"; exit 1 }
     Write-Host "::notice title=$title::OK, $count checks"
 }

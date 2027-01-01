@@ -25,7 +25,8 @@ Check ((Winy $exe 'autoupdate', 'off') -eq 0) 'updates can be switched off'
 $a = Audit
 Check ($a.updates.status -eq 'off' -and $a.updates.switched_off_by_hand -and -not $a.updates.required_by_policy) "the audit says off ($($a.updates.status))"
 Check ($a.updates.task -eq 'on') "the hourly task stays to hear of a policy ($($a.updates.task))"
-Check ((Events 2).Count -eq 1) "event 2: $((Events 2 | Select-Object -First 1).Message)"
+$e = @(Events 2)
+Check ($e.Count -eq 1) "event 2: $($e.Count) found, '$(if ($e) { $e[0].Message })'$(if ($e.Count -ne 1) { ' ' + (Event-Trace 2) })"
 As-System 'autoupdate watch'
 Check ((Events 2).Count -eq 1) 'said once, not every hour'
 

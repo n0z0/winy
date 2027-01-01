@@ -83,7 +83,8 @@ As-System 'autoupdate watch'
 Check ((Value $collect 'AllowTelemetry') -eq 0) 'AllowTelemetry is 0 again'
 if (Get-Service DiagTrack -ErrorAction SilentlyContinue) { Check ((Get-Service DiagTrack).StartType -eq 'Disabled') 'DiagTrack is off again' }
 $e = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Winy'; Id = 9 } -ErrorAction SilentlyContinue)
-Check ($e.Count -eq 1 -and $e[0].Message -match 'AllowTelemetry') "event 9: $(if ($e) { $e[0].Message })"
+$ok = $e.Count -eq 1 -and $e[0].Message -match 'AllowTelemetry'
+Check $ok "event 9: $($e.Count) found, '$(if ($e) { $e[0].Message })'$(if (-not $ok) { ' ' + (Event-Trace 9) })"
 $tips = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Privacy'
 Set-ItemProperty $tips TailoredExperiencesWithDiagnosticDataEnabled 1 -Type DWord
 (Get-Content $state) -replace '^(account\|.*\|).*$', '${1}19045 22H2' | Set-Content $state

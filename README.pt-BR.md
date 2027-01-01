@@ -71,7 +71,7 @@ O Winy procura atualizações a cada hora e as instala sozinho. Uma janelinha mo
 
 O Winy não tem telemetria. Quando ele usa a rede está nas [notas de privacidade](CODE_SIGNING.md#privacy). Windows Update, Defender e SmartScreen continuam ligados, pois protegem o PC.
 
-**Configurações → Segurança → Vazamentos conhecidos** fecha brechas usadas em ataques reais, e o Winy avisa antes de executar um comando ou atalho-armadilha.
+**Configurações → Segurança → Vazamentos conhecidos** fecha brechas usadas em ataques reais, e o Winy avisa antes de executar um comando ou atalho-armadilha. Ele também avisa quando algo que inicia sozinho traz uma assinatura que não corresponde ao arquivo e quando o Defender foi instruído a não verificar uma unidade inteira ou o PowerShell. São indícios, não um antivírus.
 
 ## Ajuda
 

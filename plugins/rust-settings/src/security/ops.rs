@@ -1,6 +1,6 @@
 //! Security operations: CLI encoding, elevation, firewall/SmartScreen writes, and op dispatch.
 
-use super::wmi::{wmi_mp_exclusion, wmi_set_mp_bool, wmi_set_mp_u8};
+use super::wmi::{wmi_set_mp_bool, wmi_set_mp_u8};
 use super::*;
 
 pub(super) fn mp_bool_prop(key: &str) -> Option<&'static str> {
@@ -64,7 +64,8 @@ pub(super) fn parse_op(args: &[String]) -> Option<SecOp> {
             Some(SecOp::MpU8 { prop, value })
         }
         [cmd, path] if cmd == "excl-add" && valid_exclusion(path) => Some(SecOp::AddExclusion(path.trim().to_string())),
-        [cmd, path] if cmd == "excl-rm" && valid_exclusion(path) => Some(SecOp::RemoveExclusion(path.trim().to_string())),
+        [cmd, list, value] if cmd == "excl-rm" && valid_exclusion(value) => Some(SecOp::RemoveExclusion(List::from_code(list)?, value.trim().to_string())),
+        [cmd, list, value] if cmd == "excl-back" && valid_exclusion(value) => Some(SecOp::ExclusionBack(List::from_code(list)?, value.trim().to_string())),
         [cmd, id] if cmd == "dns" && (id == "off" || dns::provider(id).is_some()) => Some(SecOp::SecureDns(id.clone())),
         [cmd, val] if cmd == "clock-auto" => Some(SecOp::Clock(ClockOp::Auto(bit(val)?))),
         [cmd] if cmd == "clock-sync" => Some(SecOp::Clock(ClockOp::Sync)),
@@ -75,6 +76,7 @@ pub(super) fn parse_op(args: &[String]) -> Option<SecOp> {
             let sites: Vec<String> = list.split(',').map(String::from).collect();
             sites.iter().all(|s| winy_common::upload_guard::domain(s).as_ref() == Some(s)).then_some(SecOp::BlockSites(sites))
         }
+        [cmd, path, val] if cmd == "task" && winy_common::autoruns::task_parts(path).is_some() => Some(SecOp::Task(path.clone(), bit(val)?)),
         [cmd, id] if cmd == "rule" && (id == "restore" || browser_rules::parse_id(id).is_some()) => Some(SecOp::BrowserRule(id.clone())),
         _ => None,
     }
@@ -89,13 +91,15 @@ pub(super) fn encode_op(op: &SecOp) -> Vec<String> {
         SecOp::MpBool { prop, value } => vec!["--sec".into(), "mp-bool".into(), mp_bool_key(prop).unwrap_or("").into(), b(*value)],
         SecOp::MpU8 { prop, value } => vec!["--sec".into(), "mp-u8".into(), mp_u8_key(prop).unwrap_or("").into(), value.to_string()],
         SecOp::AddExclusion(p) => vec!["--sec".into(), "excl-add".into(), p.clone()],
-        SecOp::RemoveExclusion(p) => vec!["--sec".into(), "excl-rm".into(), p.clone()],
+        SecOp::RemoveExclusion(l, v) => vec!["--sec".into(), "excl-rm".into(), l.code().into(), v.clone()],
+        SecOp::ExclusionBack(l, v) => vec!["--sec".into(), "excl-back".into(), l.code().into(), v.clone()],
         SecOp::SecureDns(id) => vec!["--sec".into(), "dns".into(), id.clone()],
         SecOp::Clock(ClockOp::Auto(on)) => vec!["--sec".into(), "clock-auto".into(), b(*on)],
         SecOp::Clock(ClockOp::Sync) => vec!["--sec".into(), "clock-sync".into()],
         SecOp::Clock(ClockOp::Time(t)) => vec!["--sec".into(), "clock-set".into(), t.clone()],
         SecOp::Shield(id, on) => vec!["--sec".into(), "shield".into(), id.to_string(), b(*on)],
         SecOp::BlockSites(s) => vec!["--sec".into(), "sites".into(), if s.is_empty() { "off".into() } else { s.join(",") }],
+        SecOp::Task(path, on) => vec!["--sec".into(), "task".into(), path.clone(), b(*on)],
         SecOp::BrowserRule(id) => vec!["--sec".into(), "rule".into(), id.clone()],
     }
 }
@@ -224,14 +228,16 @@ pub(super) fn apply_op(op: &SecOp) -> bool {
         SecOp::MemoryIntegrity(on) => sys::set_hklm_dword(HVCI_KEY, "Enabled", u32::from(*on)),
         SecOp::MpBool { prop, value } => wmi_set_mp_bool(prop, *value),
         SecOp::MpU8 { prop, value } => wmi_set_mp_u8(prop, *value),
-        SecOp::AddExclusion(path) => wmi_mp_exclusion(true, path),
-        SecOp::RemoveExclusion(path) => wmi_mp_exclusion(false, path),
+        SecOp::AddExclusion(path) => exclusions::add(path),
+        SecOp::RemoveExclusion(list, value) => exclusions::take_out(*list, value),
+        SecOp::ExclusionBack(list, value) => exclusions::put_back(*list, value),
         SecOp::SecureDns(id) => dns::apply(id),
         SecOp::Clock(ClockOp::Auto(on)) => clock::apply_auto(*on),
         SecOp::Clock(ClockOp::Sync) => clock::sync_now(),
         SecOp::Clock(ClockOp::Time(t)) => clock::apply_time(t),
         SecOp::Shield(id, on) => shield::apply(id, *on),
         SecOp::BlockSites(s) => winy_common::upload_guard::set_block(s),
+        SecOp::Task(path, on) => task_off::apply(path, *on),
         SecOp::BrowserRule(id) if id == "restore" => browser_rules::put_back(),
         SecOp::BrowserRule(id) => browser_rules::remove(id),
     }
@@ -245,6 +251,9 @@ pub(super) fn dispatch_op(op: SecOp, ok_msg: String, blocked_msg: String) {
             run_elevated(&op)
         };
         forget();
+        if let (SecOp::Task(path, _), Some(true)) = (&op, ok) {
+            autoruns::changed(path);
+        }
         match ok {
             Some(true) => note(ok_msg),
             Some(false) => note(blocked_msg),

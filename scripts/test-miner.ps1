@@ -1,0 +1,132 @@
+# A PC like the one of a report, on a throwaway machine: before Winy's new version came, a task ran a program with a copied
+# signature from AppData every three minutes with the highest rights, and Defender was told not to check powershell.exe,
+# AddInProcess.exe and the whole drive. The last release says nothing about it, which is noted. The new one tells each once, and the
+# task and the exclusions can be switched off and put back. The program here is only where.exe.
+$ErrorActionPreference = 'Stop'
+trap { Write-Host "::error title=miner::$_ (line $($_.InvocationInfo.ScriptLineNumber))%0A$($bad -join '%0A')%0A$(Install-Log 8)"; exit 1 }
+. "$PSScriptRoot\test-lib.ps1"
+Add-Type @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text; using System.Threading;
+public static class M {
+  delegate bool Each(IntPtr h, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct R { public int l, t, r, b; }
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
+  public static int Owner(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return (int)p; }
+  public static string Title(IntPtr h) { var s = new StringBuilder(400); GetWindowText(h, s, 400); return s.ToString(); }
+  public static IntPtr Window(string cls) { IntPtr f = IntPtr.Zero; EnumWindows((h, l) => { var s = new StringBuilder(80); GetClassName(h, s, 80); if (s.ToString() == cls && IsWindowVisible(h)) f = h; return true; }, IntPtr.Zero); return f; }
+  public static void Wheel(int x, int y, int notches) { SetCursorPos(x, y); for (int i = 0; i < Math.Abs(notches); i++) { mouse_event(0x800, 0, 0, unchecked((uint)(120 * Math.Sign(notches))), IntPtr.Zero); Thread.Sleep(15); } }
+  public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(1, 1, 0, 0, IntPtr.Zero); Thread.Sleep(120); mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(40); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
+}
+'@
+Add-Type -AssemblyName System.Windows.Forms
+$null = [M]::SetProcessDPIAware()
+function Until($seconds, $what) { $t = [Diagnostics.Stopwatch]::StartNew(); while (-not (& $what) -and $t.Elapsed.TotalSeconds -lt $seconds) { Start-Sleep -Milliseconds 250 }; [bool](& $what) }
+if ([M]::Title([M]::GetForegroundWindow()) -eq 'Microsoft account') { Stop-Process -Id ([M]::Owner([M]::GetForegroundWindow())) -Force -ErrorAction SilentlyContinue }
+
+Write-Host '== the PC of the report'
+# where.exe, which has no signature inside, with the certificates of PowerShell
+function CertAt($b) { $pe = [BitConverter]::ToInt32($b, 0x3c); $opt = $pe + 24; $opt + $(if ([BitConverter]::ToUInt16($b, $opt) -eq 0x20b) { 112 } else { 96 }) + 32 }
+$s = [IO.File]::ReadAllBytes((Get-Command pwsh).Source); $at = CertAt $s; $from = [BitConverter]::ToInt32($s, $at); $size = [BitConverter]::ToInt32($s, $at + 4)
+$u = [IO.File]::ReadAllBytes("$env:windir\System32\where.exe"); $pad = (8 - $u.Length % 8) % 8
+$odd = New-Object byte[] ($u.Length + $pad + $size); [Array]::Copy($u, $odd, $u.Length); [Array]::Copy($s, $from, $odd, $u.Length + $pad, $size)
+$d = CertAt $u; [BitConverter]::GetBytes([int]($u.Length + $pad)).CopyTo($odd, $d); [BitConverter]::GetBytes($size).CopyTo($odd, $d + 4)
+$up, $fine, $guarded = "$env:APPDATA\winy-test\up.exe", "$env:APPDATA\winy-test\fine.exe", "$pf\winy-test\up.exe"
+New-Item -ItemType Directory "$env:APPDATA\winy-test", "$pf\winy-test" -Force | Out-Null
+foreach ($f in $up, $guarded) { [IO.File]::WriteAllBytes($f, $odd) }; [IO.File]::WriteAllBytes($fine, $u)
+if ((Get-AuthenticodeSignature $up).Status -ne 'HashMismatch') { throw "the copied signature is $((Get-AuthenticodeSignature $up).Status)" }
+$who = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -RunLevel Highest -LogonType Interactive
+function Task($name, $file) { Register-ScheduledTask -TaskPath '\winy-test\' -TaskName $name -Action (New-ScheduledTaskAction -Execute $file) -Trigger (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 3)) -Principal $who -Force | Out-Null }
+Task 'Updater' $up; Task 'Other' $guarded; $task = '\winy-test\Updater'
+Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'winy-test' "`"$fine`""
+Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction SilentlyContinue
+Add-MpPreference -ExclusionPath 'C:\' -ExclusionProcess 'powershell.exe', 'AddInProcess.exe' -ErrorAction SilentlyContinue; Start-Sleep 5
+$mp = Get-MpComputerStatus -ErrorAction SilentlyContinue; $guards = [bool]($mp -and $mp.RealTimeProtectionEnabled)
+$sees = "Defender checks: $guards, tamper protection: $($mp.IsTamperProtected); it leaves out $(@((Get-MpPreference).ExclusionPath) + @((Get-MpPreference).ExclusionProcess) -join ', ')"
+
+$list = "$env:APPDATA\Winy\notices.txt"
+function Told($kind) { @(Get-Content $list -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { ($_ -split "`t")[2] -eq $kind } | ForEach-Object { , ($_ -split "`t") }) }
+function Ours { @(Told 'mismatch').Count + @(Told 'exclusion').Count }
+
+$last = Latest-Release; $old = Join-Path $tmp 'before.exe'
+Invoke-WebRequest "$releases/download/$last/Winy.exe" -OutFile $old -UseBasicParsing
+foreach ($what in 'topbar', 'rust-settings') { if ((Winy $old 'install', $what, '--yes') -ne 0) { throw $said } }
+Start-Sleep 100
+Write-Host "::notice title=what $last said::$(Ours) notices about it in 100 seconds. $sees"
+
+Write-Host '== the new version comes'
+foreach ($what in 'topbar', 'rust-settings') { if ((Winy $new 'update', $what, '--yes') -ne 0) { throw $said } } # install leaves alone what is there
+$settings = "$pf\winy-settings\winy-settings.exe"
+foreach ($f in @("$pf\topbar\topbar.exe", 'topbar.exe'), @($settings, 'winy-settings.exe')) { if ((Get-FileHash $f[0]).Hash -ne (Get-FileHash "$root\payload\$($f[1])").Hash) { throw "$($f[0]) is not the one of this build" } }
+# when a notice was on the screen: from, to
+$t = [Diagnostics.Stopwatch]::StartNew(); $seen = [Collections.Generic.List[string]]::new(); $since = -1; $enough = 0
+while ($t.Elapsed.TotalSeconds -lt 270 -and -not $enough -or $enough -and $t.Elapsed.TotalSeconds -lt $enough) {
+    $tip = [M]::Window('topbar_tip') -ne [IntPtr]::Zero; $now = [int]$t.Elapsed.TotalSeconds
+    if ($tip -and $since -lt 0) { $since = $now } elseif (-not $tip -and $since -ge 0) { $seen.Add("$since-$now"); $since = -1 }
+    if (-not $enough -and @(Told 'mismatch').Count -and (@(Told 'exclusion').Count -or -not $guards)) { $enough = $now + 45 }
+    Start-Sleep -Milliseconds 250
+}
+$odds, $left = @(Told 'mismatch'), @(Told 'exclusion')
+$bar = Get-Process topbar
+Write-Host "::notice title=what it says now::on the screen at $($seen -join ', ') s; the bar used $([int]$bar.TotalProcessorTime.TotalMilliseconds) ms of processor time%0A$(@($odds + $left | ForEach-Object { $_[2..7] -join ' | ' }) -join '%0A')"
+Check ($odds.Count -eq 1) "one notice about a signature that does not match ($($odds.Count))"
+Check ($odds.Count -and $odds[0][3] -eq $task -and $odds[0][4] -eq $up -and $odds[0][6] -eq 'Timed 3 admin' -and $odds[0][7] -eq 'mismatch') 'it names the task and the file, every 3 minutes with administrator rights'
+Check (@($seen | Where-Object { $f = $_ -split '-'; [int]$f[1] - [int]$f[0] -ge 9 }).Count -ge $(if ($guards) { 2 } else { 1 })) 'each notice had its time on the screen'
+if ($guards) {
+    $names = @($left | ForEach-Object { $_[3] })
+    foreach ($n in 'C:\', 'powershell.exe', 'AddInProcess.exe') { Check (@($names | Where-Object { $_ -eq $n }).Count -eq 1) "Defender does not check ${n}: told once ($($names -join ', '))" }
+} else { Write-Host "::warning title=exclusions not tested::Defender does not check anything on this machine: $sees" }
+
+Write-Host '== the bar starts again'
+$before = Ours
+Stop-Process -Name topbar -Force; Start-Sleep 2; Start-ScheduledTask 'topbar'; Start-Sleep 115
+Check ([bool](Get-Process topbar -ErrorAction SilentlyContinue) -and (Ours) -eq $before) "nothing is told a second time ($before, then $(Ours))"
+
+Write-Host '== switching the task off'
+function Sec([string[]]$a) { $p = Start-Process $settings -ArgumentList (@('--sec') + @($a | ForEach-Object { if ($_ -match ' ') { "`"$_`"" } else { $_ } })) -PassThru -Wait; $p.ExitCode }
+function State($path) { "$((Get-ScheduledTask -TaskPath ($path -replace '[^\\]+$') -TaskName ($path -split '\\')[-1]).State)" }
+$off = 'HKLM:\SOFTWARE\Winy\tasks-off'
+function Kept($path) { $null -ne (Get-Item $off -ErrorAction SilentlyContinue) -and (Get-Item $off).GetValueNames() -contains $path }
+# the page with that notice alone has 15 lines of 52 pixels: copy, save, the day, the program, what and how, who, two lines why, the
+# file, show it, switch off (the 11th), copy, a gap, "Clear the list" and a remark
+[IO.File]::WriteAllText($list, (($odds[0] -join "`t") + "`n"))
+$p = Start-Process $settings 'winy-notices' -PassThru
+$null = Until 20 { $p.Refresh(); $p.MainWindowHandle -ne 0 }; $w = $p.MainWindowHandle; $null = [M]::SetForegroundWindow($w); Start-Sleep 3
+$r = New-Object M+R; $null = [M]::GetWindowRect($w, [ref]$r); $x = [int]($r.l + ($r.r - $r.l) * 0.6)
+function Clip { try { [Windows.Forms.Clipboard]::GetText() } catch { '' } }
+[Windows.Forms.Clipboard]::Clear(); $y = $r.t + 60; $copied = ''
+while (-not $copied -and $y -lt $r.b - 40) { [M]::Click($x, $y); Start-Sleep -Milliseconds 350; $copied = Clip; if (-not $copied) { $y += 14 } }
+$y += 10; if ($y + [int](14.5 * 52) + 24 -gt $r.b) { [M]::Wheel($x, [int](($r.t + $r.b) / 2), -40); Start-Sleep 2; $y = $r.b - 24 - [int](4.5 * 52) } else { $y += 10 * 52 }
+[M]::Click($x, $y); Start-Sleep 1; $one = State $task; [M]::Click($x, $y); $null = Until 15 { (State $task) -eq 'Disabled' }
+Write-Host "::notice title=the page::$(($copied -replace '%', '%25') -replace "`r`n", '%0A')"
+Check ($one -ne 'Disabled') "one click alone switches nothing off ($one)"
+Check ((State $task) -eq 'Disabled' -and (Kept $task)) "the second click, at $($y - $r.t) of $($r.b - $r.t), does ($(State $task))"
+Stop-Process -Id $p.Id -Force
+Check ((Sec 'task', $task, '1') -eq 0 -and (State $task) -ne 'Disabled' -and -not (Kept $task)) "switched on again ($(State $task))"
+Check ((Sec 'task', $task, '0') -eq 0 -and (State $task) -eq 'Disabled') 'and off without the page'
+$theirs = Get-ScheduledTask -TaskPath '\Microsoft\Windows\*' | Where-Object { $_.State -eq 'Ready' -and $_.Triggers } | Select-Object -First 1
+foreach ($path in "$($theirs.TaskPath)$($theirs.TaskName)", '\topbar') { $was = State $path; Check ((Sec 'task', $path, '0') -eq 1 -and (State $path) -eq $was -and -not (Kept $path)) "$path stays as it is ($was)" }
+$null = Disable-ScheduledTask -TaskPath '\winy-test\' -TaskName 'Other'
+Check ((Sec 'task', '\winy-test\Other', '1') -eq 1 -and (State '\winy-test\Other') -eq 'Disabled') 'what somebody else switched off is not switched on'
+
+Write-Host '== Defender checks it again'
+function Out-Of($name) { @((Get-MpPreference).ExclusionProcess) -contains $name }
+Check ((Sec 'excl-rm', 'process', 'powershell.exe') -eq 0 -and -not (Out-Of 'powershell.exe')) 'powershell.exe is checked again'
+Check ((Sec 'excl-add', 'C:\') -eq 1 -and (Sec 'excl-add', 'C:\Users') -eq 1) 'a whole drive and all profiles cannot be left out'
+Check ((Sec 'excl-back', 'process', 'cmd.exe') -eq 1 -and -not (Out-Of 'cmd.exe')) 'only what Winy took out is put back'
+if ($guards) {
+    $before = @(Told 'exclusion').Count; Add-MpPreference -ExclusionProcess 'powershell.exe'
+    Check (Until 60 { @(Told 'exclusion').Count -gt $before }) 'when a program sets it again, that is told too'
+    Check ((Sec 'excl-rm', 'process', 'powershell.exe') -eq 0) 'and taken out again'
+}
+Check ((Sec 'excl-back', 'process', 'powershell.exe') -eq 0 -and (Out-Of 'powershell.exe')) 'put back when the person wants it'
+Finish 'miner'

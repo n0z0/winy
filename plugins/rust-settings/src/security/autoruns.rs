@@ -4,7 +4,8 @@ use std::{collections::HashMap, sync::atomic::Ordering::SeqCst, time::{Duration,
 use winy_common::{autoruns::{self, Entry, Source}, signature::{Trust, check}};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Group {
+pub(super) enum Group {
+    Mismatch,
     Look,
     Other,
     Winy,
@@ -17,16 +18,23 @@ struct Seen {
     group: Group,
     /// A tool such as cmd.exe that runs what its arguments say.
     tool: bool,
+    /// A task that can be switched off here.
+    off: bool,
 }
 
-static LIST: Mutex<Option<(Instant, Vec<Seen>)>> = Mutex::new(None);
+/// When it was read, the entries, and the tasks that were switched off here.
+type List = (Instant, Vec<Seen>, Vec<String>);
+static LIST: Mutex<Option<List>> = Mutex::new(None);
+/// Something was switched: the list is read again.
+static STALE: AtomicBool = AtomicBool::new(false);
 static READING: AtomicBool = AtomicBool::new(false);
 static ALL: AtomicBool = AtomicBool::new(false);
 const FRESH: Duration = Duration::from_secs(60);
 
 /// A signature only says who made a file: without one, or with a tool that runs other things, a person has to look.
-fn group(trust: &Trust, tool: bool, winy: bool) -> Group {
+pub(super) fn group(trust: &Trust, tool: bool, winy: bool) -> Group {
     match trust {
+        Trust::Mismatch => Group::Mismatch,
         Trust::Missing | Trust::Invalid => Group::Look,
         _ if tool => Group::Look,
         _ if winy => Group::Winy,
@@ -43,37 +51,57 @@ fn winy_folders() -> Vec<String> {
     known.filter_map(|p| Some(format!(r"{}\", p.parent()?.display()).to_lowercase())).collect()
 }
 
+fn windir() -> String {
+    winy_common::launch::windows_dir()
+}
+
+/// Signatures that were checked: by file, its time and its size.
+type Checked = HashMap<(String, Option<SystemTime>, u64), Trust>;
+
+fn judge(entry: Entry, ours: &[String], windir: &str, checked: &mut Checked) -> Seen {
+    let trust = if entry.file.is_empty() || entry.file.contains('%') {
+        Trust::Unknown
+    } else {
+        let meta = std::fs::metadata(&entry.file).ok();
+        let key = (entry.file.to_lowercase(), meta.as_ref().and_then(|m| m.modified().ok()), meta.map_or(0, |m| m.len()));
+        checked.entry(key).or_insert_with(|| check(&entry.file)).clone()
+    };
+    let tool = autoruns::runs_something_else(&entry.command, windir);
+    let file = entry.file.to_lowercase();
+    let winy = ours.iter().any(|d| file.starts_with(d));
+    let off = matches!(entry.source, Source::Task | Source::Timed) && task_off::may(&entry.name, &entry.file, &trust, tool, winy, windir);
+    Seen { group: group(&trust, tool, winy), entry, trust, tool, off }
+}
+
+/// For the elevated helper: whether the task runs something that is neither Windows' nor Winy's.
+pub(super) fn may_switch(path: &str) -> bool {
+    let (ours, windir, mut checked) = (winy_folders(), windir(), Checked::new());
+    autoruns::task(path).into_iter().any(|e| judge(e, &ours, &windir, &mut checked).off)
+}
+
+/// The task was switched: its row goes at once, the rest follows.
+pub(super) fn changed(path: &str) {
+    if let Some((_, list, _)) = LIST.lock().unwrap().as_mut() {
+        list.retain(|s| !(s.off && s.entry.name == path));
+    }
+    STALE.store(true, SeqCst);
+}
+
 fn read() {
     if READING.swap(true, SeqCst) {
         return;
     }
+    STALE.store(false, SeqCst);
     std::thread::spawn(|| {
-        type Key = (String, Option<SystemTime>, u64);
-        static CHECKED: Mutex<Option<HashMap<Key, Trust>>> = Mutex::new(None);
-        let windir = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        let ours = winy_folders();
+        static CHECKED: Mutex<Option<Checked>> = Mutex::new(None);
+        let (ours, windir) = (winy_folders(), windir());
         let mut all = autoruns::plain();
         all.extend(autoruns::tasks().unwrap_or_default());
         let mut checked = CHECKED.lock().unwrap().take().unwrap_or_default();
-        let mut out: Vec<Seen> = all
-            .into_iter()
-            .map(|entry| {
-                let trust = if entry.file.is_empty() || entry.file.contains('%') {
-                    Trust::Unknown
-                } else {
-                    let meta = std::fs::metadata(&entry.file).ok();
-                    let key = (entry.file.to_lowercase(), meta.as_ref().and_then(|m| m.modified().ok()), meta.map_or(0, |m| m.len()));
-                    checked.entry(key).or_insert_with(|| check(&entry.file)).clone()
-                };
-                let tool = autoruns::runs_something_else(&entry.command, &windir);
-                let file = entry.file.to_lowercase();
-                let group = group(&trust, tool, ours.iter().any(|d| file.starts_with(d)));
-                Seen { entry, trust, group, tool }
-            })
-            .collect();
+        let mut out: Vec<Seen> = all.into_iter().map(|e| judge(e, &ours, &windir, &mut checked)).collect();
         *CHECKED.lock().unwrap() = Some(checked);
         out.sort_by(|a, b| b.entry.last.cmp(&a.entry.last).then_with(|| a.entry.name.to_lowercase().cmp(&b.entry.name.to_lowercase())));
-        *LIST.lock().unwrap() = Some((Instant::now(), out));
+        *LIST.lock().unwrap() = Some((Instant::now(), out, task_off::list()));
         READING.store(false, SeqCst);
         ping();
     });
@@ -92,7 +120,7 @@ pub(super) fn source(s: Source) -> &'static str {
 
 fn who(s: &Seen) -> String {
     match &s.trust {
-        Trust::Missing | Trust::Invalid => s.trust.text(),
+        Trust::Missing | Trust::Invalid | Trust::Mismatch => s.trust.text(),
         _ if s.tool => runs_command(),
         _ if s.group == Group::Winy => "Winy".into(),
         t => t.text(),
@@ -114,8 +142,13 @@ fn push(out: &mut Vec<Row>, list: &[Seen], group: Group) {
     for s in list.iter().filter(|s| s.group == group) {
         let e = &s.entry;
         let from = if e.last.is_empty() { source(e.source).to_string() } else { format!("{}  ·  {}", source(e.source), e.last) };
-        out.push(Row::Info(tail(&e.name, 48), who(s)));
+        let name = tail(&e.name, 48);
+        out.push(if s.off { Row::Item(name, format!("{}  ·  {}", who(s), task_off::label()), Cmd::AutorunSwitch(e.name.clone(), false)) } else { Row::Info(name, who(s)) });
         out.push(Row::Info(from, tail(if s.tool || e.file.is_empty() { &e.command } else { &e.file }, 60)));
+        let start = e.start.text();
+        if matches!(group, Group::Mismatch | Group::Look) && !start.is_empty() {
+            out.push(Row::Info(start, String::new()));
+        }
     }
 }
 
@@ -151,14 +184,19 @@ pub(super) fn rows() -> Vec<Row> {
     }
     out.push(Row::Item(t!("Отключить что-нибудь в диспетчере задач…", "Switch something off in Task Manager…", ja: "タスク マネージャーで無効にする…", pt: "Desativar algo no Gerenciador de Tarefas…", zh: "在任务管理器中关闭…", es: "Desactivar algo en el Administrador de tareas…", de: "Im Task-Manager ausschalten…", fr: "Désactiver dans le Gestionnaire des tâches…", tr: "Görev Yöneticisi’nde kapat…", tw: "在工作管理員中關閉…", ko: "작업 관리자에서 끄기…", uk: "Вимкнути щось у диспетчері завдань…", id: "Matikan salah satunya di Manajer Tugas…").into(), String::new(), Cmd::AutorunManage));
     let guard = LIST.lock().unwrap();
-    if guard.as_ref().is_none_or(|(at, _)| at.elapsed() > FRESH) {
+    if STALE.load(SeqCst) || guard.as_ref().is_none_or(|l| l.0.elapsed() > FRESH) {
         read();
     }
-    let Some((_, list)) = guard.as_ref() else {
+    let Some((_, list, off)) = guard.as_ref() else {
         out.push(Row::Info(t!("Читаю список и проверяю подписи, это займёт несколько секунд…", "Reading the list and checking signatures, this takes some seconds…", ja: "一覧と署名を確認しています。数秒かかります…", pt: "Lendo a lista e verificando assinaturas, leva alguns segundos…", zh: "正在读取列表并检查签名，需要几秒钟…", es: "Leyendo la lista y comprobando firmas, tarda unos segundos…", de: "Liste und Signaturen werden geprüft, das dauert einige Sekunden…", fr: "Lecture de la liste et vérification des signatures, quelques secondes…", tr: "Liste okunuyor ve imzalar denetleniyor, birkaç saniye sürer…", tw: "正在讀取清單並檢查簽章，需要幾秒鐘…", ko: "목록을 읽고 서명을 확인하는 중입니다. 몇 초 걸립니다…", uk: "Читаю список і перевіряю підписи, це займе кілька секунд…", id: "Membaca daftar dan memeriksa tanda tangan, butuh beberapa detik…").into(), String::new()));
         return out;
     };
     let count = |g: Group| list.iter().filter(|s| s.group == g).count();
+    if count(Group::Mismatch) > 0 {
+        out.push(Row::Header(format!("{} ({})", Trust::Mismatch.text(), count(Group::Mismatch))));
+        out.extend(autoruns::mismatch::why().map(|s| Row::Info(s.into(), String::new())));
+        push(&mut out, list, Group::Mismatch);
+    }
     out.push(Row::Header(format!("{} ({})", t!("Стоит посмотреть", "Worth a look", ja: "確認をおすすめ", pt: "Vale a pena olhar", zh: "值得查看", es: "Conviene revisar", de: "Einen Blick wert", fr: "À vérifier", tr: "Bakmaya değer", tw: "值得查看", ko: "살펴볼 항목", uk: "Варто глянути", id: "Perlu dilihat"), count(Group::Look))));
     out.push(Row::Info(t!("Это не значит, что программа вредна: не видно, кто её сделал или что она выполняет", "This does not mean harm: it is only not clear who made it or what it runs", ja: "有害という意味ではありません。作成者や実行内容が確認できないだけです", pt: "Não significa perigo: só não está claro quem fez ou o que executa", zh: "这不代表有害，只是无法确认作者或运行内容", es: "No significa peligro: solo no está claro quién lo hizo o qué ejecuta", de: "Das heißt nicht schädlich: nur unklar, von wem es ist oder was es ausführt", fr: "Cela ne veut pas dire nuisible : l’auteur ou l’action n’est pas clair", tr: "Zararlı demek değildir: yalnızca kimin yaptığı veya ne çalıştırdığı belli değil", tw: "這不代表有害，只是無法確認作者或執行內容", ko: "해롭다는 뜻이 아니라 만든 이나 실행 내용이 분명하지 않다는 뜻입니다", uk: "Це не означає шкоди: лише неясно, хто це створив або що воно виконує", id: "Ini bukan berarti berbahaya: hanya belum jelas siapa pembuatnya atau apa yang dijalankannya").into(), String::new()));
     push(&mut out, list, Group::Look);
@@ -166,6 +204,7 @@ pub(super) fn rows() -> Vec<Row> {
     push(&mut out, list, Group::Other);
     out.push(Row::Header(format!("Winy ({})", count(Group::Winy))));
     push(&mut out, list, Group::Winy);
+    out.extend(task_off::rows(off));
     out.push(Row::Header("Windows / Microsoft".into()));
     let all = ALL.load(SeqCst);
     let show = if all { t!("Скрыть", "Hide", ja: "隠す", pt: "Ocultar", zh: "隐藏", es: "Ocultar", de: "Ausblenden", fr: "Masquer", tr: "Gizle", tw: "隱藏", ko: "숨기기", uk: "Сховати", id: "Sembunyikan") } else { t!("Показать", "Show", ja: "表示", pt: "Mostrar", zh: "显示", es: "Mostrar", de: "Anzeigen", fr: "Afficher", tr: "Göster", tw: "顯示", ko: "표시", uk: "Показати", id: "Tampilkan") };
@@ -195,6 +234,10 @@ mod tests {
         assert_eq!(group(&Trust::Unsigned, false, false), Group::Look);
         assert_eq!(group(&Trust::Unsigned, false, true), Group::Winy);
         assert_eq!(group(&Trust::Missing, false, true), Group::Look);
+        assert_eq!(group(&Trust::Invalid, false, false), Group::Look);
+        for (tool, winy) in [(false, false), (true, false), (false, true)] {
+            assert_eq!(group(&Trust::Mismatch, tool, winy), Group::Mismatch);
+        }
         assert_eq!(group(&Trust::Unknown, false, false), Group::Other);
         assert_eq!(tail("abcdef", 3), "…def");
         assert_eq!(tail("abc", 3), "abc");

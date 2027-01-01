@@ -89,6 +89,11 @@ pub fn program_files_x86_dir() -> String {
     known(&windows_sys::Win32::UI::Shell::FOLDERID_ProgramFilesX86, r"C:\Program Files (x86)")
 }
 
+/// Where the profiles of all accounts are.
+pub fn profiles_dir() -> String {
+    known(&windows_sys::Win32::UI::Shell::FOLDERID_UserProfiles, r"C:\Users")
+}
+
 pub fn program_data_dir() -> String {
     known(&windows_sys::Win32::UI::Shell::FOLDERID_ProgramData, r"C:\ProgramData")
 }

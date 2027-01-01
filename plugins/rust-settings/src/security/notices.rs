@@ -2,7 +2,7 @@
 //! details: who made the program, where its file is, what it runs, and what can be done about it.
 use super::{ask, autoruns::{runs_command, source, tail}, *};
 use std::collections::HashSet;
-use winy_common::{autoruns::Source, notices::{self, Kind, Notice}, signature::Trust};
+use winy_common::{autoruns::{Source, Start, mismatch}, notices::{self, Kind, Notice}, signature::Trust};
 
 /// Those that show their details.
 static OPEN: Mutex<Option<HashSet<u64>>> = Mutex::new(None);
@@ -28,6 +28,8 @@ pub(super) fn summary() -> (String, bool) {
 pub(super) fn what(k: Kind) -> &'static str {
     match k {
         Kind::Autorun => t!("Теперь запускается само", "Now starts by itself", ja: "自動で起動するようになりました", pt: "Agora inicia sozinho", zh: "现在会自行启动", es: "Ahora se inicia solo", de: "Startet jetzt von selbst", fr: "Démarre maintenant tout seul", tr: "Artık kendiliğinden başlıyor", tw: "現在會自行啟動", ko: "이제 스스로 시작됨", uk: "Тепер запускається саме", id: "Sekarang berjalan sendiri"),
+        Kind::Mismatch => mismatch::head(),
+        Kind::Exclusion => winy_common::exclusions::head(),
         Kind::Camera => t!("Впервые включила камеру", "Used the camera for the first time", ja: "カメラを初めて使用", pt: "Usou a câmera pela primeira vez", zh: "首次使用摄像头", es: "Usó la cámara por primera vez", de: "Hat zum ersten Mal die Kamera benutzt", fr: "A utilisé la caméra pour la première fois", tr: "Kamerayı ilk kez kullandı", tw: "首次使用攝影機", ko: "카메라를 처음 사용함", uk: "Уперше ввімкнула камеру", id: "Memakai kamera untuk pertama kali"),
         Kind::Mic => t!("Впервые включила микрофон", "Used the microphone for the first time", ja: "マイクを初めて使用", pt: "Usou o microfone pela primeira vez", zh: "首次使用麦克风", es: "Usó el micrófono por primera vez", de: "Hat zum ersten Mal das Mikrofon benutzt", fr: "A utilisé le micro pour la première fois", tr: "Mikrofonu ilk kez kullandı", tw: "首次使用麥克風", ko: "마이크를 처음 사용함", uk: "Уперше ввімкнула мікрофон", id: "Memakai mikrofon untuk pertama kali"),
         Kind::Usage => t!("Отправила данные об использовании", "Sent usage data", ja: "利用データを送信しました", pt: "Enviou dados de uso", zh: "发送了使用数据", es: "Envió datos de uso", de: "Hat Nutzungsdaten gesendet", fr: "A envoyé des données d’utilisation", tr: "Kullanım verisi gönderdi", tw: "傳送了使用資料", ko: "사용 데이터를 보냄", uk: "Надіслала дані про використання", id: "Mengirim data penggunaan"),
@@ -52,12 +54,26 @@ pub(super) fn by(code: &str) -> (String, Tone) {
     }
 }
 
-pub(super) fn how(code: &str) -> Option<&'static str> {
-    [Source::Run, Source::Once, Source::Folder, Source::Logon, Source::Service, Source::Task, Source::Timed].into_iter().find(|s| format!("{s:?}") == code).map(source)
+/// How it starts, and for a task how often and with which rights.
+pub(super) fn how(code: &str) -> Option<String> {
+    let (name, start) = Start::of_code(code);
+    let from = [Source::Run, Source::Once, Source::Folder, Source::Logon, Source::Service, Source::Task, Source::Timed].into_iter().find(|s| format!("{s:?}") == name).map(source)?;
+    let more = start.text();
+    Some(if more.is_empty() { from.into() } else { format!("{from}  ·  {more}") })
+}
+
+/// The task of a notice, when it can be switched off here. The bar sees tasks that this window may not, and the elevated helper
+/// asks everything again.
+fn task_of(n: &Notice) -> Option<&str> {
+    let task = matches!(n.kind, Kind::Autorun | Kind::Mismatch) && matches!(Start::of_code(&n.how).0, "Task" | "Timed");
+    (task && task_off::may(&n.name, &n.file, &Trust::from_code(&n.by), n.by == "tool", n.by == "winy", &winy_common::launch::windows_dir())).then_some(n.name.as_str())
 }
 
 /// The end of a task's name is what a person knows it by.
 fn short(n: &Notice) -> String {
+    if n.kind == Kind::Exclusion {
+        return tail(&exclusions::of_notice(n), 60);
+    }
     let last = |s: &str| s.rsplit('\\').next().unwrap_or(s).to_string();
     let (name, file) = (last(&n.name), last(&n.file));
     tail(&if file.is_empty() || name.to_lowercase().starts_with(&file.to_lowercase()) { name } else { format!("{name} ({file})") }, 48)
@@ -100,12 +116,21 @@ pub(super) fn imitates(real: &str) -> String {
 }
 
 fn details(out: &mut Vec<Row>, n: &Notice) {
-    out.push(Row::Info(what(n.kind).into(), how(&n.how).unwrap_or_default().into()));
-    if n.kind == Kind::Upload {
-        return;
+    out.push(Row::Info(what(n.kind).into(), how(&n.how).unwrap_or_default()));
+    match n.kind {
+        Kind::Upload => return,
+        Kind::Exclusion => {
+            out.extend(exclusions::details(n));
+            out.push(Row::Item(ask::copy_label().into(), String::new(), Cmd::NoticeAsk(Some(n.at))));
+            return;
+        }
+        _ => {}
     }
     let (who, tone) = by(&n.by);
     out.push(Row::State(made_by().into(), who, tone));
+    if n.kind == Kind::Mismatch {
+        out.extend(mismatch::why().map(|s| Row::Info(s.into(), String::new())));
+    }
     if let Some(real) = imitated(n) {
         out.push(Row::State(imitates(real), t!("Стоит проверить", "Worth a check", ja: "要確認", pt: "Vale verificar", zh: "值得检查", es: "Conviene comprobar", de: "Prüfen", fr: "À vérifier", tr: "Kontrol edin", tw: "值得檢查", ko: "확인 필요", uk: "Варто перевірити", id: "Perlu diperiksa").into(), Tone::Todo));
     }
@@ -121,7 +146,10 @@ fn details(out: &mut Vec<Row>, n: &Notice) {
     if !n.file.is_empty() {
         out.push(Row::Item(t!("Показать файл в папке…", "Show the file in its folder…", ja: "フォルダーでファイルを表示…", pt: "Mostrar o arquivo na pasta…", zh: "在文件夹中显示文件…", es: "Mostrar el archivo en su carpeta…", de: "Datei im Ordner anzeigen…", fr: "Afficher le fichier dans son dossier…", tr: "Dosyayı klasöründe göster…", tw: "在資料夾中顯示檔案…", ko: "폴더에서 파일 표시…", uk: "Показати файл у папці…", id: "Tampilkan berkas di foldernya…").into(), String::new(), Cmd::NoticeFile(n.file.clone())));
     }
-    if n.kind == Kind::Autorun {
+    if let Some(task) = task_of(n) {
+        out.extend(task_off::rows_of_one(task));
+    } else if matches!(n.kind, Kind::Autorun | Kind::Mismatch) && Start::of_code(&n.how).0 != "Timed" {
+        // its Startup page has no tasks at a time
         out.push(Row::Item(t!("Отключить в диспетчере задач…", "Switch it off in Task Manager…", ja: "タスク マネージャーで無効にする…", pt: "Desativar no Gerenciador de Tarefas…", zh: "在任务管理器中禁用…", es: "Desactivarlo en el Administrador de tareas…", de: "Im Task-Manager deaktivieren…", fr: "Désactiver dans le Gestionnaire des tâches…", tr: "Görev Yöneticisi’nde devre dışı bırak…", tw: "在工作管理員中停用…", ko: "작업 관리자에서 끄기…", uk: "Вимкнути в диспетчері завдань…", id: "Matikan di Manajer Tugas…").into(), String::new(), Cmd::AutorunManage));
     }
     out.push(Row::Item(ask::copy_label().into(), String::new(), Cmd::NoticeAsk(Some(n.at))));
@@ -164,7 +192,7 @@ pub(super) fn rows() -> Vec<Row> {
             day = date;
         }
         let shown = open.contains(&n.at);
-        let who = if n.kind == Kind::Upload { String::new() } else { format!("  ·  {}", by(&n.by).0) };
+        let who = if matches!(n.kind, Kind::Upload | Kind::Exclusion) { String::new() } else { format!("  ·  {}", by(&n.by).0) };
         out.push(Row::Item(short(n), format!("{time}{who}"), Cmd::Notice(n.at, shown)));
         if shown {
             let from = out.len();
@@ -231,6 +259,26 @@ mod tests {
     }
 
     #[test]
+    fn a_task_is_switched_off_here_and_the_rest_in_task_manager() {
+        let rows = |kind, how: &str, by: &str, name: &str| {
+            let mut out = vec![];
+            details(&mut out, &Notice { by: by.into(), how: how.into(), command: r"C:\Users\u\up.exe".into(), ..Notice::new(kind, name, r"C:\Users\u\up.exe") });
+            let has = |f: &dyn Fn(&Cmd) -> bool| out.iter().any(|r| matches!(r, Row::Item(_, _, c) if f(c)));
+            (has(&|c| matches!(c, Cmd::AutorunSwitch(n, false) if n == name)), has(&|c| matches!(c, Cmd::AutorunManage)))
+        };
+        // the miner of the report: a task every three minutes with a copied signature
+        assert_eq!(rows(Kind::Mismatch, "Timed 3 admin", "mismatch", r"\winy test\Up"), (true, false));
+        assert_eq!(rows(Kind::Mismatch, "Timed 3 admin", "mismatch", r"\Microsoft\Windows\winy test"), (true, false));
+        assert_eq!(rows(Kind::Autorun, "Timed", "unsigned", r"\winy test\Up"), (true, false));
+        assert_eq!(rows(Kind::Autorun, "Task admin", "+Vendor Inc", r"\winy test\Up"), (true, false));
+        for by in ["winy", "+Microsoft Windows"] {
+            assert_eq!(rows(Kind::Autorun, "Timed", by, r"\winy test\Up"), (false, false), "{by}: Task Manager does not list it");
+        }
+        assert_eq!(rows(Kind::Mismatch, "Run", "mismatch", "Up"), (false, true));
+        assert_eq!(rows(Kind::Autorun, "Service", "unsigned", "Up"), (false, true));
+    }
+
+    #[test]
     fn days_nearby_have_names() {
         let name = |d| day_name(d, "2026-03-01", "2026-02-28");
         assert!(name("2026-03-01").ends_with(", 2026-03-01") && name("2026-02-28").ends_with(", 2026-02-28"));
@@ -241,5 +289,7 @@ mod tests {
     fn every_way_to_start_has_a_name() {
         assert!(how("Service").is_some() && how("Timed").is_some() && how("Run").is_some());
         assert_eq!((how(""), how("x")), (None, None));
+        let h = how("Timed 3 admin").unwrap();
+        assert!(h.starts_with(&how("Timed").unwrap()) && h.contains("3 мин") && h.contains("администратора"), "{h}");
     }
 }

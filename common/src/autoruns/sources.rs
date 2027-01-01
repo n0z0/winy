@@ -1,5 +1,5 @@
 //! Registry, Startup folders and services.
-use super::{Entry, Source, tasks::shortcut};
+use super::{Entry, Source, Start, tasks::shortcut};
 use crate::{reg, startup::{self, Scope}};
 use std::path::PathBuf;
 
@@ -19,7 +19,13 @@ pub(super) fn file_of(command: &str) -> String {
 
 pub(super) fn entry(source: Source, name: String, command: String) -> Entry {
     let file = file_of(&command);
-    Entry { source, name, command, file, last: String::new() }
+    Entry { source, name, command, file, last: String::new(), start: Start::default() }
+}
+
+/// The folders where only an administrator puts files, the Windows folder first. From Windows, not from the environment.
+pub fn guarded() -> Vec<String> {
+    use crate::launch::{program_files_dir, program_files_x86_dir, windows_dir};
+    vec![windows_dir(), program_files_dir(), program_files_x86_dir()]
 }
 
 /// The keys whose values start programs, for reading and for watching: (path, scope of Task Manager's switches, source).

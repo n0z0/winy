@@ -71,7 +71,7 @@ Winy looks for updates every hour and installs them by itself. A small window sh
 
 Winy has no telemetry. When it uses the network is listed in the [privacy notes](CODE_SIGNING.md#privacy). Windows Update, Defender and SmartScreen stay on, because they keep your PC safe.
 
-**Settings → Security → Known leaks** closes gaps that real attacks use, and Winy warns before a trap command or shortcut runs.
+**Settings → Security → Known leaks** closes gaps that real attacks use, and Winy warns before a trap command or shortcut runs. It also tells you when something that starts by itself carries a signature that does not match its file, and when Defender was told not to check a whole drive or PowerShell. These are hints, not an antivirus.
 
 ## Help
 

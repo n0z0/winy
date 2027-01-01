@@ -34,9 +34,14 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                     security::restore(path);
                 }
             }
-            Cmd::RemoveExclusion(path) => {
+            Cmd::AutorunSwitch(task, false) => {
                 if once_more(label) {
-                    security::remove_exclusion(path);
+                    security::autorun_switch(task, false);
+                }
+            }
+            Cmd::RemoveExclusion(list, value) => {
+                if once_more(label) {
+                    security::remove_exclusion(list, value);
                 }
             }
             Cmd::BrowserRule(id) => {
@@ -170,6 +175,7 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                     Cmd::DefenderUri(uri) => security::open_uri(hwnd, uri),
                     Cmd::SecToggle(kind) => security::toggle_defender(hwnd, kind),
                     Cmd::SecureDns(id) => security::secure_dns(id),
+                    Cmd::ExclusionBack(list, value) => security::exclusion_back(list, value),
                     Cmd::AddExclusion => {
                         if let Some(folder) = sys::pick_folder(hwnd) {
                             security::add_exclusion(folder);
@@ -207,6 +213,7 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                     Cmd::WinyApply(ver) => run_winy_apply(ver.clone()),
                     Cmd::WinyRestart(id) => run_winy_restart(Some(id)),
                     Cmd::AutorunManage => security::autorun_manage(hwnd),
+                    Cmd::AutorunSwitch(task, on) => security::autorun_switch(task, on),
                     Cmd::NotifyApp(id) => notify::flip(&id),
                     Cmd::SyncTime => security::clock_op(security::ClockOp::Sync),
                     Cmd::WinLanguages => winy_common::settings::open_native("ms-settings:regionlanguage"),
@@ -240,7 +247,7 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                         ping();
                     }
                     Cmd::PickUpdate(id) => wu::pick(&id),
-                    Cmd::LendRemove(_) | Cmd::OfficeSite(_) | Cmd::LendOff | Cmd::Uninstall(..) | Cmd::RemoveBackground(..) | Cmd::BtDevice(_) | Cmd::Restore(_) | Cmd::RemoveExclusion(_) | Cmd::BrowserRule(_) | Cmd::UploadSite(_) | Cmd::RemoveKeyboard(_) | Cmd::RemoveVideo(_) => {}
+                    Cmd::LendRemove(_) | Cmd::OfficeSite(_) | Cmd::LendOff | Cmd::Uninstall(..) | Cmd::RemoveBackground(..) | Cmd::BtDevice(_) | Cmd::Restore(_) | Cmd::RemoveExclusion(..) | Cmd::BrowserRule(_) | Cmd::UploadSite(_) | Cmd::RemoveKeyboard(_) | Cmd::RemoveVideo(_) => {}
                 }
             }
         }

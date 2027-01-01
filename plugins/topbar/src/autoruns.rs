@@ -1,6 +1,9 @@
 //! A notice when something new starts by itself (`common::autoruns`): a Run key, a Startup folder, a service or a task. A thread
 //! sleeps until Windows says that one of those places changed: no polling. Windows' and Winy's own are told like any other.
 use super::*;
+
+mod mismatch;
+
 use std::{sync::Mutex, time::Duration};
 use windows_sys::Win32::{
     Foundation::WAIT_OBJECT_0,
@@ -98,11 +101,14 @@ unsafe fn look(bar: HWND, plain: bool, tasks: bool) {
     if tasks {
         now.extend(autoruns::tasks().unwrap_or_default());
     }
-    let new = autoruns::first_seen(&now);
-    if !new.is_empty() {
-        let new: Vec<Notice> = new.iter().map(noticed).collect();
-        notices::add(&new); // kept, whether it can be shown now or not
-        NEW.lock().unwrap().extend(new);
+    let odd = mismatch::look(&now, plain && tasks);
+    let mut new = autoruns::first_seen(&now);
+    new.retain(|e| !odd.iter().any(|o| o.file.eq_ignore_ascii_case(&e.file))); // told once, with what weighs more
+    let mut list: Vec<Notice> = odd.iter().map(|e| Notice { command: e.command.clone(), how: e.how(), by: signature::Trust::Mismatch.code(), ..Notice::new(Kind::Mismatch, &e.name, &e.file) }).collect();
+    list.extend(new.iter().map(noticed));
+    if !list.is_empty() {
+        notices::add(&list); // kept, whether it can be shown now or not
+        NEW.lock().unwrap().extend(list);
     }
     if !NEW.lock().unwrap().is_empty() {
         PostMessageW(bar, AUTORUNS, 0, 0);
@@ -122,7 +128,7 @@ fn noticed(e: &Entry) -> Notice {
     } else {
         signature::check(&e.file).code()
     };
-    Notice { command: e.command.clone(), how: format!("{:?}", e.source), by, ..Notice::new(Kind::Autorun, &e.name, &e.file) }
+    Notice { command: e.command.clone(), how: e.how(), by, ..Notice::new(Kind::Autorun, &e.name, &e.file) }
 }
 
 /// Who made it, on the notice's second line. Nothing for what needs more words: the page has them.
@@ -141,7 +147,7 @@ fn line(name: &str, file: &str) -> String {
     if file.is_empty() || name.eq_ignore_ascii_case(&file) { name } else { format!("{name} ({file})") }
 }
 
-/// AUTORUNS: told now, or with the next change when nothing may pop up.
+/// AUTORUNS: told now, or later when nothing may pop up. What does not match its signature goes first, in a notice of its own.
 pub(crate) unsafe fn notice(bar: HWND) {
     noticed::sync(bar);
     if !autoruns::warn_on() {
@@ -149,7 +155,17 @@ pub(crate) unsafe fn notice(bar: HWND) {
         return;
     }
     let new = NEW.lock().unwrap().clone();
-    if new.is_empty() || quiet::on() {
+    if new.is_empty() {
+        return;
+    }
+    let odd: Vec<Notice> = new.iter().filter(|n| n.kind == Kind::Mismatch).cloned().collect();
+    if !odd.is_empty() {
+        if noticed::tell(bar, mismatch::text(&odd)) {
+            NEW.lock().unwrap().retain(|e| !odd.contains(e));
+            if odd.len() < new.len() {
+                noticed::later(bar); // the others
+            }
+        }
         return;
     }
     let head = t!("Теперь запускается само", "Now starts by itself", ja: "自動で起動するようになりました", pt: "Agora inicia sozinho", zh: "现在会自行启动", es: "Ahora se inicia solo", de: "Startet jetzt von selbst", fr: "Démarre maintenant tout seul", tr: "Artık kendiliğinden başlıyor", tw: "現在會自行啟動", ko: "이제 스스로 시작됨", uk: "Тепер запускається саме", id: "Sekarang berjalan sendiri");

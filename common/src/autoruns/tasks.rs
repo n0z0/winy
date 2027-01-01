@@ -1,8 +1,8 @@
 //! Scheduled tasks, asked from the Task Scheduler itself (its files are for administrators), and shortcuts.
-use super::{Entry, Source, sources::{entry, file_of}};
+use super::{Entry, Source, Start, sources::{entry, file_of}};
 use crate::{reg, sensors::{DAY, stamp}};
 use windows::Win32::{
-    Foundation::VARIANT_TRUE,
+    Foundation::{VARIANT_FALSE, VARIANT_TRUE},
     System::{
         Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, IPersistFile, STGM_READ},
         TaskScheduler::{IRegisteredTask, ITaskFolder, ITaskService, TASK_ENUM_HIDDEN, TaskScheduler},
@@ -17,7 +17,7 @@ fn unescape(s: &str) -> String {
 }
 
 /// The texts of all elements `<tag ..>`.
-fn tags<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
+pub(super) fn tags<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
     let (open, close) = (format!("<{tag}"), format!("</{tag}>"));
     let (mut out, mut rest) = (vec![], xml);
     while let Some(i) = rest.find(&open) {
@@ -81,27 +81,81 @@ unsafe fn add(t: &IRegisteredTask, out: &mut Vec<Entry>) -> windows_core::Result
         if t.Enabled()? != VARIANT_TRUE {
             return Ok(());
         }
-        let Some((actions, at_start)) = parse(&t.Xml()?.to_string()) else { return Ok(()) };
+        let xml = t.Xml()?.to_string();
+        let Some((actions, at_start)) = parse(&xml) else { return Ok(()) };
         let (name, last) = (t.Path()?.to_string(), t.LastRunTime().map_or(String::new(), date));
         let source = if at_start { Source::Task } else { Source::Timed };
+        let start = Start::read(&xml);
         for a in actions {
             out.push(match a {
-                Action::Run(c) => Entry { last: last.clone(), ..entry(source, name.clone(), c) },
-                Action::Class(id) => Entry { source, name: name.clone(), file: class_file(&id), command: id, last: last.clone() },
+                Action::Run(c) => Entry { last: last.clone(), start, ..entry(source, name.clone(), c) },
+                Action::Class(id) => Entry { source, name: name.clone(), file: class_file(&id), command: id, last: last.clone(), start },
             });
         }
     }
     Ok(())
 }
 
+unsafe fn folder(path: &str) -> windows_core::Result<ITaskFolder> {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED); // already initialized on this thread (either model) is fine
+        let s: ITaskService = CoCreateInstance(&TaskScheduler, None, CLSCTX_INPROC_SERVER)?;
+        let v = VARIANT::default();
+        s.Connect(&v, &v, &v, &v)?;
+        s.GetFolder(&BSTR::from(path))
+    }
+}
+
+/// `\A\B\name` -> (`\A\B`, `name`); None for what is no full path of a task.
+pub fn task_parts(path: &str) -> Option<(&str, &str)> {
+    let fits = path.starts_with('\\') && path.len() <= 1024 && !path.chars().any(|c| c.is_control() || "/:*?\"<>|".contains(c)) && !path[1..].split('\\').any(|p| matches!(p, "" | "." | ".."));
+    let (dir, name) = path.rsplit_once('\\').filter(|_| fits)?;
+    Some((if dir.is_empty() { "\\" } else { dir }, name))
+}
+
+const NO_FILE: u32 = 0x8007_0002;
+const NO_PATH: u32 = 0x8007_0003;
+
+unsafe fn get(path: &str) -> windows_core::Result<IRegisteredTask> {
+    let (dir, name) = task_parts(path).ok_or_else(|| windows_core::Error::from(windows_core::HRESULT(NO_FILE as i32)))?;
+    unsafe { folder(dir)?.GetTask(&BSTR::from(name)) }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum State {
+    On,
+    Off,
+    Gone,
+    /// There, but this account may not read it.
+    Hidden,
+}
+
+pub fn task_state(path: &str) -> State {
+    match unsafe { get(path).and_then(|t| t.Enabled()) } {
+        Ok(on) if on == VARIANT_TRUE => State::On,
+        Ok(_) => State::Off,
+        Err(e) if matches!(e.code().0 as u32, NO_FILE | NO_PATH) => State::Gone,
+        Err(_) => State::Hidden,
+    }
+}
+
+/// What one task runs, as `tasks` lists it; empty when it is off, gone or nothing starts it.
+pub fn task(path: &str) -> Vec<Entry> {
+    let mut out = vec![];
+    let _ = unsafe { get(path).and_then(|t| add(&t, &mut out)) };
+    out
+}
+
+/// Needs administrator rights for most tasks. Ends nothing that runs. True when Windows says afterwards that it is so.
+pub fn set_task(path: &str, on: bool) -> bool {
+    let _ = unsafe { get(path).and_then(|t| t.SetEnabled(if on { VARIANT_TRUE } else { VARIANT_FALSE })) };
+    task_state(path) == if on { State::On } else { State::Off }
+}
+
 /// Every enabled task that something starts, hidden ones too; None when the Task Scheduler does not answer.
 pub fn tasks() -> Option<Vec<Entry>> {
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED); // already initialized on this thread (either model) is fine
-        let s: ITaskService = CoCreateInstance(&TaskScheduler, None, CLSCTX_INPROC_SERVER).ok()?;
-        let v = VARIANT::default();
-        s.Connect(&v, &v, &v, &v).ok()?;
-        let mut todo: Vec<ITaskFolder> = vec![s.GetFolder(&BSTR::from("\\")).ok()?];
+        let mut todo: Vec<ITaskFolder> = vec![folder("\\").ok()?];
         let mut out = vec![];
         while let Some(f) = todo.pop() {
             if let Ok(list) = f.GetTasks(TASK_ENUM_HIDDEN.0) {
@@ -149,6 +203,18 @@ mod tests {
         assert!(!parse(&xml.replace("LogonTrigger", "CalendarTrigger")).unwrap().1, "at a time");
         assert_eq!(parse(&xml.replace("<LogonTrigger><Enabled>true</Enabled></LogonTrigger>", "")), None, "only by hand");
         assert_eq!(parse("<Task><Triggers /><Actions/></Task>"), None);
+    }
+
+    #[test]
+    fn a_path_of_a_task_has_a_folder_and_a_name() {
+        for (path, want) in [(r"\x", (r"\", "x")), (r"\A B\c", (r"\A B", "c")), (r"\A\B\c d", (r"\A\B", "c d"))] {
+            assert_eq!(task_parts(path), Some(want), "{path}");
+        }
+        for path in ["", "x", r"\", r"\A\", r"\A\..\b", r"\\server\x", "\\a\"b", "\\a\nb", r"\a/b", r"C:\a"] {
+            assert_eq!(task_parts(path), None, "{path}");
+        }
+        assert_eq!(task_state(r"\winy no such task"), State::Gone);
+        assert!(task(r"\winy no such task").is_empty() && !set_task(r"\winy no such task", false));
     }
 
     #[test]

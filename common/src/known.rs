@@ -1,10 +1,10 @@
 //! "Seen before": lists of what was already told, a text file per list in %APPDATA%\Winy, and the switches that are a file there.
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf};
 
 /// Indices of the ids not remembered yet, and what to remember afterwards. The first look (no file) only takes stock.
 fn fresh(known: Option<&str>, ids: &[String]) -> (Vec<usize>, Option<String>) {
     let mut text = known.unwrap_or_default().to_string();
-    let mut seen: std::collections::HashSet<String> = text.lines().map(Into::into).collect();
+    let mut seen: HashSet<String> = text.lines().map(Into::into).collect();
     let mut new = vec![];
     for (i, id) in ids.iter().enumerate() {
         if seen.insert(id.clone()) {
@@ -21,12 +21,21 @@ fn file(name: &str) -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("APPDATA")?).join("Winy").join(name))
 }
 
-/// Indices of the ids that this list did not hold. They are remembered at once.
+/// Indices of the ids that this list did not hold. They are remembered at once. The first look only takes stock.
 pub fn first(list: &str, ids: &[String]) -> Vec<usize> {
+    look(list, ids, None)
+}
+
+/// The same, but the first look tells too: for what is worth a notice however long it has been there.
+pub fn untold(list: &str, ids: &[String]) -> Vec<usize> {
+    look(list, ids, Some(String::new()))
+}
+
+fn look(list: &str, ids: &[String], none: Option<String>) -> Vec<usize> {
     let Some(p) = file(list) else { return vec![] };
     let known = match std::fs::read_to_string(&p) {
         Ok(t) => Some(t),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => none,
         Err(_) => return vec![],
     };
     let (new, write) = fresh(known.as_deref(), ids);
@@ -37,6 +46,18 @@ pub fn first(list: &str, ids: &[String]) -> Vec<usize> {
         }
     }
     new
+}
+
+/// What a list holds; nothing when there is none.
+pub fn lines(list: &str) -> HashSet<String> {
+    file(list).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default().lines().map(Into::into).collect()
+}
+
+/// Writes a list anew, so that it does not grow.
+pub fn keep(list: &str, ids: &HashSet<String>) {
+    let Some(p) = file(list) else { return };
+    let _ = p.parent().map(std::fs::create_dir_all);
+    let _ = std::fs::write(p, ids.iter().map(|s| format!("{s}\n")).collect::<String>());
 }
 
 /// A switch that is on unless its file is there.
@@ -62,7 +83,7 @@ mod tests {
         assert_eq!(text.as_deref(), Some("a\nb\n"));
         assert_eq!(fresh(text.as_deref(), &s(&["b", "a"])), (vec![], None));
         assert_eq!(fresh(text.as_deref(), &s(&["a", "c", "c"])), (vec![1], Some("a\nb\nc\n".into())), "told once");
-        assert_eq!(fresh(Some(""), &s(&["a"])).0, [0], "an empty file is not a missing one");
+        assert_eq!(fresh(Some(""), &s(&["a"])).0, [0], "an empty file is not a missing one, and that is how `untold` begins");
         assert_eq!(fresh(None, &[]), (vec![], Some(String::new())), "nothing yet is a stock too");
     }
 }

@@ -1,14 +1,13 @@
-//! Defender state/threat polling, toggle actions, exclusions, and restore commands.
+//! Defender state/threat polling, toggle actions, and restore commands.
 
 use super::ops::{
     dispatch_op, hvci_needs_restart, is_defender_uri, is_hvci_running_services, quote_win_arg,
-    valid_exclusion,
 };
 use super::status::{
     cfa_on, edge_pua_on, edge_smartscreen_on, fw_domain, fw_private, fw_public, hvci_on,
     hvci_running, pua_on, smartscreen_on,
 };
-use super::wmi::{wmi_bool, wmi_connect_ns, wmi_first, wmi_i32_list, wmi_str, wmi_str_list, wmi_u8};
+use super::wmi::{wmi_bool, wmi_connect_ns, wmi_first, wmi_i32_list, wmi_str, wmi_u8};
 use super::*;
 use std::sync::atomic::Ordering::SeqCst;
 
@@ -27,7 +26,7 @@ pub(super) fn read_defender() {
                 st.ioav = wmi_bool(&cs, "IoavProtectionEnabled");
                 st.version = wmi_str(&cs, "AntivirusSignatureVersion");
             }
-            if let Some(pr) = wmi_first(&svc, "SELECT DisableRealtimeMonitoring, DisableBehaviorMonitoring, DisableIOAVProtection, DisableScriptScanning, MAPSReporting, SubmitSamplesConsent, PUAProtection, EnableControlledFolderAccess, ExclusionPath FROM MSFT_MpPreference") {
+            if let Some(pr) = wmi_first(&svc, "SELECT DisableRealtimeMonitoring, DisableBehaviorMonitoring, DisableIOAVProtection, DisableScriptScanning, MAPSReporting, SubmitSamplesConsent, PUAProtection, EnableControlledFolderAccess, ExclusionPath, ExclusionProcess, ExclusionExtension FROM MSFT_MpPreference") {
                 st.available = true;
                 if st.realtime.is_none() { st.realtime = wmi_bool(&pr, "DisableRealtimeMonitoring").map(|off| !off); }
                 if st.behavior.is_none() { st.behavior = wmi_bool(&pr, "DisableBehaviorMonitoring").map(|off| !off); }
@@ -37,7 +36,7 @@ pub(super) fn read_defender() {
                 st.samples = wmi_u8(&pr, "SubmitSamplesConsent");
                 st.pua = wmi_u8(&pr, "PUAProtection");
                 st.cfa = wmi_u8(&pr, "EnableControlledFolderAccess");
-                st.exclusions = wmi_str_list(&pr, "ExclusionPath");
+                st.exclusions = exclusions::read(&pr);
             }
         }
         // Read live running HVCI state once (does not change until reboot).
@@ -185,29 +184,6 @@ pub(crate) fn toggle_defender(hwnd: HWND, kind: &str) {
     }
 }
 
-pub(crate) fn add_exclusion(path: String) {
-    if !valid_exclusion(&path) {
-        return;
-    }
-    dispatch_op(
-        SecOp::AddExclusion(path),
-        t!("Исключение добавлено", "Exclusion added", ja: "除外を追加しました", pt: "Exclusão adicionada", zh: "已添加排除项", es: "Exclusión añadida", de: "Ausschluss hinzugefügt", fr: "Exclusion ajoutée", tr: "Dışlama eklendi", tw: "已新增排除項目", ko: "제외 항목이 추가됨", uk: "Виключення додано", id: "Pengecualian ditambahkan").into(),
-        blocked_text(),
-    );
-}
-
-pub(crate) fn remove_exclusion(path: String) {
-    if !valid_exclusion(&path) {
-        return;
-    }
-    dispatch_op(
-        SecOp::RemoveExclusion(path),
-        t!("Исключение удалено", "Exclusion removed", ja: "除外を削除しました", pt: "Exclusão removida", zh: "已移除排除项", es: "Exclusión eliminada", de: "Ausschluss entfernt", fr: "Exclusion supprimée", tr: "Dışlama kaldırıldı", tw: "已移除排除項目", ko: "제외 항목이 제거됨", uk: "Виключення видалено", id: "Pengecualian dihapus").into(),
-        blocked_text(),
-    );
-}
-
-
 /// Puts a quarantined file back. Defender allows that to an administrator only, so this asks through UAC.
 pub(crate) fn restore(path: String) {
     std::thread::spawn(move || {
@@ -253,4 +229,3 @@ pub(crate) fn defender(args: Vec<String>) {
     });
     ping();
 }
-

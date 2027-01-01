@@ -84,6 +84,7 @@ pub(crate) const EJECTED: u32 = WM_APP + 94; // eject.rs: a click on its mark (l
 pub(crate) const LEND: u32 = WM_APP + 96; // the mark of lend.rs: a click, or 0 when its work is over (lp)
 pub(crate) const UPDATES: u32 = WM_APP + 97; // updates.rs: a click on its mark (lp the mouse message), or something to show or to tell
 pub(crate) const NOTICED: u32 = WM_APP + 95; // a click on the mark of noticed.rs, as a tray icon's callback (lp the mouse message)
+pub(crate) const EXCLUSIONS: u32 = WM_APP + 98; // posted by exclusions::watch: something that Defender does not check
 pub(crate) const AUTORUNS: u32 = WM_APP + 93; // posted by autoruns::watch: something new starts by itself
 pub(crate) const CLOSE_HOST: u32 = WM_APP + 27; // sent by close_bar: wp 0 = release host for Explorer, 1 = restore after rollback
 pub(crate) const HOST_TIMER: usize = 48; // tray host gone with explorer: is the new explorer the shell yet (host_back)

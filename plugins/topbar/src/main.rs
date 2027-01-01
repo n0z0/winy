@@ -60,6 +60,7 @@ mod noticed;
 mod notif; // notifications under the calendar
 mod lowbat; // the low battery notice without Explorer: once a level, the rule is pure
 mod autoruns; // the notice of something new that starts by itself
+mod exclusions; // the notice of what Defender is told not to check
 mod sensors; // the dot while the camera or microphone is in use
 mod upload_guard; // a notice before a file goes to a public site
 mod quiet; // "Do not disturb"

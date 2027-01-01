@@ -3,6 +3,7 @@
 //! `INetFwPolicy2` COM, and the registry. Documented Win32/COM/WMI/registry calls only (no shell, no `reg.exe`, no PowerShell).
 //! Settings locked by Windows Tamper Protection (or without a direct API) open the matching `windowsdefender://` page.
 use super::*;
+use winy_common::exclusions::List;
 use std::{
     ffi::c_void,
     rc::Rc,
@@ -90,7 +91,7 @@ struct DefState {
     pua: Option<u8>,     // 0 off, 1 on, 2 audit
     cfa: Option<u8>,     // 0 off, 1 on, 2 audit
     version: Option<String>,
-    exclusions: Option<Vec<String>>,
+    exclusions: Option<exclusions::Listed>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -118,11 +119,13 @@ enum SecOp {
     MpBool { prop: &'static str, value: bool },
     MpU8 { prop: &'static str, value: u8 },
     AddExclusion(String),
-    RemoveExclusion(String),
+    RemoveExclusion(List, String),
+    ExclusionBack(List, String), // only what Winy took out
     SecureDns(String),   // a provider's id or "off"
     BrowserRule(String), // "Chrome|Policy" or "restore"
     Clock(ClockOp),
     Shield(&'static str, bool), // see shield.rs
+    Task(String, bool), // a scheduled task, on or off: see task_off.rs
     BlockSites(Vec<String>), // the upload guard's block; none lifts it
 }
 
@@ -206,6 +209,7 @@ mod cards;
 mod control;
 mod defender;
 mod dns;
+mod exclusions;
 mod icons;
 mod lend;
 mod ops;
@@ -218,12 +222,14 @@ mod notices;
 mod sensors;
 mod shield;
 mod status;
+mod task_off;
 mod uploads;
 mod wmi;
 
 pub(super) use cards::{all_good, card_at, click_card, home_max_scroll, stale};
 pub(super) use control::{browser_rule, clock_op, secure_dns};
-pub(super) use defender::{add_exclusion, defender, open_uri, remove_exclusion, restore, toggle, toggle_defender};
+pub(super) use defender::{defender, open_uri, restore, toggle, toggle_defender};
+pub(super) use exclusions::{add_exclusion, exclusion_back, remove_exclusion};
 pub(super) use ops::run_cli;
 pub(super) use paint::{paint_home, subtitle};
 pub(super) use rows::{on_label, rows};
@@ -236,6 +242,7 @@ pub(super) use sensors::sensor_warn;
 pub(super) use shield::{shield, shield_all};
 pub(super) use uploads::{upload_add, upload_block, upload_remove, upload_warn};
 pub(super) use status::{edge_smartscreen_on, pua_on};
+pub(super) use task_off::autorun_switch;
 
 #[cfg(test)]
 mod tests {
@@ -269,9 +276,13 @@ mod tests {
         assert_eq!(parse_op(&s(&["mp-u8", "samples", "3"])), Some(SecOp::MpU8 { prop: "SubmitSamplesConsent", value: 3 }));
         assert_eq!(parse_op(&s(&["excl-add", r"C:\Dev Folder"])), Some(SecOp::AddExclusion(r"C:\Dev Folder".into())));
         assert_eq!(parse_op(&s(&["excl-add", ""])), None);
-        assert_eq!(parse_op(&s(&["excl-rm", "bad\npath"])), None);
+        assert_eq!(parse_op(&s(&["excl-rm", "path", "bad\npath"])), None);
+        assert_eq!(parse_op(&s(&["excl-rm", "x", "a.exe"])), None);
         for bad in ["", "scribd", "scribd.com,", "*", "scribd.com,https://x.org/"] {
             assert_eq!(parse_op(&s(&["sites", bad])), None, "{bad}");
+        }
+        for bad in [["task", "x", "0"], ["task", r"\..\x", "0"], ["task", r"\x", "2"]] {
+            assert_eq!(parse_op(&s(&bad)), None, "{bad:?}");
         }
         assert_eq!(parse_op(&s(&["dns", "off"])), Some(SecOp::SecureDns("off".into())));
         assert_eq!(parse_op(&s(&["dns", "6.6.6.6"])), None);
@@ -288,13 +299,17 @@ mod tests {
             SecOp::MpBool { prop: "DisableIOAVProtection", value: false },
             SecOp::MpU8 { prop: "EnableControlledFolderAccess", value: 1 },
             SecOp::AddExclusion(r"C:\My Projects\Build\".into()),
-            SecOp::RemoveExclusion(r"C:\Temp".into()),
+            SecOp::RemoveExclusion(List::Path, r"C:\Temp".into()),
+            SecOp::RemoveExclusion(List::Process, "powershell.exe".into()),
+            SecOp::ExclusionBack(List::Extension, ".exe".into()),
             SecOp::SecureDns("quad9".into()),
             SecOp::Shield("smb", true),
             SecOp::Shield("all", false),
             SecOp::BrowserRule("Chrome|PolicyName".into()),
             SecOp::BlockSites(vec!["scribd.com".into(), "studocu.com".into()]),
             SecOp::BlockSites(vec![]),
+            SecOp::Task(r"\Vendor\Up date".into(), false),
+            SecOp::Task(r"\x".into(), true),
             SecOp::Clock(ClockOp::Auto(false)),
             SecOp::Clock(ClockOp::Sync),
             SecOp::Clock(ClockOp::Time("2026-12-26 18:05".into())),

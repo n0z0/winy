@@ -1,7 +1,7 @@
 //! Security sub-page row builders (Threats, Firewall, App & Browser, Device, History).
 
 use super::defender::{def_snapshot, read_defender, read_threats};
-use super::ops::{hvci_needs_restart, is_admin};
+use super::ops::hvci_needs_restart;
 use super::status::{
     cfa_on, edge_pua_on, edge_smartscreen_on, fw_domain, fw_private, fw_public, health, hvci_on,
     hvci_running, pua_on, smartscreen_on, tpm,
@@ -81,18 +81,7 @@ pub(crate) fn rows() -> Vec<Row> {
                 Row::Switch(t!("Контролируемый доступ к папкам", "Controlled folder access", ja: "コントロールされたフォルダー アクセス", pt: "Acesso controlado a pastas", zh: "受控文件夹访问", es: "Acceso controlado a carpetas", de: "Überwachter Ordnerzugriff", fr: "Accès contrôlé aux dossiers", tr: "Denetimli klasör erişimi", tw: "受控資料夾存取", ko: "제어된 폴더 액세스", uk: "Контрольований доступ до тек", id: "Akses folder terkontrol").into(), cfa_on, Op::Cfa),
                 Row::Item(t!("Добавить папку в исключения…", "Add folder exclusion…", ja: "除外フォルダーを追加…", pt: "Adicionar pasta às exclusões…", zh: "添加文件夹排除项…", es: "Añadir carpeta a exclusiones…", de: "Ordnerausschluss hinzufügen …", fr: "Ajouter une exclusion de dossier…", tr: "Klasör dışlaması ekle…", tw: "新增資料夾排除項目…", ko: "폴더 제외 추가…", uk: "Додати теку до виключень…", id: "Tambah folder pengecualian…").into(), String::new(), Cmd::AddExclusion),
             ];
-            match &def.exclusions {
-                Some(list) if list.is_empty() => rows.push(Row::Info(t!("Исключений нет", "No folder exclusions", ja: "除外フォルダーはありません", pt: "Sem exclusões de pasta", zh: "无文件夹排除项", es: "Sin exclusiones de carpeta", de: "Keine Ordnerausschlüsse", fr: "Aucune exclusion de dossier", tr: "Klasör dışlaması yok", tw: "沒有資料夾排除項目", ko: "폴더 제외 항목 없음", uk: "Немає виключень", id: "Tidak ada folder pengecualian").into(), String::new())),
-                Some(list) => {
-                    for p in list.iter().take(12) {
-                        rows.push(Row::Item(p.clone(), t!("Удалить", "Remove", ja: "削除", pt: "Remover", zh: "移除", es: "Quitar", de: "Entfernen", fr: "Supprimer", tr: "Kaldır", tw: "移除", ko: "제거", uk: "Видалити", id: "Hapus").into(), Cmd::RemoveExclusion(p.clone())));
-                    }
-                }
-                None if def.available && !is_admin() => {
-                    rows.push(Row::Info(t!("Список исключений", "Saved exclusions", ja: "保存済みの除外", pt: "Exclusões salvas", zh: "已保存的排除项", es: "Exclusiones guardadas", de: "Gespeicherte Ausschlüsse", fr: "Exclusions enregistrées", tr: "Kayıtlı dışlamalar", tw: "已儲存的排除項目", ko: "저장된 제외 항목", uk: "Список винятків", id: "Pengecualian tersimpan").into(), t!("Нужны права администратора", "Administrator required", ja: "管理者権限が必要です", pt: "Requer administrador", zh: "需要管理员权限", es: "Requiere administrador", de: "Administrator erforderlich", fr: "Administrateur requis", tr: "Yönetici gerekiyor", tw: "需要系統管理員權限", ko: "관리자 권한 필요", uk: "Потрібні права адміністратора", id: "Perlu administrator").into()));
-                }
-                None => {}
-            }
+            rows.extend(exclusions::rows(def.exclusions.as_ref(), def.available));
             rows.push(Row::Item(t!("Управление исключениями…", "Manage exclusions…", ja: "除外の管理…", pt: "Gerenciar exclusões…", zh: "管理排除项…", es: "Administrar exclusiones…", de: "Ausschlüsse verwalten …", fr: "Gérer les exclusions…", tr: "Dışlamaları yönet…", tw: "管理排除項目…", ko: "제외 관리…", uk: "Керування винятками…", id: "Atur pengecualian…").into(), open_win.into(), Cmd::DefenderUri("windowsdefender://exclusions/")));
             rows.push(Row::Item(t!("Защита от вымогателей…", "Ransomware protection…", ja: "ランサムウェアの防止…", pt: "Proteção contra ransomware…", zh: "勒索软件防护…", es: "Protección contra ransomware…", de: "Ransomware-Schutz …", fr: "Protection contre les rançongiciels…", tr: "Fidye yazılımı koruması…", tw: "勒索軟體防護…", ko: "랜섬웨어 방지…", uk: "Захист від програм-вимагачів…", id: "Perlindungan ransomware…").into(), open_win.into(), Cmd::DefenderUri("windowsdefender://ransomwareprotection/")));
             rows

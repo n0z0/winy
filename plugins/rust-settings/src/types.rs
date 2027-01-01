@@ -154,7 +154,7 @@ pub(crate) enum Cmd {
     WinyRestart(&'static str),
     WinyRestartAll,
     SyncTime, WinLanguages, NotifyApp(String), RemoveKeyboard(String), // see clock/ and notify.rs
-    Notice(u64, bool), NoticeFile(String), NoticeAsk(Option<u64>), NoticeSave, NoticesClear, Contact(String, bool), ContactsOpen, ContactsClear, LendAdd(String), LendRemove(String), LendPick, LendOff, OfficeSite(String), AutorunManage, AutorunAll, // Task Manager's Startup page; shows or hides Windows' own
+    Notice(u64, bool), NoticeFile(String), NoticeAsk(Option<u64>), NoticeSave, NoticesClear, Contact(String, bool), ContactsOpen, ContactsClear, LendAdd(String), LendRemove(String), LendPick, LendOff, OfficeSite(String), AutorunManage, AutorunAll, AutorunSwitch(String, bool), // Task Manager's Startup page; shows or hides Windows' own
     WinyOpen, // the window that adds and removes components
     /// The uninstall command and the program's icon (file, index).
     Uninstall(String, Option<(String, i32)>),
@@ -201,7 +201,7 @@ pub(crate) enum Cmd {
     /// Removes this browser policy after a second click ("restore" puts the removed ones back).
     BrowserRule(String),
     /// Removes a Defender path exclusion after a second click.
-    RemoveExclusion(String),
+    RemoveExclusion(winy_common::exclusions::List, String), ExclusionBack(winy_common::exclusions::List, String),
     UploadSite(String), // takes a site off the upload guard after a second click
 }
 

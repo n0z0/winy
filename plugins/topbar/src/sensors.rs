@@ -112,7 +112,7 @@ unsafe fn notice(bar: HWND) {
         return;
     }
     let first = FIRST.lock().unwrap().clone();
-    if first.is_empty() || quiet::on() {
+    if first.is_empty() {
         return;
     }
     let head = t!("Первое использование", "Used for the first time", ja: "初めて使用されました", pt: "Usado pela primeira vez", zh: "首次使用", es: "Usado por primera vez", de: "Zum ersten Mal benutzt", fr: "Première utilisation", tr: "İlk kez kullanıldı", tw: "首次使用", ko: "처음 사용됨", uk: "Перше використання", id: "Dipakai untuk pertama kali");

@@ -1,16 +1,19 @@
 //! Everything that starts without the user: Run and RunOnce keys, Startup folders, the sign-in programs of Windows itself,
-//! services and scheduled tasks. Windows' and Winy's own are listed like any other. Reading only; nothing is changed here.
+//! services and scheduled tasks. Windows' and Winy's own are listed like any other. Nothing is changed here, except by `set_task`.
 //! Limits the Settings page tells: drivers, browser add-ons and what hides from Windows are not in the list, and without
 //! admin rights Windows leaves out some tasks.
 use crate::known;
 
 mod command;
+pub mod mismatch;
 mod sources;
+mod start;
 mod tasks;
 
 pub use command::{resolve, runs_something_else};
-pub use sources::{folders, plain, run_keys};
-pub use tasks::tasks;
+pub use sources::{folders, guarded, plain, run_keys};
+pub use start::Start;
+pub use tasks::{State, set_task, task, task_parts, task_state, tasks};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Source {
@@ -36,13 +39,25 @@ pub struct Entry {
     pub file: String,
     /// When a task last ran, in local time; empty when unknown.
     pub last: String,
+    pub start: Start,
 }
 
-/// How an entry is remembered. Numbers and ids in braces do not count: updaters and per-user tasks change them all the time.
+impl Entry {
+    /// For a notice: the source, and for a task how often and with which rights.
+    pub fn how(&self) -> String {
+        self.start.code(&format!("{:?}", self.source))
+    }
+}
+
+/// How an entry is remembered.
 fn id(e: &Entry) -> String {
-    let mut out = format!("{:?}|", e.source);
-    let mut braces = false;
-    for c in format!("{}|{}", e.name, e.command).to_lowercase().chars() {
+    format!("{:?}|{}", e.source, fold(&format!("{}|{}", e.name, e.command)))
+}
+
+/// Numbers and ids in braces do not count: updaters and per-user tasks change them all the time.
+fn fold(s: &str) -> String {
+    let (mut out, mut braces) = (String::new(), false);
+    for c in s.to_lowercase().chars() {
         match c {
             '{' => braces = true,
             '}' if braces => {
@@ -90,7 +105,7 @@ mod tests {
     use super::*;
 
     fn e(source: Source, name: &str, command: &str) -> Entry {
-        Entry { source, name: name.into(), command: command.into(), file: String::new(), last: String::new() }
+        Entry { source, name: name.into(), command: command.into(), file: String::new(), last: String::new(), start: Start::default() }
     }
 
     #[test]
@@ -104,5 +119,7 @@ mod tests {
         assert_ne!(id(&e(Source::Run, "a", "cmd /c x")), id(&e(Source::Run, "a", "cmd /c y")));
         assert_ne!(id(&e(Source::Run, "a", "x")), id(&e(Source::Once, "a", "x")));
         assert!(!id(&e(Source::Run, "a\nb", "x")).contains('\n'), "one line each");
+        // the lists on the PCs hold these lines: another spelling would tell everything again
+        assert_eq!(id(&e(Source::Timed, r"\Up{A-1}", r"C:\V1.20\up.exe /x 3")), r"Timed|\up*|c:\v#.#\up.exe /x #");
     }
 }

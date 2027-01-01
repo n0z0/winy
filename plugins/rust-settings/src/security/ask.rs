@@ -125,8 +125,9 @@ fn secrets(s: &str) -> String {
 /// One of the list, whole. `hash`: the SHA-256 of its file, by which others know it.
 fn entry(n: &Notice, hide: &Hide, hash: Option<String>) -> String {
     let start = how(&n.how).map_or(String::new(), |h| format!(" ({h})"));
-    let mut out = vec![format!("{}  {}{start}", n.when, what(n.kind)), format!("  {}", hide.text(&n.name))];
-    if n.kind != Kind::Upload {
+    let name = if n.kind == Kind::Exclusion { exclusions::of_notice(n) } else { n.name.clone() };
+    let mut out = vec![format!("{}  {}{start}", n.when, what(n.kind)), format!("  {}", hide.text(&name))];
+    if !matches!(n.kind, Kind::Upload | Kind::Exclusion) {
         let mut line = |label: &str, text: &str| if !text.is_empty() { out.push(format!("  {label}: {text}")) };
         line(made_by(), &by(&n.by).0);
         line(file_label(), &hide.text(&n.file));

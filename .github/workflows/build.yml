@@ -86,6 +86,8 @@ jobs:
           - { name: what the marks on the bar say, run: scripts\test-hover.ps1 }
           - { name: updating with one click on the bar, run: scripts\test-update-mark.ps1 }
           - { name: asking an AI about what Winy noticed, run: scripts\test-ask.ps1 }
+          - { name: a PC with a miner, run: scripts\test-miner.ps1 }
+          - { name: a PC with a miner in Windows 11, run: scripts\test-miner.ps1, os: windows-11-arm }
           - { name: finding the office folder, run: scripts\test-office-folder.ps1 }
           - { name: the extension for Edge and Chrome, run: scripts\test-extension.ps1 }
           - { name: removing Edge, run: scripts\test-edge.ps1 }

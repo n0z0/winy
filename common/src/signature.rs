@@ -12,7 +12,10 @@ pub enum Trust {
     /// Valid; the signer's name.
     Signed(String),
     Unsigned,
-    /// Signed, but the file was changed afterwards or the signer is not trusted.
+    /// Signed, but not for what the file holds now: it was changed afterwards, or the signature was copied from another program.
+    /// PowerShell calls this HashMismatch.
+    Mismatch,
+    /// Signed, but Windows does not trust the signature: unknown signer, expired, malformed.
     Invalid,
     Missing,
     /// No right to read it.
@@ -24,6 +27,7 @@ impl Trust {
         match self {
             Trust::Signed(name) => name.clone(),
             Trust::Unsigned => t!("Без подписи", "Not signed", ja: "署名なし", pt: "Sem assinatura", zh: "未签名", es: "Sin firma", de: "Nicht signiert", fr: "Non signé", tr: "İmzasız", tw: "未簽署", ko: "서명 없음", uk: "Без підпису", id: "Tidak ditandatangani").into(),
+            Trust::Mismatch => t!("Подпись не подходит к файлу", "The signature does not match the file", ja: "署名がファイルと一致しません", pt: "A assinatura não corresponde ao arquivo", zh: "签名与文件不符", es: "La firma no corresponde al archivo", de: "Signatur passt nicht zur Datei", fr: "La signature ne correspond pas au fichier", tr: "İmza dosyayla eşleşmiyor", tw: "簽章與檔案不符", ko: "서명이 파일과 맞지 않음", uk: "Підпис не відповідає файлу", id: "Tanda tangannya tidak cocok dengan berkasnya").into(),
             Trust::Invalid => t!("Подпись неверна", "The signature is not valid", ja: "署名が無効です", pt: "Assinatura inválida", zh: "签名无效", es: "Firma no válida", de: "Signatur ungültig", fr: "Signature non valide", tr: "İmza geçersiz", tw: "簽章無效", ko: "서명이 잘못됨", uk: "Підпис недійсний", id: "Tanda tangannya tidak sah").into(),
             Trust::Missing => t!("Файла нет", "The file is gone", ja: "ファイルがありません", pt: "O arquivo não existe", zh: "文件不存在", es: "El archivo no existe", de: "Datei fehlt", fr: "Le fichier n’existe plus", tr: "Dosya yok", tw: "檔案不存在", ko: "파일 없음", uk: "Файлу немає", id: "Berkasnya sudah tidak ada").into(),
             Trust::Unknown => t!("Проверить не удалось", "Could not be checked", ja: "確認できませんでした", pt: "Não foi possível verificar", zh: "无法检查", es: "No se pudo comprobar", de: "Nicht prüfbar", fr: "Vérification impossible", tr: "Denetlenemedi", tw: "無法檢查", ko: "확인할 수 없음", uk: "Не вдалося перевірити", id: "Tidak bisa diperiksa").into(),
@@ -35,6 +39,7 @@ impl Trust {
         match self {
             Trust::Signed(name) => format!("+{name}"),
             Trust::Unsigned => "unsigned".into(),
+            Trust::Mismatch => "mismatch".into(),
             Trust::Invalid => "invalid".into(),
             Trust::Missing => "missing".into(),
             Trust::Unknown => "unknown".into(),
@@ -44,6 +49,7 @@ impl Trust {
     pub fn from_code(code: &str) -> Trust {
         match code {
             "unsigned" => Trust::Unsigned,
+            "mismatch" => Trust::Mismatch,
             "invalid" => Trust::Invalid,
             "missing" => Trust::Missing,
             _ => code.strip_prefix('+').map_or(Trust::Unknown, |n| Trust::Signed(n.into())),
@@ -54,6 +60,18 @@ impl Trust {
 const NO_SIGNATURE: u32 = 0x800B_0100;
 const NO_FORMAT: u32 = 0x800B_0003;
 const NO_PROVIDER: u32 = 0x800B_0001;
+const BAD_DIGEST: u32 = 0x8009_6010;
+const BAD_MESSAGE: u32 = 0x8009_200D;
+
+/// What an answer of WinVerifyTrust means. 0x80096011 (malformed) is no mismatch: untouched files get that too.
+fn trust(rc: u32, name: String) -> Trust {
+    match rc {
+        0 => Trust::Signed(name),
+        NO_SIGNATURE | NO_FORMAT | NO_PROVIDER => Trust::Unsigned,
+        BAD_DIGEST | BAD_MESSAGE => Trust::Mismatch,
+        _ => Trust::Invalid,
+    }
+}
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
@@ -136,6 +154,24 @@ unsafe fn catalog(file: &std::fs::File, path: &[u16], algorithm: &str) -> Option
     }
 }
 
+/// The signature inside the file.
+fn embedded(path: &[u16]) -> Trust {
+    let mut info = WINTRUST_FILE_INFO { cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32, pcwszFilePath: path.as_ptr(), hFile: null_mut(), pgKnownSubject: null_mut() };
+    let mut data = WINTRUST_DATA { dwUnionChoice: WTD_CHOICE_FILE, ..Default::default() };
+    data.Anonymous.pFile = &mut info;
+    let (rc, name) = unsafe { verify(&mut data) };
+    trust(rc, name)
+}
+
+/// What Windows' catalogs say about the file as it is now.
+fn listed(file: &std::fs::File, path: &[u16]) -> Option<Trust> {
+    let (rc, name) = ["SHA256", "SHA1"].into_iter().find_map(|a| unsafe { catalog(file, path, a) })?;
+    Some(match trust(rc, name) {
+        Trust::Mismatch => Trust::Invalid, // it was found by its hash: what is broken is the catalog
+        t => t,
+    })
+}
+
 /// Reads the whole file: call it in a background thread.
 pub fn check(path: &str) -> Trust {
     let file = match std::fs::File::open(path) {
@@ -144,23 +180,19 @@ pub fn check(path: &str) -> Trust {
         Err(_) => return Trust::Unknown,
     };
     let w = wide(path);
-    let mut info = WINTRUST_FILE_INFO { cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32, pcwszFilePath: w.as_ptr(), hFile: null_mut(), pgKnownSubject: null_mut() };
-    let mut data = WINTRUST_DATA { dwUnionChoice: WTD_CHOICE_FILE, ..Default::default() };
-    data.Anonymous.pFile = &mut info;
-    let (mut rc, mut name) = unsafe { verify(&mut data) };
-    if matches!(rc, NO_SIGNATURE | NO_FORMAT | NO_PROVIDER) {
-        for algorithm in ["SHA256", "SHA1"] {
-            if let Some(found) = unsafe { catalog(&file, &w, algorithm) } {
-                (rc, name) = found;
-                break;
-            }
-        }
+    match embedded(&w) {
+        Trust::Unsigned => listed(&file, &w).unwrap_or(Trust::Unsigned),
+        Trust::Mismatch => listed(&file, &w).filter(|t| matches!(t, Trust::Signed(_))).unwrap_or(Trust::Mismatch),
+        t => t,
     }
-    match rc {
-        0 => Trust::Signed(name),
-        NO_SIGNATURE | NO_FORMAT | NO_PROVIDER => Trust::Unsigned,
-        _ => Trust::Invalid,
-    }
+}
+
+/// Whether the signature inside a file does not fit it; None: it cannot be read. Cheaper than `check`: no catalog is asked about
+/// a file without a signature.
+pub fn mismatch(path: &str) -> Option<bool> {
+    let file = std::fs::File::open(path).ok()?;
+    let w = wide(path);
+    Some(embedded(&w) == Trust::Mismatch && !matches!(listed(&file, &w), Some(Trust::Signed(_))))
 }
 
 #[cfg(test)]
@@ -180,8 +212,64 @@ mod tests {
 
     #[test]
     fn a_code_reads_back_as_the_same() {
-        for t in [Trust::Signed("NVIDIA Corporation".into()), Trust::Unsigned, Trust::Invalid, Trust::Missing, Trust::Unknown] {
+        for t in [Trust::Signed("NVIDIA Corporation".into()), Trust::Unsigned, Trust::Mismatch, Trust::Invalid, Trust::Missing, Trust::Unknown] {
             assert_eq!(Trust::from_code(&t.code()), t);
         }
+    }
+
+    #[test]
+    fn only_a_file_that_is_not_the_signed_one_is_a_mismatch() {
+        for rc in [0x8009_6010, 0x8009_200D] {
+            assert_eq!(trust(rc, String::new()), Trust::Mismatch);
+        }
+        for rc in [0x8009_6011, 0x800B_0109, 0x800B_0101, 0x8009_6005] {
+            assert_eq!(trust(rc, String::new()), Trust::Invalid, "{rc:x}: malformed, unknown maker, expired");
+        }
+        for rc in [NO_SIGNATURE, NO_FORMAT, NO_PROVIDER] {
+            assert_eq!(trust(rc, String::new()), Trust::Unsigned);
+        }
+    }
+
+    /// Where the header of a program says where its certificates are, and what it says: (place, start, length).
+    fn certificates(pe: &[u8]) -> (usize, usize, usize) {
+        let n = |i: usize| u32::from_le_bytes(pe[i..i + 4].try_into().unwrap()) as usize;
+        let optional = n(0x3c) + 24;
+        let at = optional + if pe[optional..optional + 2] == [0x0b, 0x02] { 112 } else { 96 } + 4 * 8;
+        (at, n(at), n(at + 4))
+    }
+
+    #[test]
+    fn a_changed_file_and_a_copied_certificate_are_found() {
+        let win = std::env::var("SystemRoot").unwrap();
+        let inside = [r"explorer.exe", r"System32\ntdll.dll", r"System32\kernel32.dll", r"System32\winload.exe"].map(|f| format!(r"{win}\{f}"));
+        let Some(signed) = inside.iter().filter_map(|f| std::fs::read(f).ok()).find(|b| certificates(b).2 > 0) else { panic!("no file with a signature inside") };
+        let dir = std::env::temp_dir().join(format!("winy-signature-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ask = |name: &str, bytes: &[u8]| {
+            let p = dir.join(name);
+            std::fs::write(&p, bytes).unwrap();
+            let p = p.to_string_lossy().into_owned();
+            (check(&p), mismatch(&p))
+        };
+        let (_, from, size) = certificates(&signed);
+        assert!(matches!(ask("same.exe", &signed), (Trust::Signed(_), Some(false))));
+        let mut changed = signed.clone();
+        changed[0x50] ^= 1; // the text "This program cannot be run in DOS mode"
+        assert_eq!(ask("changed.exe", &changed), (Trust::Mismatch, Some(true)));
+        // the certificates of that file on a program that has none: the trick of malware
+        let mut own = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+        let (at, ..) = certificates(&own);
+        own.resize(own.len().next_multiple_of(8), 0);
+        let end = own.len() as u32;
+        own[at..at + 4].copy_from_slice(&end.to_le_bytes());
+        own[at + 4..at + 8].copy_from_slice(&(size as u32).to_le_bytes());
+        own.extend(&signed[from..from + size]);
+        assert_eq!(ask("copied.exe", &own), (Trust::Mismatch, Some(true)));
+        let mut cmd = std::fs::read(format!(r"{win}\System32\cmd.exe")).unwrap();
+        cmd[0x50] ^= 1;
+        if certificates(&cmd).2 == 0 {
+            assert_eq!(ask("cmd.exe", &cmd), (Trust::Unsigned, Some(false)), "signed in a catalog: changed, it is only without a signature");
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

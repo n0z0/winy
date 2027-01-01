@@ -89,6 +89,19 @@ mod tests {
     use std::{env, fs, io, path::Path};
     use winy_common::tweaks::{TELEMETRY_TASKS, bg_regs, mem_regs, ntfs_regs, vbs_regs};
 
+    /// The bar warns about exclusions that hide too much (`winy_common::exclusions`): never about the ones made here.
+    #[test]
+    fn our_own_exclusions_are_not_dangerous() {
+        use winy_common::exclusions::{List, Places, risk};
+        let at = Places::here();
+        for p in DEF_PROCS {
+            assert_eq!(risk(List::Process, p, &at), None, "{p}");
+        }
+        for p in defender_paths() {
+            assert_eq!(risk(List::Path, &p, &at), None, "{p}");
+        }
+    }
+
     #[test]
     fn undo_treats_only_a_missing_journal_as_success() {
         let path = Path::new("undo.txt");

@@ -8,6 +8,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{HWND_BROADCAST, PostMessageW, 
 pub enum Kind {
     /// Now starts by itself.
     Autorun,
+    /// Starts by itself, and its signature does not match the file.
+    Mismatch,
+    /// Microsoft Defender leaves it out, see `exclusions`.
+    Exclusion,
     /// Used for the first time.
     Camera,
     Mic,
@@ -17,7 +21,7 @@ pub enum Kind {
     Usage,
 }
 
-const KINDS: [(Kind, &str); 5] = [(Kind::Usage, "usage"), (Kind::Autorun, "autorun"), (Kind::Camera, "camera"), (Kind::Mic, "mic"), (Kind::Upload, "upload")];
+const KINDS: [(Kind, &str); 7] = [(Kind::Usage, "usage"), (Kind::Autorun, "autorun"), (Kind::Mismatch, "mismatch"), (Kind::Exclusion, "exclusion"), (Kind::Camera, "camera"), (Kind::Mic, "mic"), (Kind::Upload, "upload")];
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Notice {

@@ -196,7 +196,7 @@ pub(super) fn wmi_set_mp_u8(prop: &str, value: u8) -> bool {
     wmi_exec_mp("Set", prop, v)
 }
 
-pub(super) fn wmi_mp_exclusion(add: bool, path: &str) -> bool {
+pub(super) fn wmi_mp_exclusion(add: bool, property: &str, value: &str) -> bool {
     use windows::{
         Win32::System::{
             Ole::{SafeArrayCreateVector, SafeArrayPutElement},
@@ -209,7 +209,7 @@ pub(super) fn wmi_mp_exclusion(add: bool, path: &str) -> bool {
         if sa.is_null() {
             return false;
         }
-        let b = BSTR::from(path);
+        let b = BSTR::from(value);
         let raw = b.into_raw();
         let idx = 0i32;
         let put = SafeArrayPutElement(sa, &idx, raw as *const c_void);
@@ -222,7 +222,7 @@ pub(super) fn wmi_mp_exclusion(add: bool, path: &str) -> bool {
         let inner = &mut *v.Anonymous.Anonymous;
         inner.vt = VT_ARRAY | VT_BSTR;
         inner.Anonymous.parray = sa; // VARIANT::drop calls VariantClear, freeing the SAFEARRAY
-        wmi_exec_mp(if add { "Add" } else { "Remove" }, "ExclusionPath", v)
+        wmi_exec_mp(if add { "Add" } else { "Remove" }, property, v)
     }
 }
 

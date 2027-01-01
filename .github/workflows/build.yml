@@ -104,6 +104,8 @@ jobs:
           - { name: removing Edge, run: scripts\test-edge.ps1 }
           - { name: removing Edge from Windows 11, run: scripts\test-edge.ps1 -Returned, os: windows-11-arm }
           - { name: unpacking an archive with one click, run: scripts\test-unzip.ps1 }
+          - { name: run as administrator, run: scripts\test-admin.ps1 }
+          - { name: run as administrator in Windows 11, run: scripts\test-admin.ps1, os: windows-11-arm }
           - { name: a menu that stays open, run: scripts\test-menu.ps1 }
           - { name: a menu that stays open in Windows 11, run: scripts\test-menu.ps1, os: windows-11-arm }
           - { name: folders as tabs, run: scripts\test-tabs.ps1 }

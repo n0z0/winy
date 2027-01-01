@@ -44,3 +44,23 @@ impl AdminVerb {
         let _ = unsafe { self.menu.InvokeCommand(&info) };
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// On a real Windows 11 (scripts/test-live.ps1). Starts nothing.
+    #[test]
+    #[ignore]
+    fn live_which_apps_offer_it() {
+        use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let (mut yes, mut no) = (vec![], vec![]);
+        for (name, id) in crate::apps::apps_folder() {
+            let row = format!("{}{id}", crate::apps::ROW_PREFIX);
+            if super::AdminVerb::of(&row).is_some() { &mut yes } else { &mut no }.push(format!("{name} [{id}]"));
+        }
+        println!("{} offer it: {} || {} do not: {}", yes.len(), yes.join(", "), no.len(), no.join(", "));
+        assert!(!yes.is_empty() && !no.is_empty());
+        assert!(!no.iter().any(|a| a.contains("Microsoft.WindowsTerminal_")), "the terminal");
+        assert!(!yes.iter().any(|a| a.contains("Microsoft.WindowsCalculator_")), "the calculator has no such start");
+    }
+}

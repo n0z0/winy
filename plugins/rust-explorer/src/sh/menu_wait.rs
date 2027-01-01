@@ -73,8 +73,17 @@ fn wait_while(done_ev: HANDLE, menu: &Wanted, at: (i32, i32), timeout_ms: u64, i
     let started = std::time::Instant::now();
     let near = crate::ui::sc(8);
     let mut again = false; // the button of a repeated click is still down
+    let mut behind: Option<std::time::Instant> = None; // since when another program has been in front of the open menu
     loop {
         let shown = menu.state.load(Acquire) == SHOWN;
+        // Another program came to the front while the menu was built. Windows closes a menu only when its own window was in front, and
+        // this one could not get there: it would stay over the other program, deaf to Escape, and hold up this window.
+        if !shown || in_front() != Some(false) {
+            behind = None;
+        } else if behind.get_or_insert_with(std::time::Instant::now).elapsed().as_millis() >= 150 {
+            menu.end();
+            behind = None;
+        }
         let wait_ms = if shown {
             100u32
         } else {
@@ -135,7 +144,7 @@ fn wait_while(done_ev: HANDLE, menu: &Wanted, at: (i32, i32), timeout_ms: u64, i
 mod tests {
     use super::*;
     use std::{sync::{Arc, Barrier}, time::{Duration, Instant}};
-    use windows_sys::Win32::{Foundation::CloseHandle, System::Threading::CreateEventW};
+    use windows_sys::Win32::{Foundation::CloseHandle, System::Threading::{CreateEventW, SetEvent}};
 
     fn event() -> HANDLE { unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) } }
 
@@ -190,6 +199,28 @@ mod tests {
     fn queued(m: u32) -> bool {
         let mut msg: MSG = unsafe { std::mem::zeroed() };
         unsafe { PeekMessageW(&mut msg, std::ptr::null_mut(), m, m, PM_NOREMOVE) != 0 }
+    }
+
+    #[test]
+    fn an_open_menu_ends_when_another_program_stays_in_front() {
+        let ends = |front: fn(u32) -> Option<bool>| unsafe {
+            let (ev, (h, at), menu, asked) = (event(), clicked(), Wanted::default(), std::cell::Cell::new(0));
+            let mut msg: MSG = std::mem::zeroed();
+            while PeekMessageW(&mut msg, h, 0, 0, PM_REMOVE) != 0 {} // the click that opened it
+            assert!(menu.show(h as isize));
+            std::thread::scope(|s| {
+                let ev = ev as usize;
+                s.spawn(move || { std::thread::sleep(Duration::from_millis(900)); SetEvent(ev as _) });
+                let front = || { asked.set(asked.get() + 1); front(asked.get()) };
+                assert_eq!(wait_while(ev as _, &menu, at, 60, front), Waited::Answered);
+            });
+            let ended = queued(WM_CANCELMODE);
+            DestroyWindow(h);
+            CloseHandle(ev);
+            ended
+        };
+        assert!(ends(|_| Some(false)) && ends(|n| Some(n < 3)));
+        assert!(!ends(|_| Some(true)) && !ends(|_| None) && !ends(|n| Some(n != 3)), "only for a moment");
     }
 
     #[test]

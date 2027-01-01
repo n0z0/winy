@@ -1,6 +1,6 @@
 //! What Microsoft Defender does not check: the lists on the page "Virus & threat protection", and the dangerous ones that the bar
 //! noticed (`common::exclusions`). Taken out with administrator rights, and put back from there too.
-use super::{defender::blocked_text, ops::{dispatch_op, is_admin, valid_exclusion}, wmi::{wmi_mp_exclusion, wmi_str_list}, *};
+use super::{defender::blocked_text, ops::{dispatch_op, is_admin, valid_exclusion}, wmi::{soon, wmi_mp_exclusion, wmi_str_list}, *};
 use windows::Win32::System::Wmi::IWbemClassObject;
 use winy_common::{exclusions::{self, List, Places, TAKEN, risk}, notices::{self, Notice}, reg};
 
@@ -23,10 +23,19 @@ fn name(list: List, value: &str) -> String {
     format!("{}|{value}", list.code())
 }
 
+/// As administrator: what Defender's own list has.
+fn listed(list: List, value: &str) -> Option<exclusions::Entry> {
+    exclusions::local().into_iter().find(|e| e.list == list && e.value.eq_ignore_ascii_case(value))
+}
+
+fn leave_out(list: List, value: &str) -> bool {
+    wmi_mp_exclusion(true, list.property(), value) && soon(|| listed(list, value).is_some())
+}
+
 /// As administrator. What is taken out is kept first, so that it can be put back. One that somebody took out already is fine too, and
 /// is not ours to put back.
 pub(super) fn take_out(list: List, value: &str) -> bool {
-    let there = || exclusions::local().into_iter().find(|e| e.list == list && e.value.eq_ignore_ascii_case(value));
+    let there = || listed(list, value);
     if exclusions::readable() {
         match there() {
             None => return true,
@@ -38,7 +47,7 @@ pub(super) fn take_out(list: List, value: &str) -> bool {
     if !reg::set_text(TAKEN, &name, &notices::now_ms().to_string()) {
         return false;
     }
-    let ok = wmi_mp_exclusion(false, list.property(), value) && there().is_none();
+    let ok = wmi_mp_exclusion(false, list.property(), value) && exclusions::readable() && soon(|| there().is_none());
     if !ok {
         reg::delete_value(TAKEN, &name);
     }
@@ -48,7 +57,7 @@ pub(super) fn take_out(list: List, value: &str) -> bool {
 /// Only what Winy took out.
 pub(super) fn put_back(list: List, value: &str) -> bool {
     let name = name(list, value);
-    let ok = reg::exists(TAKEN, Some(&name)) && wmi_mp_exclusion(true, list.property(), value) && reg::delete_value(TAKEN, &name);
+    let ok = reg::exists(TAKEN, Some(&name)) && leave_out(list, value) && reg::delete_value(TAKEN, &name);
     reg::delete_empty_key(TAKEN);
     ok
 }
@@ -59,7 +68,7 @@ fn fine(path: &str) -> bool {
 }
 
 pub(super) fn add(path: &str) -> bool {
-    fine(path) && wmi_mp_exclusion(true, List::Path.property(), path)
+    fine(path) && leave_out(List::Path, path)
 }
 
 pub(crate) fn add_exclusion(path: String) {

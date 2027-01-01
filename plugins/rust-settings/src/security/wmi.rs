@@ -144,7 +144,27 @@ pub(super) fn wmi_str_list(o: &windows::Win32::System::Wmi::IWbemClassObject, pr
     }
 }
 
-pub(super) fn wmi_exec_mp(method: &str, prop: &str, val: windows::Win32::System::Variant::VARIANT) -> bool {
+/// Whether a method that gave `o` back says no. No number at all is no answer: Defender leaves it out even when it did what it was asked.
+fn refused(o: &windows::Win32::System::Wmi::IWbemClassObject) -> bool {
+    use windows::Win32::System::Variant::{VARIANT, VARIANT_NOVALUEPROP, VT_EMPTY, VT_I8, VT_NULL, VariantChangeType};
+    let Some(v) = wmi_get(o, "ReturnValue").filter(|v| !matches!(v.vt(), VT_EMPTY | VT_NULL)) else { return false };
+    let mut n = VARIANT::default();
+    unsafe { VariantChangeType(&mut n, &v, VARIANT_NOVALUEPROP, VT_I8).is_err() || n.Anonymous.Anonymous.Anonymous.llVal != 0 }
+}
+
+/// Whether it is so within two seconds.
+pub(super) fn soon(is: impl Fn() -> bool) -> bool {
+    (0..20).any(|i| {
+        if i > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        is()
+    })
+}
+
+/// False: it was refused. True only says that it was not, since Tamper Protection or a policy can refuse without a word: whoever
+/// calls this has to look at what is there afterwards.
+fn wmi_exec_mp(method: &str, prop: &str, val: windows::Win32::System::Variant::VARIANT) -> bool {
     use windows::{
         Win32::System::Wmi::IWbemClassObject,
         core::{BSTR, HSTRING},
@@ -169,9 +189,13 @@ pub(super) fn wmi_exec_mp(method: &str, prop: &str, val: windows::Win32::System:
         if svc.ExecMethod(&BSTR::from("MSFT_MpPreference"), &BSTR::from(method), Default::default(), None, &in_inst, Some(&mut out), None).is_err() {
             return false;
         }
-        // Defender returns S_OK on COM even when Tamper Protection or policy refuses the change: check ReturnValue.
-        out.is_some_and(|o| wmi_u8(&o, "ReturnValue") == Some(0))
+        !out.is_some_and(|o| refused(&o))
     }
+}
+
+/// What Defender has for this setting now.
+fn mp_now(prop: &str) -> Option<windows::Win32::System::Wmi::IWbemClassObject> {
+    wmi_first(&wmi_connect_ns(DEFENDER_NS)?, &format!("SELECT {prop} FROM MSFT_MpPreference"))
 }
 
 pub(super) fn wmi_set_mp_bool(prop: &str, value: bool) -> bool {
@@ -182,7 +206,7 @@ pub(super) fn wmi_set_mp_bool(prop: &str, value: bool) -> bool {
         inner.vt = VT_BOOL;
         inner.Anonymous.boolVal = value.into();
     }
-    wmi_exec_mp("Set", prop, v)
+    wmi_exec_mp("Set", prop, v) && soon(|| mp_now(prop).and_then(|o| wmi_bool(&o, prop)) == Some(value))
 }
 
 pub(super) fn wmi_set_mp_u8(prop: &str, value: u8) -> bool {
@@ -193,9 +217,10 @@ pub(super) fn wmi_set_mp_u8(prop: &str, value: u8) -> bool {
         inner.vt = VT_UI1;
         inner.Anonymous.bVal = value;
     }
-    wmi_exec_mp("Set", prop, v)
+    wmi_exec_mp("Set", prop, v) && soon(|| mp_now(prop).and_then(|o| wmi_u8(&o, prop)) == Some(value))
 }
 
+/// As `wmi_exec_mp`: the lists themselves say whether it was done.
 pub(super) fn wmi_mp_exclusion(add: bool, property: &str, value: &str) -> bool {
     use windows::{
         Win32::System::{

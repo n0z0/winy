@@ -31,7 +31,9 @@ public static class M {
 Add-Type -AssemblyName System.Windows.Forms
 $null = [M]::SetProcessDPIAware()
 function Until($seconds, $what) { $t = [Diagnostics.Stopwatch]::StartNew(); while (-not (& $what) -and $t.Elapsed.TotalSeconds -lt $seconds) { Start-Sleep -Milliseconds 250 }; [bool](& $what) }
-if ([M]::Title([M]::GetForegroundWindow()) -eq 'Microsoft account') { Stop-Process -Id ([M]::Owner([M]::GetForegroundWindow())) -Force -ErrorAction SilentlyContinue }
+# a new Windows 11 asks for an account or for privacy settings at any time, in a window over everything
+function Clear-Front { foreach ($i in 1..3) { if ([M]::Title([M]::GetForegroundWindow()) -ne 'Microsoft account') { return }; Stop-Process -Id ([M]::Owner([M]::GetForegroundWindow())) -Force -ErrorAction SilentlyContinue; Start-Sleep 2 } }
+Clear-Front
 
 Write-Host '== the PC of the report'
 # where.exe, which has no signature inside, with the certificates of PowerShell and one letter of its text changed: Windows knows the
@@ -102,6 +104,7 @@ function Kept($path) { $null -ne (Get-Item $off -ErrorAction SilentlyContinue) -
 # the page with that notice alone has 15 lines of 52 pixels: copy, save, the day, the program, what and how, who, two lines why, the
 # file, show it, switch off (the 11th), copy, a gap, "Clear the list" and a remark
 [IO.File]::WriteAllText($list, (($odds[0] -join "`t") + "`n"))
+Clear-Front
 $p = Start-Process $settings 'winy-notices' -PassThru
 $null = Until 20 { $p.Refresh(); $p.MainWindowHandle -ne 0 }; $w = $p.MainWindowHandle; $null = [M]::SetForegroundWindow($w); Start-Sleep 3
 $r = New-Object M+R; $null = [M]::GetWindowRect($w, [ref]$r); $x = [int]($r.l + ($r.r - $r.l) * 0.6)
@@ -140,6 +143,10 @@ Write-Host '== Defender checks it again'
 function Out-Of($name) { @((Get-MpPreference).ExclusionProcess) -contains $name }
 Check ((Sec 'excl-rm', 'process', 'powershell.exe') -eq 0 -and -not (Out-Of 'powershell.exe')) 'powershell.exe is checked again'
 Check ((Sec 'excl-add', 'C:\') -eq 1 -and (Sec 'excl-add', 'C:\Users') -eq 1 -and (Sec 'excl-add', 'C:\*\*\AppData') -eq 1) 'a whole drive and all profiles cannot be left out'
+$folder = 'C:\winy-test-folder'; Check ((Sec 'excl-add', $folder) -eq 0 -and @((Get-MpPreference).ExclusionPath) -contains $folder) 'an ordinary folder can'
+Check ((Sec 'excl-rm', 'path', $folder) -eq 0 -and @((Get-MpPreference).ExclusionPath) -notcontains $folder) 'and is checked again'
+foreach ($v in 1, 0) { Check ((Sec 'mp-u8', 'pua', "$v") -eq 0 -and (Get-MpPreference).PUAProtection -eq $v) "unwanted programs are blocked: $v" }
+foreach ($v in $true, $false) { Check ((Sec 'mp-bool', 'script', "$([int]$v)") -eq 0 -and (Get-MpPreference).DisableScriptScanning -eq $v) "scripts are not checked: $v" }
 Check ((Sec 'excl-rm', 'process', 'cmd.exe') -eq 0) 'one that is not there any more is fine'
 Check ((Sec 'excl-back', 'process', 'cmd.exe') -eq 1 -and -not (Out-Of 'cmd.exe')) 'only what Winy took out is put back'
 if ($guards) {

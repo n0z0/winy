@@ -226,13 +226,15 @@ mod tests {
     #[ignore = "run by a_changed_environment_leads_nowhere"]
     fn a_changed_environment_child() {
         let now = || NAMES.map(|n| std::env::var(n).unwrap());
-        assert_eq!(now(), [r"C:\elsewhere"; 5]);
+        let given = now();
+        // Windows itself puts the two of Program Files right when it starts a program
+        assert!([0, 1, 4].iter().all(|&i| given[i] == r"C:\elsewhere"), "{given:?}");
         super::true_folders();
         if super::super::elevated() {
             assert_eq!(now(), [super::windows_dir(), format!(r"{}\cmd.exe", super::system32_dir()), super::program_files_dir(), format!(r"{}\Common Files", super::program_files_dir()), super::program_data_dir()]);
             assert!(now().iter().all(|d| std::path::Path::new(d).exists()));
         } else {
-            assert_eq!(now(), [r"C:\elsewhere"; 5], "a program of the person itself keeps what it was given");
+            assert_eq!(now(), given, "a program of the person itself keeps what it was given");
         }
     }
 }

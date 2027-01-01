@@ -104,12 +104,12 @@ Check (Until 20 { Has "$name\catatan.txt" 'isi catatan.txt' }) "and does the sam
 Remove-Item "$own\full-menu"
 
 Write-Host '== an archive that is open'
-New-Case 'terbuka'; Open-Window "`"$zip`""; $was = [U]::Title($h); Menu-At 450 560
+New-Case 'terbuka'; Open-Window "`"$zip`""; Menu-At 450 560
 $a = [U]::Line($openHere); $b = [U]::Line($openInto)
 Check ($a.Count -and $b.Count) "the empty space offers both: $($a[2]), $($b[2]); $(Seen)"
 Pick $openHere
 Check (Until 20 { (Has 'catatan.txt' 'isi catatan.txt') -and (Has 'Foto\a.txt' 'isi Foto/a.txt') }) "everything comes out next to the archive: $(Seen)"
-Check (Until 10 { [U]::Title($h) -ne $was }) "the window goes to that folder: from '$was' to '$([U]::Title($h))'"
+Check (Until 10 { [U]::Title($h) -eq $at }) "the window goes to that folder: '$([U]::Title($h))'"
 
 Write-Host '== a password'
 New-Case 'sandi'; $bytes = [IO.File]::ReadAllBytes($zip) # the mark for "encrypted" in every header

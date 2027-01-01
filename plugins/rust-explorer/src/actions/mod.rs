@@ -164,7 +164,7 @@ pub(super) fn zip_names(paths: &[PathBuf]) -> Option<(PathBuf, Vec<String>)> {
 /// Folders of earlier days are cleaned up here.
 pub(super) fn materialize(arc: &Path, names: &[String]) -> Result<Vec<PathBuf>, String> {
     static N: AtomicUsize = AtomicUsize::new(0);
-    let root = env::temp_dir().join("Winy-zip");
+    let root = zip_temp();
     for e in fs::read_dir(&root).into_iter().flatten().flatten() {
         if e.path().is_dir() && e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a > std::time::Duration::from_secs(86_400)) {
             // a folder somebody has worked in stays: those edits exist nowhere else
@@ -183,15 +183,26 @@ pub(super) fn materialize(arc: &Path, names: &[String]) -> Result<Vec<PathBuf>, 
         if !out.exists() { break out; }
     };
     zipx::extract_some(arc, names, &out)?;
-    let _ = fs::write(out.with_extension("done"), ""); // newer than anything just taken out
-    Ok(names.iter().map(|n| out.join(n.rsplit('/').next().unwrap_or(n))).collect())
+    // newer than anything just taken out; holds where the archive is
+    let _ = fs::write(out.with_extension("done"), archive_folder(arc).to_string_lossy().as_bytes());
+    Ok(names.iter().map(|n| out.join(zipx::plain_name(n.rsplit('/').next().unwrap_or(n)))).collect())
 }
 
-/// Some file under `dir` was written after `since`.
+fn zip_temp() -> PathBuf { env::temp_dir().join("Winy-zip") }
+
+/// The folder that things out of `arc` belong in: its own. An archive that was opened inside another one lies in our temp folder, which
+/// is cleaned up: there it is the folder of the outermost archive.
+pub(super) fn archive_folder(arc: &Path) -> PathBuf {
+    let own = arc.parent().unwrap_or(arc);
+    if own.parent() != Some(&zip_temp()) { return own.into(); }
+    fs::read_to_string(own.with_extension("done")).ok().map(PathBuf::from).filter(|d| d.is_dir()).unwrap_or_else(|| own.into())
+}
+
+/// Some file under `dir` was written or put there after `since`: what comes out of an archive keeps its old date.
 fn changed_after(dir: &Path, since: std::time::SystemTime) -> bool {
     fs::read_dir(dir).into_iter().flatten().flatten().any(|e| match e.metadata() {
         Ok(m) if m.is_dir() => changed_after(&e.path(), since),
-        Ok(m) => m.modified().is_ok_and(|t| t > since),
+        Ok(m) => [m.modified(), m.created()].into_iter().flatten().any(|t| t > since),
         Err(_) => true,
     })
 }
@@ -327,6 +338,9 @@ mod new_entry_tests {
         let now = std::time::SystemTime::now();
         let hour = std::time::Duration::from_secs(3600);
         assert!(!changed_after(&d, now + hour));
+        assert!(changed_after(&d, now - hour));
+        // unpacked there today, with the date it had in the archive
+        std::fs::File::options().write(true).open(d.join("sub/a.txt")).unwrap().set_modified(now - 100 * hour).unwrap();
         assert!(changed_after(&d, now - hour));
         let _ = fs::remove_dir_all(&d);
     }

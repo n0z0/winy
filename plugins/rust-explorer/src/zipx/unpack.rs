@@ -55,6 +55,10 @@ pub fn password_text() -> &'static str {
     winy_common::t!("Архив защищён паролем, такие Winy Explorer пока не распаковывает.", "The archive is protected by a password. Winy Explorer cannot unpack those yet.", ja: "このアーカイブはパスワードで保護されています。Winy Explorer はまだ展開できません。", pt: "O arquivo está protegido por senha. O Winy Explorer ainda não consegue extraí-lo.", zh: "此压缩包有密码保护，Winy Explorer 暂时无法解压。", cs: "Archiv je chráněný heslem. Takové Winy Explorer zatím neumí rozbalit.", es: "El archivo está protegido con contraseña. Winy Explorer aún no puede extraerlo.", de: "Das Archiv ist mit einem Kennwort geschützt. Winy Explorer kann es noch nicht entpacken.", fr: "L’archive est protégée par un mot de passe. Winy Explorer ne sait pas encore l’extraire.", tr: "Arşiv parolayla korunuyor. Winy Explorer bunları henüz çıkaramıyor.", tw: "此壓縮檔有密碼保護，Winy Explorer 暫時無法解壓縮。", ko: "암호로 보호된 압축 파일입니다. Winy Explorer는 아직 풀 수 없습니다.", uk: "Архів захищено паролем, такі Winy Explorer поки не розпаковує.", id: "Arsip ini dikunci kata sandi. Winy Explorer belum bisa mengekstraknya.")
 }
 
+pub fn method_text(m: impl std::fmt::Display) -> String {
+    winy_common::tf!("Метод сжатия {m} не поддерживается", "compression method {m} is not supported", zh: "不支持压缩方法 {m}", tw: "不支援壓縮方法 {m}", ja: "圧縮方式 {m} はサポートされていません", pt: "Método de compressão {m} não aceito", cs: "Metoda komprese {m} není podporována", es: "Método de compresión {m} no admitido", de: "Kompressionsmethode {m} wird nicht unterstützt", fr: "Méthode de compression {m} non prise en charge", tr: "{m} sıkıştırma yöntemi desteklenmiyor", ko: "압축 방식 {m}은 지원되지 않습니다", uk: "Метод стиснення {m} не підтримується", id: "metode kompresi {m} belum didukung")
+}
+
 struct Todo { name: String, rel: PathBuf, dir: bool, entry: Entry }
 
 /// What is going to come out of a ZIP archive.
@@ -83,8 +87,7 @@ pub fn plan(archive: &Path, names: &[String]) -> Result<Plan, String> {
         let dir = name.ends_with(['/', '\\']);
         if !dir && entry.flags & 1 != 0 { return Err(password_text().into()); }
         if !dir && !matches!(entry.method, 0 | 8) {
-            let m = entry.method;
-            return Err(format!("{name}: {}", winy_common::tf!("Метод сжатия {m} не поддерживается", "compression method {m} is not supported", zh: "不支持压缩方法 {m}", tw: "不支援壓縮方法 {m}", ja: "圧縮方式 {m} はサポートされていません", pt: "Método de compressão {m} não aceito", cs: "Metoda komprese {m} není podporována", es: "Método de compresión {m} no admitido", de: "Kompressionsmethode {m} wird nicht unterstützt", fr: "Méthode de compression {m} non prise en charge", tr: "{m} sıkıştırma yöntemi desteklenmiyor", ko: "압축 방식 {m}은 지원되지 않습니다", uk: "Метод стиснення {m} не підтримується", id: "metode kompresi {m} belum didukung")));
+            return Err(format!("{name}: {}", method_text(entry.method)));
         }
         todo.push(Todo { name, rel, dir, entry });
     }

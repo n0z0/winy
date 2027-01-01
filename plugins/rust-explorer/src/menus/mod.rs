@@ -123,7 +123,7 @@ fn a_search_hit_is_worked_on_in_its_own_folder() {
 
 /// The menu for the selection: the short one first, the shell's own behind "Show more options".
 pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT>) {
-    if zipx::split_zip(dir).is_some() { return zip_menu(h, paths, at); }
+    if zipx::split_zip(dir).is_some() && !ui::searching() { return zip_menu(h, paths, at); } // search hits are real files
     let mut extra = vec![
         (MENU_CMD, cmd_label()),
         (MENU_ZIP, t!("Сжать в ZIP", "Compress to ZIP", ja: "ZIP に圧縮", pt: "Compactar em ZIP", zh: "压缩为 ZIP", es: "Comprimir en ZIP", de: "In ZIP-Datei komprimieren", fr: "Compresser en ZIP", tr: "ZIP olarak sıkıştır", tw: "壓縮為 ZIP", uk: "Стиснути в ZIP", id: "Kompres ke ZIP")),

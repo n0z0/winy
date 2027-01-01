@@ -30,14 +30,20 @@ pub(super) fn unpack_labels(paths: &[PathBuf]) -> Option<(&'static str, String)>
 }
 
 pub(super) fn unpack_all(h: HWND, archives: Vec<(PathBuf, PathBuf)>, to: To) {
+    OPEN.set(None);
     jobs::extract(h as isize, archives.into_iter().map(|(file, dir)| Unpack { file, names: vec![], dir }).collect(), to);
 }
 
+thread_local! { static OPEN: RefCell<Option<PathBuf>> = const { RefCell::new(None) }; } // the archive that `unpack_open` works on
+
 /// Out of an archive that is open like a folder, next to it.
 fn unpack_open(h: HWND, file: PathBuf, names: Vec<String>, to: To) {
-    let Some(dir) = file.parent().map(Path::to_path_buf) else { return };
-    jobs::extract(h as isize, vec![Unpack { file, names, dir }], to);
+    let (arc, dir) = (file.clone(), archive_folder(&file));
+    if jobs::extract(h as isize, vec![Unpack { file, names, dir }], to) { OPEN.set(Some(arc)); }
 }
+
+/// The archive that is on screen like a folder, and the folder in it.
+fn on_screen() -> Option<(PathBuf, String)> { if ui::searching() { None } else { zipx::split_zip(&cur_dir()) } }
 
 /// The menu for rows inside a zip. They are no shell items, so this is a small menu of our own.
 pub(crate) fn zip_menu(h: HWND, paths: &[PathBuf], at: Option<POINT>) {
@@ -79,7 +85,7 @@ unsafe fn unpack_rows(m: HMENU, arc: &Path) {
 
 /// On top of the menu of the empty space while an archive is open: all that is on screen.
 pub(crate) unsafe fn add_unpack_rows(m: HMENU) {
-    let Some((arc, _)) = zipx::split_zip(&cur_dir()) else { return };
+    let Some((arc, _)) = on_screen() else { return };
     unsafe {
         unpack_rows(m, &arc);
         menu::sep(m);
@@ -88,16 +94,20 @@ pub(crate) unsafe fn add_unpack_rows(m: HMENU) {
 
 pub(crate) fn run_unpack_row(h: HWND, id: i32) -> bool {
     let to = match id { HERE_ROW => To::Here, FOLDER_ROW => To::Folder, _ => return false };
-    let Some((arc, inner)) = zipx::split_zip(&cur_dir()) else { return false };
-    unpack_open(h, arc, if inner.is_empty() { vec![] } else { vec![inner] }, to);
+    let Some((arc, inner)) = on_screen() else { return false };
+    if inner.is_empty() { unpack_open(h, arc, vec![], to); return true; }
+    // what is in the folder, not the folder: as if all of it was selected
+    let names: Vec<String> = zipx::list_dir(&arc, &inner).unwrap_or_default().into_iter().map(|i| format!("{inner}/{}", i.name)).collect();
+    if !names.is_empty() { unpack_open(h, arc, names, to); } // no names would mean the whole archive
     true
 }
 
 /// What came out is selected in its folder, also when the archive itself was on screen: otherwise it would seem that nothing happened.
 pub(crate) fn show_unpacked(h: HWND, new: &[PathBuf]) {
+    let from = OPEN.take();
     let Some(dir) = new.first().and_then(|p| p.parent()) else { return };
     if desk() || ui::searching() { return; }
-    if zipx::split_zip(&cur_dir()).is_some_and(|(arc, _)| arc.parent() == Some(dir)) { load(h, dir.to_path_buf()); }
+    if from.is_some() && from == on_screen().map(|(arc, _)| arc) { load(h, dir.to_path_buf()); }
     unsafe { select_paths(new) };
 }
 

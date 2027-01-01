@@ -112,7 +112,7 @@ use deflate::{deflate, CHUNK};
 #[cfg(test)]
 use inflate::{copy_match, inflate};
 pub use read::{list_dir, safe_path, split_zip, dos_to_filetime};
-pub use unpack::{Plan, Tops, create_new, extract_some, only_folder, password_text, plan};
+pub use unpack::{Plan, Tops, create_new, extract_some, method_text, only_folder, password_text, plan};
 #[cfg(test)]
 pub use unpack::extract;
 pub use zone::{of as zone_of, put as zone_put};
@@ -122,9 +122,10 @@ use write::{set_mtime};
 #[cfg(test)]
 use read::{CP437_HIGH, decode_name};
 
-/// A name from an archive as Windows can store it: other systems allow `a?.txt`, `foo.` and `nul`.
+/// A name from an archive as Windows can store it: other systems allow `a?.txt`, `10:30.png`, `foo.` and `nul`. Without its colon it is
+/// no drive and no stream either.
 pub(crate) fn plain_name(name: &str) -> String {
-    let mut s: String = name.chars().map(|c| if c.is_control() || "<>\"|?*".contains(c) { '_' } else { c }).collect();
+    let mut s: String = name.chars().map(|c| if c.is_control() || "<>:\"|?*".contains(c) { '_' } else { c }).collect();
     if s.ends_with(['.', ' ']) {
         s.pop();
         s.push('_');
@@ -261,8 +262,9 @@ mod tests {
         let o = Path::new(r"C:\x\out");
         assert!(safe_path(o, "../evil.txt").is_err());
         assert!(safe_path(o, r"a\..\..\evil.txt").is_err());
-        assert!(safe_path(o, "C:/evil.txt").is_err());
-        assert!(safe_path(o, "a:b.txt").is_err());
+        assert_eq!(safe_path(o, "C:/evil.txt").unwrap(), Some(o.join("C_").join("evil.txt")), "a folder, not a drive");
+        assert_eq!(safe_path(o, "a:b.txt").unwrap(), Some(o.join("a_b.txt")), "a file, not a stream");
+        assert_eq!(safe_path(o, ".. /x").unwrap(), Some(o.join(".._").join("x")), "Windows would drop the space");
         assert_eq!(safe_path(o, "/abs/ok.txt").unwrap(), Some(o.join("abs").join("ok.txt")));
         assert_eq!(safe_path(o, "").unwrap(), None);
         // a flipped byte in the data is caught by the checksum or by the decoder

@@ -1,7 +1,7 @@
 //! Unpacking: straight into a folder, or into a new one with the archive's name. Nothing that is already there is written over.
 use super::{Progress, walk::{JobProduct, JobError, free_name, spawn}};
 use crate::{exact as fs, undo::UndoAction, zipx::{self, Tops, password_text}};
-use sevenz_rust2::{Archive, ArchiveReader, Error, Password};
+use sevenz_rust2::{Archive, ArchiveReader, EncoderMethod, Error, Password};
 use std::{path::{Path, PathBuf}, sync::atomic::Ordering::Relaxed};
 use winy_common::tf;
 
@@ -78,8 +78,12 @@ impl Ready {
             Error::UnsupportedCompressionMethod(m) if m.contains("AES") => password_text().to_string(), // the names are encrypted too
             e => e.to_string(),
         })?;
-        for (i, f) in list.files.iter().enumerate() {
-            if list.is_file_encrypted(i) { return Err(password_text().into()); }
+        for c in list.blocks.iter().flat_map(|b| &b.coders) {
+            let id = c.encoder_method_id();
+            if id == EncoderMethod::ID_AES256_SHA256 { return Err(password_text().into()); }
+            if !can_read(id) { return Err(zipx::method_text(EncoderMethod::by_id(id).map_or_else(|| format!("{id:02X?}"), |m| m.name().into()))); }
+        }
+        for f in &list.files {
             zipx::safe_path(Path::new(""), f.name())?;
         }
         Ok(Ready::Seven(list))
@@ -104,6 +108,13 @@ impl Ready {
             Ready::Seven(list) => run_7z(list, file, tops, p).map_err(|e| e.to_string()),
         }
     }
+}
+
+/// The 7z methods built into Winy, see the features of `sevenz-rust2` in Cargo.toml.
+pub(super) fn can_read(method: &[u8]) -> bool {
+    type M = EncoderMethod;
+    [M::ID_COPY, M::ID_LZMA, M::ID_LZMA2, M::ID_PPMD, M::ID_BZIP2, M::ID_DEFLATE, M::ID_DELTA, M::ID_BCJ_X86, M::ID_BCJ2, M::ID_BCJ_PPC, M::ID_BCJ_IA64,
+        M::ID_BCJ_ARM, M::ID_BCJ_ARM64, M::ID_BCJ_ARM_THUMB, M::ID_BCJ_SPARC, M::ID_BCJ_RISCV].contains(&method)
 }
 
 /// The library's own way to the files would let a drive letter inside a name ("a/D:/x") leave the folder: ours, as for ZIP.

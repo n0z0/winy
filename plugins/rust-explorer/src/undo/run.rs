@@ -80,7 +80,9 @@ fn perform_undo(h: HWND, action: &UndoAction) -> UndoOutcome {
             let there = |v: &[PathBuf]| -> Vec<PathBuf> { v.iter().filter(|p| fs::symlink_metadata(p).is_ok()).cloned().collect() };
             let now = there(paths);
             if now.is_empty() { return noop(); }
-            let outcome = jobs::recycle_modal(h as isize, &now, false).outcome;
+            // once for all of it: a hundred files can have come out
+            let Some(asked) = ask_delete::confirm(h, &now) else { return cancelled(action.clone()) };
+            let outcome = jobs::recycle_modal(h as isize, &now, asked).outcome;
             let left = there(&now);
             UndoOutcome {
                 remaining: (!left.is_empty()).then_some(UndoAction::Unpacked(left)),

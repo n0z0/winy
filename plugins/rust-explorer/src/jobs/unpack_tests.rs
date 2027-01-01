@@ -129,6 +129,58 @@ fn what_cannot_be_unpacked_leaves_nothing_and_does_not_stop_the_others() {
     let _ = fs::remove_dir_all(&d);
 }
 
+/// The smallest 7z there is: "x" in the file "a", with this number for the method.
+fn seven(method: &[u8]) -> Vec<u8> {
+    let mut list = vec![1, 4, 6, 0, 1, 9, 1, 0, 7, 11, 1, 0, 1, method.len() as u8];
+    list.extend(method);
+    list.extend([12, 1, 0, 8, 0, 0, 5, 1, 17, 5, 0, b'a', 0, 0, 0, 0, 0]);
+    let mut start = 1u64.to_le_bytes().to_vec(); // the list comes after the one byte of data
+    start.extend((list.len() as u64).to_le_bytes());
+    start.extend(zipx::crc32(0, &list).to_le_bytes());
+    [&b"7z\xBC\xAF\x27\x1C\0\x04"[..], &zipx::crc32(0, &start).to_le_bytes(), &start, b"x", &list].concat()
+}
+
+#[test]
+fn a_7z_that_winy_cannot_read_leaves_nothing() {
+    let d = tmp("7z-method");
+    let (z, at) = (d.join("t.7z"), d.join("at"));
+    fs::create_dir_all(&at).unwrap();
+    for (method, why) in [(&[4, 0xF7, 0x11, 1][..], "ZSTD"), (&[4, 1, 9], "не поддерживается"), (&[6, 0xF1, 7, 1], "паролем")] {
+        fs::write(&z, seven(method)).unwrap();
+        for to in [To::Here, To::Folder] {
+            let (made, error) = run(std::slice::from_ref(&z), &at, to);
+            assert!(made.is_empty() && error.as_ref().is_some_and(|e| e.contains(why)), "{made:?} {error:?}");
+            assert_eq!(fs::read_dir(&at).unwrap().count(), 0, "{why}");
+        }
+    }
+    fs::write(&z, seven(&[0])).unwrap(); // the same file, only stored: it is the method that was refused
+    assert_eq!(run(std::slice::from_ref(&z), &at, To::Folder), (vec!["t".into()], None));
+    assert_eq!(text(at.join("t/a")), "x");
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn an_archive_in_an_archive_belongs_next_to_the_outer_one() {
+    let d = tmp("nested");
+    let (outer, middle, inner) = (d.join("outer.zip"), d.join("middle.zip"), d.join("inner.zip"));
+    pack(&inner, &["a.txt"]);
+    for (zip, held) in [(&middle, &inner), (&outer, &middle)] {
+        let mut w = zipx::Writer::new(fs::File::create(zip).unwrap());
+        w.add_prepared(zipx::prepare(held.file_name().unwrap().to_string_lossy().into_owned(), held).unwrap()).unwrap();
+        w.finish().unwrap();
+    }
+    let took = |arc: &Path, name: &str| crate::materialize(arc, &[name.to_string()]).unwrap().remove(0);
+    let two = took(&outer, "middle.zip");
+    let three = took(&two, "inner.zip");
+    for p in [&outer, &two, &three] { assert_eq!(crate::archive_folder(p), d, "{}", p.display()); }
+    for p in [two, three] { // what the program would clean up a day later
+        let own = p.parent().unwrap();
+        let _ = fs::remove_file(own.with_extension("done"));
+        let _ = fs::remove_dir_all(own);
+    }
+    let _ = fs::remove_dir_all(&d);
+}
+
 #[test]
 fn a_damaged_archive_says_so_and_names_what_came_out() {
     let d = tmp("damaged");

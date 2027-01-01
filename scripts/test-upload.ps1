@@ -20,9 +20,9 @@ public static class T {
       var page = "<title>probe page</title><body style='margin:0'><input type=file id=f style='width:98vw;height:94vh;font-size:40px;background:#dde'><script>const f=document.getElementById('f');const say=s=>fetch('/js?'+encodeURIComponent(s));onload=()=>say('loaded '+location.host);f.onclick=()=>say('click');f.oncancel=()=>say('cancel');f.ondrop=()=>say('drop');f.onchange=async()=>{const x=f.files[0];if(!x){say('nothing');return}let t;try{t=await x.text()}catch(e){t='ERR '+e}say('GOT '+x.name+' '+t.trim());f.value=''}</script>";
       var d = Encoding.UTF8.GetBytes(u == "/" ? page : "ok"); c.Response.ContentType = "text/html"; try { c.Response.OutputStream.Write(d, 0, d.Length); c.Response.Close(); } catch { } } }); t.IsBackground = true; t.Start(); }
   // a window in the corner; pressing on it starts to drag the file
-  public static volatile string Drag = "";
+  public static volatile string Drag = "", Ended = "it did not begin";
   public static void Source() { var t = new Thread(() => { var w = new Form { Text = "source", TopMost = true, FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Left = 0, Top = 0, Width = 120, Height = 90, BackColor = System.Drawing.Color.Orange, ShowInTaskbar = false };
-    w.MouseDown += (s, e) => w.DoDragDrop(new DataObject(DataFormats.FileDrop, new[] { Drag }), DragDropEffects.Copy); Application.Run(w); }); t.SetApartmentState(ApartmentState.STA); t.IsBackground = true; t.Start(); }
+    w.MouseDown += (s, e) => { Ended = "it goes on"; Ended = "" + w.DoDragDrop(new DataObject(DataFormats.FileDrop, new[] { Drag }), DragDropEffects.Copy); }; Application.Run(w); }); t.SetApartmentState(ApartmentState.STA); t.IsBackground = true; t.Start(); }
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool r);
@@ -42,6 +42,10 @@ public static class T {
   public static string Says() { var all = new List<string>(); EnumChildWindows(GetForegroundWindow(), (h, l) => { var c = new StringBuilder(80); GetClassName(h, c, 80); var k = c.ToString();
       if (k == "Edit" || k == "Static" || k == "Button" || k == "DirectUIHWND") { var t = new StringBuilder(300); IntPtr r; SendMessageTimeout(h, 0x0D, (IntPtr)300, t, 2, 500, out r); if (t.Length > 0) all.Add(k + " '" + t + "'"); } return true; }, IntPtr.Zero);
     return string.Join(", ", all); }
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(System.Drawing.Point p); [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
+  static string Name(IntPtr h) { if (h == IntPtr.Zero) return "nothing"; var c = new StringBuilder(80); GetClassName(h, c, 80); var t = new StringBuilder(200); GetWindowText(h, t, 200); uint p; GetWindowThreadProcessId(h, out p); var n = "?"; try { n = System.Diagnostics.Process.GetProcessById((int)p).ProcessName; } catch { } return c + " '" + t + "' of " + n; }
+  // what the screen looks like when something did not happen
+  public static string State() { return "in front " + Name(GetForegroundWindow()) + ", under the pointer " + Name(WindowFromPoint(Cursor.Position)) + ", button down " + (GetAsyncKeyState(1) < 0); }
   public static void Click(int x, int y) { SetCursorPos(x, y); Thread.Sleep(150); mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(80); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
   public static void Pull(int x, int y) { SetCursorPos(50, 40); Thread.Sleep(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(300);
     for (int i = 1; i <= 20; i++) { SetCursorPos(50 + (x - 50) * i / 20, 40 + (y - 40) * i / 20); mouse_event(1, 1, 0, 0, IntPtr.Zero); Thread.Sleep(40); } Thread.Sleep(400); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
@@ -85,7 +89,7 @@ function Pick($file) {
     do { Start-Sleep -Milliseconds 200; $dialog = [T]::Front() } while (($dialog -eq '' -or $dialog -match 'probe page|Firefox') -and $t.Elapsed.TotalSeconds -lt 30)
     # its title is there before the field for the name takes the keys
     while (($focus = [T]::Focus()) -ne 'Edit' -and $t.Elapsed.TotalSeconds -lt 45) { Start-Sleep -Milliseconds 200 }
-    $opened = $t.ElapsedMilliseconds; Start-Sleep 1
+    $opened = $t.ElapsedMilliseconds; if ($focus -ne 'Edit') { $times.Add("no dialog: $([T]::State())") }; Start-Sleep 1
     # the first dialog of a new machine can lose letters (of C:\Pribadi\foto.txt came c:\Prib) and stays open then: nobody was asked yet
     $r = ''; $again = ''
     foreach ($try in 1..4) {
@@ -101,8 +105,10 @@ function Pick($file) {
     Write-Host "    $($times[$times.Count - 1])"; $r
 }
 function Drop($file) {
-    [T]::Drag = $file; $null = [T]::Take(); [T]::Pull(550, 450); Start-Sleep 5
-    $r = [T]::Take(); Write-Host "    dropped ${file}: $r"; $r
+    [T]::Drag = $file; [T]::Ended = 'it did not begin'; $null = [T]::Take(); [T]::Pull(550, 450); Start-Sleep 5
+    $r = [T]::Take()
+    $times.Add("dragged $(Split-Path -Leaf $file): $r$(if ($r -notmatch 'GOT') { "; the drag ended with '$([T]::Ended)', $([T]::State())" })")
+    Write-Host "    $($times[$times.Count - 1])"; $r
 }
 
 Write-Host '== a page on the internet'

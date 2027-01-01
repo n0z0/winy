@@ -54,6 +54,8 @@ impl Watch {
 
 unsafe fn places() -> Vec<Watch> {
     let mut v: Vec<Watch> = autoruns::run_keys().iter().filter_map(|(p, ..)| Watch::key(p, false, REG_NOTIFY_CHANGE_LAST_SET, false)).collect();
+    // Task Manager's switches
+    v.extend(["HKCU", "HKLM"].iter().filter_map(|root| Watch::key(&format!(r"{root}\{}", winy_common::startup::APPROVED_KEY), true, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, false)));
     v.extend(Watch::key(r"HKLM\SYSTEM\CurrentControlSet\Services", false, REG_NOTIFY_CHANGE_NAME, false));
     v.extend(Watch::key(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree", true, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, true));
     // a task that is switched on or off changes its file only, not that key: `TaskCache\Tasks` would also wake for each task that runs
@@ -170,13 +172,14 @@ fn is_back(n: &Notice) -> &'static str {
     if n.how.ends_with(gone::BACK) { gone::back_text() } else { "" }
 }
 
-/// What hides its command goes first, with a word about it: behind "+ 2" nobody would see that.
+/// What hides its command goes first, with a word about it, then what somebody waits for: behind "+ 2" nobody would see that.
 fn text(new: &[Notice]) -> String {
     let head = t!("Теперь запускается само", "Now starts by itself", ja: "自動で起動するようになりました", pt: "Agora inicia sozinho", zh: "现在会自行启动", es: "Ahora se inicia solo", de: "Startet jetzt von selbst", fr: "Démarre maintenant tout seul", tr: "Artık kendiliğinden başlıyor", tw: "現在會自行啟動", ko: "이제 스스로 시작됨", uk: "Тепер запускається саме", id: "Sekarang berjalan sendiri");
     let (odd, rest): (Vec<&Notice>, Vec<&Notice>) = new.iter().partition(|n| bait::encoded(&n.command).is_some());
     let hides = odd.len();
     let mut out = vec![head.to_string()];
-    for (i, n) in odd.into_iter().chain(rest).take(SHOWN).enumerate() {
+    let (back, rest): (Vec<&Notice>, Vec<&Notice>) = rest.into_iter().partition(|n| !is_back(n).is_empty());
+    for (i, n) in odd.into_iter().chain(back).chain(rest).take(SHOWN).enumerate() {
         out.extend([line(&n.name, &n.file), made_by(n), is_back(n).into()]);
         out.extend(bait::disguised().into_iter().filter(|_| i < hides).map(String::from));
     }
@@ -220,7 +223,7 @@ pub(crate) unsafe fn notice(bar: HWND) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, Notice, bait, line, text};
+    use super::{Kind, Notice, bait, gone, line, text};
 
     #[test]
     fn what_hides_its_command_is_told_first() {
@@ -233,6 +236,10 @@ mod tests {
         let lines: Vec<&str> = t.lines().collect();
         assert!(lines[1].starts_with("Odd") && lines[2..4] == bait::disguised() && lines[4].starts_with("Plain0"), "{t}");
         assert!(!t.contains("winy test"), "the text itself is only on the page");
+        list.push(Notice { how: format!("Timed{}", gone::BACK), ..n("Again", "powershell.exe -File a.ps1") });
+        let t = text(&list);
+        let lines: Vec<&str> = t.lines().collect();
+        assert!(lines[4].starts_with("Again") && lines[5] == gone::back_text() && lines[6].starts_with("Plain0"), "{t}");
     }
 
     #[test]

@@ -29,7 +29,7 @@ pub(super) fn summary() -> (String, bool) {
 pub(super) fn to_look(unread: &[Notice], since: &str) -> usize {
     let odd = |n: &&Notice| match n.kind {
         Kind::Mismatch | Kind::Exclusion => true,
-        Kind::Autorun => matches!(by(&n.by).1, Tone::Todo) || imitated(n).is_some(),
+        Kind::Autorun => matches!(by(&n.by).1, Tone::Todo) || imitated(n).is_some() || back::is_back(n).is_some(),
         _ => false,
     };
     unread.iter().filter(|n| n.when.as_str() >= since).filter(odd).count()
@@ -304,8 +304,9 @@ mod tests {
             n(Kind::Mismatch, "mismatch", "2026-12-26 08:00"),
             n(Kind::Exclusion, "", "2026-12-26 08:00"),
             n(Kind::Mismatch, "mismatch", "2026-12-24 23:59"),
+            Notice { how: format!("Timed{}", winy_common::autoruns::gone::BACK), ..n(Kind::Autorun, "+Vendor Inc", "2026-12-26 08:00") },
         ];
-        assert_eq!(to_look(&list, "2026-12-25"), 4);
+        assert_eq!(to_look(&list, "2026-12-25"), 5);
     }
 
     #[test]

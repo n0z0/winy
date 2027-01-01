@@ -60,6 +60,12 @@ fn windir() -> String {
 /// Signatures that were checked: by file, its time and its size.
 type Checked = HashMap<(String, Option<SystemTime>, u64), Trust>;
 
+/// The bar's list has no arguments, only what they mean. Every program of the account can write it, so a mark that is missing calms
+/// nobody about cmd.exe; and a program that is not of Windows is judged by its own signature, whatever stands behind it.
+fn is_tool_unseen(mark: Mark, command: &str, file: &str, windir: &str) -> bool {
+    autoruns::runs_something_else(command, windir) || mark == Mark::Tool || mark == Mark::Disguised && inside(file, windir)
+}
+
 fn judge(entry: Entry, unseen: Option<Mark>, ours: &[String], windir: &str, checked: &mut Checked) -> Seen {
     let mut ask = |file: &str| {
         if file.is_empty() || file.contains('%') {
@@ -69,8 +75,14 @@ fn judge(entry: Entry, unseen: Option<Mark>, ours: &[String], windir: &str, chec
         let key = (file.to_lowercase(), meta.as_ref().and_then(|m| m.modified().ok()), meta.map_or(0, |m| m.len()));
         checked.entry(key).or_insert_with(|| check(file)).clone()
     };
-    let trust = ask(&entry.file);
-    let tool = unseen.map_or_else(|| autoruns::is_tool(&entry.command, &entry.file, windir), |m| m != Mark::None);
+    let mut trust = ask(&entry.file);
+    if unseen.is_some() && trust == Trust::Missing && entry.command.contains('%') {
+        trust = Trust::Unknown; // the task of another account: the bar put its own folders there
+    }
+    let tool = match unseen {
+        None => autoruns::is_tool(&entry.command, &entry.file, windir),
+        Some(mark) => is_tool_unseen(mark, &entry.command, &entry.file, windir),
+    };
     let own = |file: &str| ours.iter().any(|d| inside(file, d));
     let (task, winy) = (matches!(entry.source, Source::Task | Source::Timed), own(&entry.file));
     let off = task
@@ -107,7 +119,7 @@ fn read() {
         let (tasks, off) = (autoruns::tasks(), task_off::list());
         // this window sees them all with those rights, and nothing can be said when the Task Scheduler does not answer
         let unseen = tasks.as_ref().filter(|_| !winy_common::proc::elevated()).map_or(vec![], |own| admin::unseen(own, &off));
-        let whole = tasks.is_some() && (winy_common::proc::elevated() || admin::listed());
+        let whole = tasks.is_some() && (winy_common::proc::elevated() || admin::listed() && !winy_common::proc::pids("topbar.exe").is_empty());
         let own = autoruns::plain().into_iter().chain(tasks.unwrap_or_default()).map(|e| (e, None));
         let mut checked = CHECKED.lock().unwrap().take().unwrap_or_default();
         let mut out: Vec<Seen> = own.chain(unseen.into_iter().map(|(e, m)| (e, Some(m)))).map(|(e, m)| judge(e, m, &ours, &windir, &mut checked)).collect();
@@ -244,10 +256,10 @@ pub(super) fn rows() -> Vec<Row> {
     if all {
         push(&mut out, list, Group::Microsoft);
     }
-    out.extend(back::rows());
+    out.extend(back::rows(list.iter().map(|s| &s.entry)));
     out.extend([
         Row::Header(sensors::not_shown().into()),
-        Row::Info(if *whole && crate::rows::topbar_installed() { t!("Драйверы и расширения браузера", "Drivers and browser add-ons", ja: "ドライバーとブラウザーの拡張機能", pt: "Drivers e complementos do navegador", zh: "驱动程序和浏览器扩展", es: "Controladores y complementos del navegador", de: "Treiber und Browsererweiterungen", fr: "Pilotes et extensions de navigateur", tr: "Sürücüler ve tarayıcı eklentileri", tw: "驅動程式和瀏覽器擴充功能", ko: "드라이버와 브라우저 확장", uk: "Драйвери та розширення браузера", id: "Driver dan ekstensi peramban") } else { t!("Драйверы, расширения браузера и часть задач, видимых только администратору", "Drivers, browser add-ons, and some tasks that only an administrator can see", ja: "ドライバー、ブラウザー拡張機能、管理者だけに見える一部のタスク", pt: "Drivers, extensões do navegador e algumas tarefas que só um administrador vê", zh: "驱动程序、浏览器扩展，以及仅管理员可见的部分任务", es: "Controladores, extensiones del navegador y tareas que solo ve un administrador", de: "Treiber, Browser-Erweiterungen und Aufgaben, die nur ein Administrator sieht", fr: "Pilotes, extensions du navigateur et tâches visibles par un administrateur seulement", tr: "Sürücüler, tarayıcı eklentileri ve yalnızca yöneticinin görebildiği görevler", tw: "驅動程式、瀏覽器擴充功能，以及僅系統管理員可見的部分工作", ko: "드라이버, 브라우저 확장 및 관리자만 볼 수 있는 일부 작업", uk: "Драйвери, розширення браузера й частина завдань, видимих лише адміністратору", id: "Driver, add-on browser, dan beberapa tugas yang hanya terlihat oleh administrator") }.into(), String::new()),
+        Row::Info(if *whole { t!("Драйверы и расширения браузера", "Drivers and browser add-ons", ja: "ドライバーとブラウザーの拡張機能", pt: "Drivers e complementos do navegador", zh: "驱动程序和浏览器扩展", es: "Controladores y complementos del navegador", de: "Treiber und Browsererweiterungen", fr: "Pilotes et extensions de navigateur", tr: "Sürücüler ve tarayıcı eklentileri", tw: "驅動程式和瀏覽器擴充功能", ko: "드라이버와 브라우저 확장", uk: "Драйвери та розширення браузера", id: "Driver dan ekstensi peramban") } else { t!("Драйверы, расширения браузера и часть задач, видимых только администратору", "Drivers, browser add-ons, and some tasks that only an administrator can see", ja: "ドライバー、ブラウザー拡張機能、管理者だけに見える一部のタスク", pt: "Drivers, extensões do navegador e algumas tarefas que só um administrador vê", zh: "驱动程序、浏览器扩展，以及仅管理员可见的部分任务", es: "Controladores, extensiones del navegador y tareas que solo ve un administrador", de: "Treiber, Browser-Erweiterungen und Aufgaben, die nur ein Administrator sieht", fr: "Pilotes, extensions du navigateur et tâches visibles par un administrateur seulement", tr: "Sürücüler, tarayıcı eklentileri ve yalnızca yöneticinin görebildiği görevler", tw: "驅動程式、瀏覽器擴充功能，以及僅系統管理員可見的部分工作", ko: "드라이버, 브라우저 확장 및 관리자만 볼 수 있는 일부 작업", uk: "Драйвери, розширення браузера й частина завдань, видимих лише адміністратору", id: "Driver, add-on browser, dan beberapa tugas yang hanya terlihat oleh administrator") }.into(), String::new()),
         Row::Info(t!("Это не антивирус: хорошо спрятанный вирус может сюда не попасть", "This is no antivirus: a well hidden virus may not appear here", ja: "ウイルス対策ではありません。巧妙に隠れたウイルスは表示されないことがあります", pt: "Isto não é um antivírus: um vírus bem escondido pode não aparecer", zh: "这不是杀毒软件：隐藏很深的病毒可能不会显示", es: "Esto no es un antivirus: un virus bien oculto puede no aparecer", de: "Das ist kein Virenschutz: gut versteckte Viren können fehlen", fr: "Ce n’est pas un antivirus : un virus bien caché peut ne pas apparaître", tr: "Bu bir antivirüs değildir: iyi gizlenmiş bir virüs görünmeyebilir", tw: "這不是防毒軟體：隱藏很深的病毒可能不會顯示", ko: "백신이 아닙니다. 잘 숨은 바이러스는 나타나지 않을 수 있습니다", uk: "Це не антивірус: добре захований вірус може сюди не потрапити", id: "Ini bukan antivirus: virus yang bersembunyi dengan baik mungkin tidak muncul di sini").into(), String::new()),
     ]);
     out
@@ -272,6 +284,10 @@ mod tests {
             assert_eq!(group(&Trust::Mismatch, tool, winy), Group::Mismatch);
         }
         assert_eq!(group(&Trust::Unknown, false, false), Group::Other);
+        let (win, up) = (r"C:\Windows", r"C:\Users\u\AppData\Roaming\up.exe");
+        assert!(!is_tool_unseen(Mark::Disguised, r#""C:\Users\u\AppData\Roaming\up.exe""#, up, win), "its own signature counts");
+        assert!(is_tool_unseen(Mark::Disguised, "\"conhost.exe\"", r"C:\Windows\System32\conhost.exe", win));
+        assert!(is_tool_unseen(Mark::None, "\"cmd.exe\"", r"C:\Windows\System32\cmd.exe", win), "a mark that was taken away");
         assert_eq!(tail("abcdef", 3), "…def");
         assert_eq!(tail("abc", 3), "abc");
     }

@@ -6,6 +6,9 @@ use std::sync::atomic::Ordering::SeqCst;
 #[derive(Debug, PartialEq)]
 pub(super) struct Threat {
     pub(super) name: String,
+    /// As the log has it, in UTC.
+    pub(super) time: String,
+    /// The day here.
     pub(super) date: String,
     pub(super) action: String,
     pub(super) quarantined: bool,
@@ -49,16 +52,18 @@ pub(super) fn parse(xml: &str) -> Vec<Threat> {
     let (mut seen, mut out) = (vec![], vec![]);
     for event in xml.split("<Event ").skip(1) {
         let id = data(event, "Detection ID");
-        if id.is_empty() || seen.contains(&id) || out.len() == 8 {
+        if id.is_empty() || seen.contains(&id) {
             continue;
         }
         seen.push(id);
-        let date: String = data(event, "Detection Time").chars().take(10).collect();
+        let time = data(event, "Detection Time"); // 2026-12-10T13:31:22.123Z
+        let digits: String = time.chars().take(19).filter(char::is_ascii_digit).collect();
+        let date = if let Full::On(day) = full_scan(&format!("{digits}.000000+000")) { day } else { time.chars().take(10).collect() };
         let path = data(event, "Path");
         // one detection may list several things ("file:_a; process:_..."): the first is the file
         let first = path.split("; ").next().unwrap_or("");
         let path = first.split_once(":_").map_or(first, |x| x.1).to_string();
-        out.push(Threat { name: data(event, "Threat Name"), date, action: data(event, "Action Name"), quarantined: data(event, "Action ID") == "2", path });
+        out.push(Threat { name: data(event, "Threat Name"), time, date, action: data(event, "Action Name"), quarantined: data(event, "Action ID") == "2", path });
     }
     out
 }
@@ -69,7 +74,8 @@ fn found(xml: &str) -> Found {
     for event in xml.split("<Event ").skip(1) {
         match number(event, "EventID") {
             Some(1001) => ended = true,
-            Some(1116 | 1117) => {
+            // 1117 is what was done about one, maybe an older one; 3 to 5: seen by real-time protection meanwhile, not by the scan
+            Some(1116) if !matches!(data(event, "Source ID").as_str(), "3" | "4" | "5") => {
                 let id = data(event, "Detection ID");
                 if !id.is_empty() && !ids.contains(&id) {
                     ids.push(id);
@@ -107,7 +113,7 @@ pub(super) fn after(mark: Option<u64>) -> Found {
     let mut last = Found::Unknown;
     for _ in 0..6 {
         std::thread::sleep(std::time::Duration::from_secs(1));
-        let now = query(&format!("*[System[(EventID=1001 or EventID=1116 or EventID=1117) and EventRecordID>{mark}]]"), 200).map_or(Found::Unknown, |x| found(&x));
+        let now = query(&format!("*[System[(EventID=1001 or EventID=1116) and EventRecordID>{mark}]]"), 200).map_or(Found::Unknown, |x| found(&x));
         if now == last && now != Found::Unknown {
             break;
         }
@@ -122,7 +128,7 @@ pub(super) fn said(ok: bool, found: Found) -> String {
         (true, Found::Nothing) => t!("Готово: угроз не найдено", "Done: no threats found", ja: "完了: 脅威は見つかりませんでした", pt: "Concluído: nenhuma ameaça encontrada", zh: "完成：未发现威胁", es: "Listo: no se encontraron amenazas", de: "Fertig: keine Bedrohungen gefunden", fr: "Terminé : aucune menace détectée", tr: "Tamamlandı: tehdit bulunamadı", tw: "完成：未發現威脅", ko: "완료: 위협이 없습니다", uk: "Готово: загроз не виявлено", id: "Selesai: tidak ada ancaman").into(),
         (true, Found::Some(n)) => tf!("Готово. Найдено угроз: {n}. Подробности в журнале защиты", "Done. Threats found: {n}. See Protection history", ja: "完了。見つかった脅威: {n}。保護の履歴をご覧ください", pt: "Concluído. Ameaças encontradas: {n}. Veja o Histórico de proteção", zh: "完成。发现威胁：{n}。请查看保护历史记录", es: "Listo. Amenazas encontradas: {n}. Consulta el Historial de protección", de: "Fertig. Gefundene Bedrohungen: {n}. Siehe Schutzverlauf", fr: "Terminé. Menaces trouvées : {n}. Voir l’Historique de protection", tr: "Tamamlandı. Bulunan tehdit: {n}. Koruma geçmişine bakın", tw: "完成。發現威脅：{n}。請查看保護歷程記錄", ko: "완료. 발견된 위협: {n}. 보호 기록을 확인하세요", uk: "Готово. Знайдено загроз: {n}. Подробиці в журналі захисту", id: "Selesai. Ancaman ditemukan: {n}. Lihat Riwayat perlindungan"),
         (true, Found::Unknown) => t!("Проверка закончена. Если Defender что-то нашёл, это есть в журнале защиты", "The scan is over. If Defender found something, it is in Protection history", ja: "スキャンが終わりました。何か見つかった場合は保護の履歴にあります", pt: "A verificação terminou. Se o Defender encontrou algo, está no Histórico de proteção", zh: "扫描已结束。如果 Defender 发现了什么，会在保护历史记录中", es: "El examen terminó. Si Defender encontró algo, está en el Historial de protección", de: "Die Überprüfung ist beendet. Falls Defender etwas gefunden hat, steht es im Schutzverlauf", fr: "L’analyse est terminée. Si Defender a trouvé quelque chose, c’est dans l’Historique de protection", tr: "Tarama bitti. Defender bir şey bulduysa Koruma geçmişinde yer alır", tw: "掃描已結束。如果 Defender 發現了什麼，會在保護歷程記錄中", ko: "검사가 끝났습니다. Defender가 찾은 것이 있으면 보호 기록에 있습니다", uk: "Перевірку закінчено. Якщо Defender щось знайшов, це є в журналі захисту", id: "Pemindaian selesai. Kalau Defender menemukan sesuatu, ada di Riwayat perlindungan").into(),
-        (false, Found::Some(n)) => tf!("Найдено угроз: {n}. Возможно, Defender ждёт вас: откройте журнал защиты", "Threats found: {n}. Defender may need you: see Protection history", ja: "見つかった脅威: {n}。対応が必要かもしれません。保護の履歴をご覧ください", pt: "Ameaças encontradas: {n}. O Defender pode precisar de você: veja o Histórico de proteção", zh: "发现威胁：{n}。Defender 可能需要你处理：请查看保护历史记录", es: "Amenazas encontradas: {n}. Defender puede necesitarte: consulta el Historial de protección", de: "Gefundene Bedrohungen: {n}. Defender braucht Sie vielleicht: siehe Schutzverlauf", fr: "Menaces trouvées : {n}. Defender a peut-être besoin de vous : voir l’Historique de protection", tr: "Bulunan tehdit: {n}. Defender sizi bekliyor olabilir: Koruma geçmişine bakın", tw: "發現威脅：{n}。Defender 可能需要你處理：請查看保護歷程記錄", ko: "발견된 위협: {n}. 확인이 필요할 수 있습니다: 보호 기록을 보세요", uk: "Знайдено загроз: {n}. Можливо, Defender чекає на вас: відкрийте журнал захисту", id: "Ancaman ditemukan: {n}. Defender mungkin butuh Anda: lihat Riwayat perlindungan"),
+        (false, Found::Some(n)) => tf!("Найдено угроз: {n}. Возможно, Defender ждёт вас: откройте журнал защиты", "Threats found: {n}. Defender may need you: see Protection history", ja: "見つかった脅威: {n}。対応が必要かもしれません。保護の履歴をご覧ください", pt: "Ameaças encontradas: {n}. O Defender pode precisar de você: veja o Histórico de proteção", zh: "发现威胁：{n}。Defender 可能需要您处理：请查看保护历史记录", es: "Amenazas encontradas: {n}. Defender puede necesitarte: consulta el Historial de protección", de: "Gefundene Bedrohungen: {n}. Defender braucht Sie vielleicht: siehe Schutzverlauf", fr: "Menaces trouvées : {n}. Defender a peut-être besoin de vous : voir l’Historique de protection", tr: "Bulunan tehdit: {n}. Defender sizi bekliyor olabilir: Koruma geçmişine bakın", tw: "發現威脅：{n}。Defender 可能需要您處理：請查看保護歷程記錄", ko: "발견된 위협: {n}. 확인이 필요할 수 있습니다: 보호 기록을 보세요", uk: "Знайдено загроз: {n}. Можливо, Defender чекає на вас: відкрийте журнал захисту", id: "Ancaman ditemukan: {n}. Defender mungkin butuh Anda: lihat Riwayat perlindungan"),
         (false, _) => failed().into(),
     }
 }
@@ -146,6 +152,24 @@ pub(super) fn read() {
 /// How many of them are of the day `since` or later.
 pub(super) fn recent(list: &[Threat], since: &str) -> usize {
     list.iter().filter(|t| t.date.as_str() >= since).count()
+}
+
+const SEEN: &str = "detections-read.txt";
+
+/// The page shows them: the overview need not send anybody here for these any more.
+pub(super) fn seen(list: &[Threat]) {
+    if let Some(newest) = list.iter().map(|t| &t.time).max() {
+        winy_common::known::replace(SEEN, [newest.clone()]);
+    }
+}
+
+/// How many of them since that day nobody has looked at.
+pub(super) fn unseen(list: &[Threat], since: &str) -> usize {
+    newer(list, since, winy_common::known::lines(SEEN).iter().max().map_or("", |s| s))
+}
+
+fn newer(list: &[Threat], since: &str, seen: &str) -> usize {
+    list.iter().filter(|t| t.date.as_str() >= since && t.time.as_str() > seen).count()
 }
 
 /// When Defender last looked at the whole PC.
@@ -198,9 +222,11 @@ mod tests {
     fn one_row_per_detection_with_its_latest_action() {
         let got = parse(&(event(1117, "1", "Quarantine") + &event(1116, "1", "Not Applicable") + &event(1117, "2", "Remove")));
         assert_eq!(got.len(), 2);
-        assert_eq!(got[0], Threat { name: "Trojan:A&B".into(), date: "2026-12-10".into(), action: "Quarantine".into(), quarantined: true, path: r"C:\x.dll".into() });
+        assert_eq!(got[0], Threat { name: "Trojan:A&B".into(), time: "2026-12-10T13:31:22Z".into(), date: got[0].date.clone(), action: "Quarantine".into(), quarantined: true, path: r"C:\x.dll".into() });
         assert!(parse("").is_empty());
-        assert_eq!((recent(&got, "2026-12-10"), recent(&got, "2026-12-11")), (2, 0));
+        assert!(got[0].date == "2026-12-10" || got[0].date == "2026-12-11", "the day where this runs");
+        assert_eq!((recent(&got, "2026-12-10"), recent(&got, "2026-12-12")), (2, 0));
+        assert_eq!((newer(&got, "2026-12-10", ""), newer(&got, "2026-12-10", "2026-12-10T13:31:22Z")), (2, 0), "looked at");
     }
 
     #[test]
@@ -208,6 +234,8 @@ mod tests {
         let end = event(1001, "", "");
         assert_eq!(found(&end), Found::Nothing);
         assert_eq!(found(&(event(1117, "1", "Quarantine") + &end + &event(1116, "1", "") + &event(1116, "2", ""))), Found::Some(2));
+        let live = event(1116, "3", "").replace("<EventData>", "<EventData><Data Name='Source ID'>3</Data>");
+        assert_eq!(found(&(event(1117, "1", "Quarantine") + &live + &end)), Found::Nothing, "an older one, and one of real-time protection");
         assert_eq!((found(""), found(&event(1000, "", ""))), (Found::Unknown, Found::Unknown), "the end of the scan is missing");
         assert_eq!(number(&end, "EventRecordID"), Some(77));
         let none = said(true, Found::Nothing);

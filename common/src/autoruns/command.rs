@@ -18,7 +18,7 @@ pub(super) fn expand(s: &str, var: &dyn Fn(&str) -> Option<String>) -> String {
 }
 
 /// The first program of a command line and the rest.
-pub(super) fn split(line: &str) -> (String, &str) {
+fn split(line: &str) -> (String, &str) {
     let line = line.trim();
     if let Some(q) = line.strip_prefix('"') {
         let (file, rest) = q.split_once('"').unwrap_or((q, ""));

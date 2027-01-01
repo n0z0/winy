@@ -84,7 +84,9 @@ pub(super) fn look(now: &[Entry], whole: bool) -> Vec<Entry> {
 
 pub(super) fn text(odd: &[Notice]) -> String {
     let mut out = vec![head().to_string()];
-    out.extend(odd.iter().take(SHOWN).map(|n| [line(&n.name, &n.file), Start::of_code(&n.how).1.text()].join("\n").trim_end().to_string()));
+    for n in odd.iter().take(SHOWN) {
+        out.extend([line(&n.name, &n.file), is_back(n).into(), Start::of_code(&n.how).1.text()].into_iter().filter(|s| !s.is_empty()));
+    }
     if odd.len() > SHOWN {
         out.push(format!("+ {}", odd.len() - SHOWN));
     }
@@ -108,6 +110,7 @@ mod tests {
         assert_eq!(t.lines().count(), 3, "{t}");
         assert!(t.contains("Updater (up.exe)") && t.ends_with(&Start::of_code("Timed 3 admin").1.text()) && t.contains('3'), "{t}");
         assert_eq!(text(&[n("up.exe", "Run")]).lines().count(), 2);
+        assert!(text(&[n("up.exe", "Run back")]).ends_with(autoruns::gone::back_text()));
         let many = text(&vec![n("a", "Run"); 5]);
         assert!(many.lines().count() == 5 && many.ends_with("+ 2"), "{many}");
     }

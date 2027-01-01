@@ -77,18 +77,6 @@ pub fn set(list: &str, id: &str, on: bool) -> bool {
     !other || keep(list, &all)
 }
 
-/// Indices of the ids that the list holds, each of them once; they are taken off it. None when that cannot be written: else the same
-/// came with every look.
-pub fn take(list: &str, ids: &[String]) -> Vec<usize> {
-    let mut all = lines(list);
-    let got = taken(&mut all, ids);
-    if got.is_empty() || keep(list, &all) { got } else { vec![] }
-}
-
-fn taken(all: &mut HashSet<String>, ids: &[String]) -> Vec<usize> {
-    (0..ids.len()).filter(|&i| all.remove(&ids[i])).collect()
-}
-
 /// A switch that is on unless its file is there.
 pub fn on(off_file: &str) -> bool {
     file(off_file).is_none_or(|p| !p.exists())
@@ -103,13 +91,6 @@ pub fn set_on(off_file: &str, on: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn what_is_asked_for_is_taken_once() {
-        let mut all: HashSet<String> = ["a", "b"].map(String::from).into();
-        assert_eq!(taken(&mut all, &["c", "b", "b"].map(String::from)), [1]);
-        assert_eq!(all, ["a".to_string()].into());
-    }
 
     #[test]
     fn the_first_look_takes_stock_and_later_ones_tell() {

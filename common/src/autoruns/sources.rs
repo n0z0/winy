@@ -119,6 +119,11 @@ fn starts(start: u32, kind: u32) -> bool {
     start == 2 && kind & 0x30 != 0 && kind & 0x80 == 0
 }
 
+/// Whether the service starts with Windows now: the bar hears of new ones only.
+pub fn service_starts(name: &str) -> bool {
+    service(name.into()).is_some()
+}
+
 fn service(name: String) -> Option<Entry> {
     let key = format!(r"{SERVICES}\{name}");
     if !starts(reg::get_dword(&key, "Start")?, reg::get_dword(&key, "Type")?) {

@@ -56,7 +56,7 @@ fn amount(sent: u64, times: u64) -> String {
     if sent > 0 {
         return winy_common::mft::human(sent);
     }
-    tf!("спросила {times}×, данных не видно", "asked {times}×, no data seen", ja: "{times} 回照会、データ送信なし", pt: "perguntou {times}×, nenhum dado visto", zh: "查询 {times} 次，未见数据", es: "preguntó {times}×, sin datos vistos", de: "{times}× gefragt, keine Daten gesehen", fr: "a demandé {times}×, aucune donnée vue", tr: "{times}× sordu, veri görülmedi", tw: "查詢 {times} 次，未見資料", ko: "{times}회 조회, 데이터 없음", uk: "запитала {times}×, даних не видно", id: "bertanya {times}×, tidak ada data terlihat")
+    tf!("спросила {times}×, данных не видно", "asked {times}×, no data seen", ja: "{times} 回照会、データ送信は未確認", pt: "perguntou {times}×, nenhum dado visto", zh: "查询 {times} 次，未见数据", es: "preguntó {times}×, sin datos vistos", de: "{times}× gefragt, keine Daten gesehen", fr: "a demandé {times}×, aucune donnée vue", tr: "{times}× sordu, veri görülmedi", tw: "查詢 {times} 次，未見資料", ko: "{times}회 조회, 확인된 데이터 없음", uk: "запитала {times}×, даних не видно", id: "bertanya {times}×, tidak ada data terlihat")
 }
 
 pub(super) fn summary() -> String {

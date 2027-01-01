@@ -12,6 +12,9 @@ use std::sync::atomic::Ordering::SeqCst;
 
 // ---------- Sub-page rows ----------
 
+/// Detections on the page; Windows' own history has them all.
+const SHOWN: usize = 8;
+
 pub(crate) fn on_label(x: bool) -> String {
     if x {
         t!("Вкл.", "On", ja: "オン", pt: "Ativado", zh: "开", es: "Activado", de: "Ein", fr: "Activé", tr: "Açık", tw: "開啟", ko: "켜짐", uk: "Увімк.", id: "Aktif")
@@ -154,7 +157,8 @@ pub(crate) fn rows() -> Vec<Row> {
                 Some(Log::Failed) => rows.push(Row::Info(t!("Winy не смогла прочитать журнал Defender. Весь журнал есть в «Безопасности Windows»", "Winy could not read Defender's log. The full history is in Windows Security", ja: "Defender のログを読めませんでした。完全な履歴は Windows セキュリティにあります", pt: "O Winy não conseguiu ler o registro do Defender. O histórico completo está na Segurança do Windows", zh: "Winy 无法读取 Defender 的日志。完整历史记录在 Windows 安全中心", es: "Winy no pudo leer el registro de Defender. El historial completo está en Seguridad de Windows", de: "Winy konnte das Protokoll von Defender nicht lesen. Der ganze Verlauf steht in Windows-Sicherheit", fr: "Winy n’a pas pu lire le journal de Defender. L’historique complet est dans Sécurité Windows", tr: "Winy, Defender günlüğünü okuyamadı. Tüm geçmiş Windows Güvenliği’nde", tw: "Winy 無法讀取 Defender 的記錄。完整歷程記錄在 Windows 安全性", ko: "Winy가 Defender 로그를 읽지 못했습니다. 전체 기록은 Windows 보안에 있습니다", uk: "Winy не змогла прочитати журнал Defender. Увесь журнал є в «Безпеці Windows»", id: "Winy tidak bisa membaca catatan Defender. Riwayat lengkapnya ada di Keamanan Windows").into(), String::new())),
                 Some(Log::List(list)) if list.is_empty() => rows.push(Row::Info(t!("Угроз не было", "No threats found", ja: "脅威はありません", pt: "Nenhuma ameaça", zh: "没有发现威胁", es: "Sin amenazas", de: "Keine Bedrohungen", fr: "Aucune menace", tr: "Tehdit yok", tw: "沒有發現威脅", ko: "위협 없음", uk: "Загроз не виявлено", id: "Tidak ada ancaman").into(), String::new())),
                 Some(Log::List(list)) => {
-                    for th in list {
+                    history::seen(list);
+                    for th in list.iter().take(SHOWN) {
                         let value = format!("{}  ·  {}", th.date, th.action);
                         rows.push(if th.quarantined {
                             let file = th.path.rsplit('\\').next().unwrap_or("");
@@ -165,6 +169,9 @@ pub(crate) fn rows() -> Vec<Row> {
                         let skip = th.path.chars().count().saturating_sub(70);
                         let tail: String = th.path.chars().skip(skip).collect();
                         rows.push(Row::Info(String::new(), if skip > 0 { format!("…{tail}") } else { tail }));
+                    }
+                    if list.len() > SHOWN {
+                        rows.push(Row::Info(format!("+ {}", list.len() - SHOWN), String::new()));
                     }
                 }
                 None => {

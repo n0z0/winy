@@ -1,6 +1,6 @@
 //! Tasks that Windows shows only to an administrator. The bar has those rights and keeps a list for Settings, which has not. Without the
 //! arguments: Windows hides them from the programs of this account for a reason, and some have a password there.
-use super::{Entry, Source, Start, State, command::{is_tool, split}};
+use super::{Entry, Source, Start, State, command::is_tool};
 use crate::{bait::encoded, known};
 use std::collections::HashSet;
 
@@ -18,9 +18,15 @@ pub enum Mark {
 
 const MARKS: [(Mark, &str); 3] = [(Mark::None, ""), (Mark::Tool, "tool"), (Mark::Disguised, "disguised")];
 
-/// The program alone, as `file_of_pc` takes it: a class id stays, a file is in quotes with its %names%.
+/// The program alone, as `file_of_pc` takes it: a class id stays, a file is in quotes with its %names%. A task's file is in quotes
+/// when it has a space. Without them only the first word can be it: to look for an ".exe" further on finds parts of the arguments.
 fn without_arguments(command: &str) -> String {
-    if command.starts_with('{') { command.into() } else { format!("\"{}\"", split(command).0) }
+    let file = match command.strip_prefix('"') {
+        Some(quoted) => quoted.split('"').next(),
+        None if command.starts_with('{') => return command.into(),
+        None => command.split_whitespace().next(),
+    };
+    format!("\"{}\"", file.unwrap_or(""))
 }
 
 /// name, how it starts, the program, its file, the mark.
@@ -90,6 +96,9 @@ mod tests {
         let (back, mark) = parse(&text).unwrap();
         assert_eq!((back.name.as_str(), back.command.as_str(), back.file.as_str(), mark), ("\\Sync now", "\"%AppData%\\a b\\x.exe\"", r"C:\a b\x.exe", Mark::Tool));
         assert_eq!((back.source, back.start), (task.source, task.start));
+        for (task, file) in [(r"C:\S\b.vbs /pass:secret /server:nas.contoso.com", r"C:\S\b.vbs"), (r"C:\App\up -p secret -h a\b.exe", r"C:\App\up"), ("cmd /c x", "cmd")] {
+            assert_eq!(without_arguments(task), format!("\"{file}\""));
+        }
         let id = "{0358B920-0AC7-461F-98F4-58E32CD89148}";
         assert_eq!(parse(&line(&e(r"\c", id), Mark::Disguised)).map(|x| (x.0.command, x.1)), Some((id.into(), Mark::Disguised)));
         for bad in ["", "a\tTimed\tb\tc", "a\tRun\tb\tc\t", "a\tTimed\tb\tc\tfine", "a\tTimed\tb\tc\t\t"] {

@@ -178,7 +178,9 @@ pub(crate) fn defender(args: Vec<String>) {
     if BUSY.swap(true, SeqCst) {
         return;
     }
-    *history::LAST.lock().unwrap() = None;
+    if args[0] == "-Scan" {
+        *history::LAST.lock().unwrap() = None;
+    }
     std::thread::spawn(move || {
         use std::os::windows::process::CommandExt;
         let exe = std::path::PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_default()).join(r"Windows Defender\MpCmdRun.exe");

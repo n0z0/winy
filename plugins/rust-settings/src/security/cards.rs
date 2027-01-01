@@ -64,7 +64,7 @@ pub(crate) fn at_a_glance() -> Option<Glance> {
     def_snapshot()?;
     let since = winy_common::notices::day(LATELY);
     let found = match history::LOG.lock().unwrap().as_ref()? {
-        Log::List(l) => history::recent(l, &since),
+        Log::List(l) => history::unseen(l, &since),
         Log::Failed => 0,
     };
     let bad = list.iter().any(|c| c.badge == Badge::Warn && !matches!(c.target, CardTarget::View(SecView::History | SecView::Notices | SecView::Contacts)));

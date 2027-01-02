@@ -12,21 +12,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, script: probe-between.ps1, build: 53209555141, copy: 1, load: 0 }
-          - { os: windows-latest, script: probe-between.ps1, build: 53209555141, copy: 2, load: 0 }
-          - { os: windows-latest, script: probe-between.ps1, build: 53209555141, copy: 3, load: 1 }
-          - { os: windows-latest, script: probe-between.ps1, build: 53209555141, copy: 4, load: 1 }
-          - { os: windows-latest, script: probe-between.ps1, build: 53209555141, copy: 5, load: 2 }
-          - { os: windows-latest, script: probe-between.ps1, build: 53209555141, copy: 6, load: 2 }
-          - { os: windows-11-arm, script: probe-between.ps1, build: 53209555141, copy: 7, load: 0 }
-          - { os: windows-11-arm, script: probe-between.ps1, build: 53209555141, copy: 8, load: 0 }
-          - { os: windows-11-arm, script: probe-between.ps1, build: 53209555141, copy: 9, load: 1 }
-          - { os: windows-11-arm, script: probe-between.ps1, build: 53209555141, copy: 10, load: 1 }
-          - { os: windows-11-arm, script: probe-between.ps1, build: 53209555141, copy: 11, load: 2 }
-          - { os: windows-11-arm, script: probe-between.ps1, build: 53209555141, copy: 12, load: 2 }
+          - { os: windows-11-arm, script: probe-short-menu.ps1, build: 53250024499, copy: 1 }
+          - { os: windows-11-arm, script: probe-short-menu.ps1, build: 53250024499, copy: 2 }
+          - { os: windows-11-arm, script: probe-short-menu.ps1, build: 53250024499, copy: 3 }
+          - { os: windows-11-arm, script: probe-short-menu.ps1, build: 53250024499, copy: 4 }
+          - { os: windows-11-arm, script: probe-short-menu.ps1, build: 53250024499, copy: 5 }
+          - { os: windows-11-arm, script: probe-short-menu.ps1, build: 53247458608, copy: 6 }
+          - { os: windows-11-arm, script: probe-short-menu.ps1, build: 53247458608, copy: 7 }
+          - { os: windows-11-arm, script: probe-short-menu.ps1, build: 53247458608, copy: 8 }
+          - { os: windows-11-arm, script: probe-short-menu.ps1, build: 53247458608, copy: 9 }
+          - { os: windows-11-arm, script: probe-short-menu.ps1, build: 53247458608, copy: 10 }
+          - { os: windows-latest, script: probe-short-menu.ps1, build: 53250024499, copy: 11 }
+          - { os: windows-latest, script: probe-short-menu.ps1, build: 53247458608, copy: 12 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    env: { LOAD: "${{ matrix.load }}" }
+    env: { BUILD: "${{ matrix.build }}" }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0

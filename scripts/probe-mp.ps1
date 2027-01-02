@@ -15,7 +15,8 @@ while ($t.Elapsed.TotalSeconds -lt 540) {
     if ($q.ElapsedMilliseconds -gt 3000) { $now += ' (slow)' }
     if ($now -ne $was) { $out.Add("$([int]$t.Elapsed.TotalSeconds) s: $now"); $was = $now }
     if ($asked % 5 -eq 0) {
-        $n++; $f = "C:\winy-mp-$n"; $c = Sec 'excl-add', $f; $d = Sec 'excl-rm', 'path', $f
+        $n++; $f = "C:\winy-mp-$n"; $w = [Diagnostics.Stopwatch]::StartNew(); $c = Sec 'excl-add', $f; $ms = $w.ElapsedMilliseconds; $w.Restart(); $d = Sec 'excl-rm', 'path', $f
+        if ($ms -gt 3500 -or $w.ElapsedMilliseconds -gt 3500) { $out.Add("$([int]$t.Elapsed.TotalSeconds) s: Winy waited: add $c in $ms ms, remove $d in $($w.ElapsedMilliseconds) ms") }
         if ($c -or $d) { $bad++; $own = try { Add-MpPreference -ExclusionPath "$f-own" -ErrorAction Stop; 'its own command works' } catch { "its own command: $($_.Exception.Message)" }; $out.Add("$([int]$t.Elapsed.TotalSeconds) s: Winy add $c, remove $d; $own") }
     }
     Start-Sleep -Milliseconds 700

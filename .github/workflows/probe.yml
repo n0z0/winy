@@ -25,7 +25,7 @@ jobs:
           - { os: windows-11-arm, script: probe-between.ps1, build: 53209555141, copy: 11, load: 2 }
           - { os: windows-11-arm, script: probe-between.ps1, build: 53209555141, copy: 12, load: 2 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     env: { LOAD: "${{ matrix.load }}" }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

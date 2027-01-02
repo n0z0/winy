@@ -32,6 +32,9 @@ public static class A {
   [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr p, uint a, out IntPtr t);
   [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr t, int c, out int v, int n, out int got);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(long p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  public static string At(int x, int y) { return Name(GetAncestor(WindowFromPoint(((long)y << 32) | (uint)x), 2)); }
   public static int Owner(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return (int)p; }
   public static IntPtr[] Windows(string cls) { var v = new List<IntPtr>(); EnumWindows((h, l) => { if (Name(h) == cls && IsWindowVisible(h)) v.Add(h); return true; }, IntPtr.Zero); return v.ToArray(); }
   public static string Name(IntPtr h) { var s = new StringBuilder(80); GetClassName(h, s, 80); return s.ToString(); }
@@ -131,7 +134,11 @@ Write-Host "::notice title=the search card::$(($all.Keys | ForEach-Object { "${_
 # the short menu of a shortcut: 0x901C is "Run as administrator"
 Start-Process "$pf\winy-files\winy-files.exe" "/select,`"$where\pintas.lnk`""; $null = Until 25 { [A]::Windows('RustExplorer').Count -gt 0 }; Start-Sleep 3
 $h = [A]::Windows('RustExplorer')[0]; $null = [A]::ShowWindow($h, 9); $null = [A]::MoveWindow($h, 40, 20, 900, 700, $true); $null = [A]::SetWindowPos($h, -1, 0, 0, 0, 0, 3); Start-Sleep 1
-$r = [A]::Rect($h); [A]::Click($r.l + 330, $r.t + 125, $true); $null = Until 10 { [A]::Windows('#32768').Count -gt 0 }; Start-Sleep 1
+$r = [A]::Rect($h); $x = $r.l + 330; $y = $r.t + 125
+# Start of Windows 11 opens by itself a while after the card, and would get the click. One click only: a menu that does not come is a fault
+foreach ($i in 1..6) { Clear-Way; if (Until 2 { [A]::At($x, $y) -eq 'RustExplorer' }) { break } }
+$over = "under the mouse $([A]::At($x, $y)), in front $(Front)"
+[A]::Click($x, $y, $true); $null = Until 10 { [A]::Windows('#32768').Count -gt 0 }; Start-Sleep 1
 $menu = [A]::Menu(); [A]::Keys(0x1B)
 Write-Host "::notice title=the menu of a shortcut::$(($menu | ForEach-Object { '{0:X}' -f $_ }) -join ' ')"
 if (-not $Before) {
@@ -139,6 +146,6 @@ if (-not $Before) {
     Check ($card -ne 0 -or $all[0].rights -eq 0) "without administrator rights: $($all[0].text)"
     foreach ($i in 1..6) { if ($i -eq 5 -and -not (Get-AppxPackage Microsoft.WindowsTerminal)) { Write-Host '::warning::no terminal here'; continue }; Check ($all[$i].runs -and $all[$i].rights -eq 1) "$(@($all.Keys)[$i]) starts it as administrator: $($all[$i].text)" }
     Check ($all[7].folders -and -not $all[7].runs) "a document is shown in its folder: $($all[7].text)"
-    Check ($menu -contains 0x901C) "the menu of a shortcut to a program has it: $(($menu | ForEach-Object { '{0:X}' -f $_ }) -join ' ')"
+    Check ($menu -contains 0x901C) "the menu of a shortcut to a program has it: $(($menu | ForEach-Object { '{0:X}' -f $_ }) -join ' '); $over"
 }
 Finish 'run as administrator'

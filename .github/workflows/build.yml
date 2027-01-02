@@ -112,6 +112,8 @@ jobs:
           - { name: a menu that stays open in Windows 11, run: scripts\test-menu.ps1, os: windows-11-arm }
           - { name: folders as tabs, run: scripts\test-tabs.ps1 }
           - { name: folders as tabs in Windows 11, run: scripts\test-tabs.ps1, os: windows-11-arm }
+          - { name: files between tabs, run: scripts\test-together.ps1 }
+          - { name: files between tabs in Windows 11, run: scripts\test-together.ps1, os: windows-11-arm }
           - { name: full screen under the bar, run: scripts\test-fullscreen.ps1 }
           - { name: full screen under the bar in Windows 11, run: scripts\test-fullscreen.ps1, os: windows-11-arm }
           - { name: Explorer is replaced, run: scripts\test-replaced.ps1 }

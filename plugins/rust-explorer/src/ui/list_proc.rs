@@ -27,7 +27,7 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
         if m == LVM_SETITEMCOUNT {
             crate::listing::small_columns(h); // a new row count resets them
             if SendMessageW(h, LVM_GETVIEW, 0, 0) == LV_VIEW_DETAILS as isize { fit_browser_columns(h); } // the new row count may have added or removed the scrollbar
-        } else if result == HTCLIENT as isize {
+        } else if result == HTCLIENT as isize && !crate::sh::own_drag() { // files dragged here are let go on the margins too: OLE asks for the window under them in this way
             // Margins do not belong to a row: they pass through to the window, which starts the margin drag or opens
             // the folder menu. The grouped icon view keeps the right margin only.
             let mut pt = POINT { x: lp as i16 as i32, y: ((lp >> 16) & 0xFFFF) as i16 as i32 };

@@ -257,7 +257,7 @@ mod tabs; mod onewindow;
 pub(super) use onewindow::{closes, keep_tabs, opened, separate_marker, tab_show, tab_taken, TAB_QUEUED, TAB_TAKEN, tabs_on, turn_to_open, window_open};
 mod view;
 pub(super) use choose::{load_or_near, tab_list, tab_next, tab_pick};
-pub(super) use reach::{Reached, open_path, reached};
+pub(super) use reach::{Reached, in_network, open_path, reached};
 pub(super) use closed::{Closed, tab_put_back, tab_reopen};
 pub(super) use tabs::{parse_tab_move, tab_close, tab_close_at, tab_detach, tab_drop_index, tab_give, tab_insert, tab_move, tab_new, tab_open};
 pub(super) use view::{apply_folder_view, replace_normal_imagelist, set_thumb_size, set_thumbs, toggle_compact, toggle_view, zoom};

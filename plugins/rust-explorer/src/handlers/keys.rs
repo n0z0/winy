@@ -72,7 +72,7 @@ pub(crate) unsafe fn handle_list_key(h: HWND, vk: u32, mods: u32) -> bool {
         return false;
     }
     if vk == 0x1B && jobs::busy() {
-        jobs::cancel();
+        jobs::cancel_last();
         return true;
     }
     let (list, dir, paths) = selected();
@@ -141,7 +141,7 @@ pub(crate) unsafe fn handle_list_key(h: HWND, vk: u32, mods: u32) -> bool {
         };
         if MessageBoxW(h, w(&prompt).as_ptr(), w(title).as_ptr(), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES {
             if paths.iter().all(|p| p.has_root() && exact::symlink_metadata(p).is_ok()) {
-                if !jobs::delete(h as isize, paths.clone()) { crate::undo::warn_busy(h); }
+                jobs::delete(h as isize, paths.clone());
             } else if matches!(sh::fileop(h, sh::Op::Erase, &paths, &dir), sh::Outcome::Done) {
                 record_unsupported();
             }
@@ -166,17 +166,16 @@ pub(crate) unsafe fn handle_list_key(h: HWND, vk: u32, mods: u32) -> bool {
     }
     if mods == sc::MOD_SHIFT && vk == 0x2D && !this_pc(&dir) {
         paste(h, &dir);
-        reload(h);
         return true;
     }
     if mods == sc::MOD_CONTROL {
         match vk {
             0x2D if !paths.is_empty() => {
-                match real_paths(&paths) { Ok(p) => { let _ = sh::clip_set(h, &p, false); } Err(e) => warn(h, &e) }
+                to_clipboard(h, &paths, false);
                 return true;
             }
             0x43 | 0x58 if !paths.is_empty() => {
-                match real_paths(&paths) { Ok(p) => { let _ = sh::clip_set(h, &p, vk == 0x58 && !in_zip()); } Err(e) => warn(h, &e) }
+                to_clipboard(h, &paths, vk == 0x58);
                 return true;
             }
             0x41 => {
@@ -188,7 +187,6 @@ pub(crate) unsafe fn handle_list_key(h: HWND, vk: u32, mods: u32) -> bool {
             }
             0x56 if !this_pc(&dir) => {
                 paste(h, &dir);
-                reload(h);
                 return true;
             }
             _ => {}

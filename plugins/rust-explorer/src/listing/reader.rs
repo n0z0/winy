@@ -96,13 +96,13 @@ fn opened(h: HWND, o: Opened) {
 // shortcut: network folders (a dead share would hold the reader for minutes) and FAT drives (no folder times) still need F5
 pub(crate) unsafe fn refresh_if_changed(h: HWND) { unsafe {
     static BUSY: AtomicBool = AtomicBool::new(false);
-    // a running copy / move / delete already owns the disks and reloads the list when it posts WM_JOB
-    if RENAMING.load(Relaxed) || jobs::busy() { return; }
+    if RENAMING.load(Relaxed) { return; }
     let (list, dir) = ST.with_borrow(|st| (st.list, st.dir.clone()));
     if IsIconic(h) == 0 && ui::refresh_capacity() && showing_drives() {
         InvalidateRect(list, ptr::null(), 0); // This PC draws free space from the drive table: no reload, the selection stays
         details::refresh();
     }
+    if jobs::changes(&dir) { return; } // the list is read again at the end of the job (WM_JOB), not at every file
     if ui::searching() || this_pc(&dir) || in_zip() || sh::is_portable(&dir) || dir.to_string_lossy().starts_with(r"\\") { return; }
     let root: PathBuf = dir.components().take(2).collect();
     if windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(w(&root.to_string_lossy()).as_ptr()) == 4 { return; } // DRIVE_REMOTE
@@ -122,7 +122,7 @@ fn sorted_by() -> (usize, bool) { (SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed
 
 unsafe fn changed(h: HWND, mut c: Changed) { unsafe {
     // the window went on while the folder was read: the next tick looks again
-    if !wm::LISTING.is_live(c.era) || c.sort != sorted_by() || RENAMING.load(Relaxed) || jobs::busy() || ui::searching() { return; }
+    if !wm::LISTING.is_live(c.era) || c.sort != sorted_by() || RENAMING.load(Relaxed) || jobs::changes(&c.dir) || ui::searching() { return; }
     if c.now == SEEN_CHANGE.get() { return; }
     if ABSORB_POLLS.get() > 0 { // our own rename's folder time landing late: take it, do not reload
         ABSORB_POLLS.set(ABSORB_POLLS.get() - 1);

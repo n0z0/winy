@@ -21,7 +21,7 @@ The file manager, Recycle Bin and desktop. `main.rs` wires modules, re-exports s
 | `finding/` | search, folder sizes, network drives and the pane's "Recent files" (`mod.rs`, `gone.rs`, `net.rs`, `recent.rs`, `scope.rs`, `local.rs`, `sizes.rs`). |
 | `folders.rs` | what is remembered about each folder: its sort order and how often it is opened (`folders.txt`). |
 | `handlers/` | the big arms of the window procedure. |
-| `jobs/` | Background file jobs (`mod.rs`, `walk.rs`, `volume.rs`, `copy.rs`, `delete.rs`, `archive.rs` packs, `unpack.rs` unpacks ZIP and 7z: straight into the folder or into a new one named after the archive; never over something that is there, one Ctrl+Z takes it back). |
+| `jobs/` | Background file jobs (`mod.rs`, `walk.rs`, `volume.rs`, `copy.rs`, `delete.rs`, `archive.rs` packs, `unpack.rs` unpacks ZIP and 7z: straight into the folder or into a new one named after the archive; never over something that is there, one Ctrl+Z takes it back). They run **side by side**: `touch.rs` says which files a job reads, takes and makes; only two that share some take turns (`running.rs`), and the one that waits shows it. What waited is judged again (`Again`). |
 | `layouts/` | desktop icon history, manual checkpoints and undo restore. |
 | `listing/` | reading a folder into rows, sorting and grouping them; `reader.rs` reads away from the UI thread (`go` = browse to a folder, the 1.5 s poll), `load` reads at once. |
 | `main.rs` | module declarations, re-exports and `fn main()`. |
@@ -37,7 +37,7 @@ The file manager, Recycle Bin and desktop. `main.rs` wires modules, re-exports s
 | `places.rs` | wallpaper, the saved window place and where the desktop icons may go. |
 | `power.rs` | The shut-down box behind Alt+F4 on the desktop (#189). |
 | `preview.rs` | A bigger picture next to the pointer while it rests on a picture or a video (#139). |
-| `progress/` | Windows 11 style file-operation progress dialog and `panel.rs`. |
+| `progress/` | Windows 11 style file-operation progress dialog, **one for each job** (`mod.rs`; `place.rs` finds room, `paint.rs`, `panel.rs`). It comes after 0.4 s and never takes the keyboard. |
 | `recycle/` | rust-explorer --bin: the Recycle Bin window (reads `$Recycle.Bin\<SID>\$I*`). |
 | `rowicons.rs` | the icons of the file list: the general icon at once, a file's own read by a background thread. |
 | `sh/` | Shell COM integration: file ops, portable/MTP, clipboard/thumbs, context menu, drag-and-drop (`mod.rs`, `portable.rs`, `fileop.rs`, `rename_sink.rs`, `clip.rs`, `menu_util.rs`, `menu.rs`, `drop_util.rs`, `drop.rs`, `tab_drop.rs`). |

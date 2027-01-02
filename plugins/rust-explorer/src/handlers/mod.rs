@@ -2,11 +2,13 @@
 //! (one function per arm of `proc`; shares the parent's items through `super::*`).
 #![allow(unsafe_op_in_unsafe_fn)] // the arms sat inside an unsafe block
 
+mod job;
 mod keys;
 mod notify;
 mod tab_keys;
 
 use super::*;
+pub(super) use job::job_done;
 pub(super) use keys::{allow_fullscreen_key, handle_list_key};
 pub(super) use notify::{keyboard_menu, on_notify};
 pub(super) use tab_keys::tab_key;
@@ -156,8 +158,8 @@ pub(super) unsafe fn on_ui(h: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
             10..=14 => {
                 let (list, dir, paths) = selected();
                 match wp {
-                    10 | 11 if !paths.is_empty() => match real_paths(&paths) { Ok(p) => { let _ = sh::clip_set(h, &p, wp == 10 && !in_zip()); } Err(e) => warn(h, &e) },
-                    12 if !this_pc(&dir) => { paste(h, &dir); reload(h); }
+                    10 | 11 if !paths.is_empty() => to_clipboard(h, &paths, wp == 10),
+                    12 if !this_pc(&dir) => paste(h, &dir),
                     13 if !this_pc(&dir) && !in_zip() => {
                         let i = put(list, LVM_GETNEXTITEM, usize::MAX, LVNI_SELECTED as isize);
                         if i >= 0 { SetFocus(list); put(list, LVM_EDITLABELW, i as usize, 0); }

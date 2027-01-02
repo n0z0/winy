@@ -1,15 +1,19 @@
 use super::*;
 use crate::exact as fs;
 use std::{path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicBool, Ordering::Relaxed}}};
-use winy_common::{t};
 use crate::undo::UndoAction;
 
 /// What a job posts back to the window as WM_JOB: the error (if any), an undo record for a finished file
 /// operation, and whether a failed job already changed the disk (so older undo entries must be blocked).
 /// `cut`: a cut that fully arrived, with its clipboard sequence number (the clipboard may be emptied now).
-pub(crate) struct JobDone { pub err: Option<String>, pub undo: Option<UndoAction>, pub invalidate_undo: bool, pub cut: Option<u32> }
+/// `again`: a paste that waited for another job and now meets something only a question can settle.
+#[derive(Default)]
+pub(crate) struct JobDone { pub err: Option<String>, pub undo: Option<UndoAction>, pub invalidate_undo: bool, pub cut: Option<u32>, pub again: Option<Again> }
 
-pub(crate) enum JobProduct { Undo(UndoAction), Moved(UndoAction, u32), Partial(UndoAction, String), Invalidate, None }
+/// `from` into `to`; `cut`: as for `copy`.
+pub(crate) struct Again { pub from: Vec<PathBuf>, pub to: PathBuf, pub cut: Option<u32> }
+
+pub(crate) enum JobProduct { Undo(UndoAction), Moved(UndoAction, u32), Partial(UndoAction, String), Invalidate, Again(Again), None }
 
 pub(super) struct JobError { pub(super) message: String, pub(super) invalidate_undo: bool }
 
@@ -17,63 +21,54 @@ impl From<String> for JobError {
     fn from(message: String) -> Self { Self { message, invalidate_undo: false } }
 }
 
-pub(super) fn begin(h: isize, what: String) -> Option<Arc<Progress>> {
-    if RUNNING.swap(true, Relaxed) {
-        // one job at a time; a confirmed delete or pack must not just vanish
-        crate::warn(h as _, t!("Дождитесь окончания текущей операции и повторите.", "Wait for the running operation to finish, then try again.", ja: "実行中の操作が終わってから、もう一度お試しください。", pt: "Aguarde o término da operação atual e tente novamente.", zh: "请等待当前操作完成后重试。", es: "Espera a que termine la operación en curso y vuelve a intentarlo.", de: "Warten Sie, bis der laufende Vorgang beendet ist, und versuchen Sie es erneut.", fr: "Attendez la fin de l’opération en cours, puis réessayez.", tr: "Süren işlemin bitmesini bekleyip tekrar deneyin.", tw: "請等目前的作業完成後再試一次。", uk: "Дочекайтеся завершення поточної операції та повторіть спробу.", id: "Tunggu sampai proses yang berjalan selesai, lalu coba lagi."));
-        return None;
-    }
-    let p = Progress::new(what);
-    LAST_CANCELLED.store(false, Relaxed);
-    LAST_FAILED.store(false, Relaxed);
-    *FINISHED.lock().unwrap_or_else(|e| e.into_inner()) = None; // a new job: the previous final snapshot is no longer relevant
-    *JOB.lock().unwrap_or_else(|e| e.into_inner()) = Some(p.clone());
-    if !unsafe { crate::progress::show(&p.what) } {
-        *JOB.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        RUNNING.store(false, Relaxed);
+/// Puts a job in the list and makes its window. `at_once`: the caller waits for the end, so the window comes to the front now.
+pub(super) fn begin(h: isize, order: Order, at_once: bool) -> Option<Arc<Progress>> {
+    let p = Progress::of(order);
+    running::add(&p);
+    if !unsafe { crate::progress::show(&p, at_once) } {
+        let why = std::io::Error::last_os_error();
+        running::remove(&p);
+        crate::warn(h as _, &why.to_string());
         return None; // never start a job that could wait for a missing dialog
     }
     Some(p)
 }
 
 pub(super) fn complete(p: &Progress, failed: bool) {
-    LAST_CANCELLED.store(p.cancelled(), Relaxed);
-    LAST_FAILED.store(failed, Relaxed);
-    *FINISHED.lock().unwrap_or_else(|e| e.into_inner()) = Some(snapshot_of(p, false));
-    *JOB.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    RUNNING.store(false, Relaxed);
-    unsafe { crate::progress::job_ended(); }
+    let _ = p.end.set(End { cancelled: p.cancelled(), failed, last: snapshot_of(p, false) });
+    running::remove(p);
+    unsafe { crate::progress::job_ended(p); }
 }
 
 /// Runs a worker and posts its error and undo record back as WM_JOB.
-pub(super) fn spawn(h: isize, what: String, f: impl FnOnce(&Arc<Progress>) -> Result<JobProduct, JobError> + Send + 'static) -> bool {
-    let Some(p) = begin(h, what) else { return false };
+pub(super) fn spawn(h: isize, order: Order, f: impl FnOnce(&Arc<Progress>) -> Result<JobProduct, JobError> + Send + 'static) -> bool {
+    let Some(p) = begin(h, order, false) else { return false };
     let ticker = std::thread::spawn({
         let p = p.clone();
         move || {
             // repaint the status line a few times a second while the job runs
-            while RUNNING.load(Relaxed) {
+            while p.end.get().is_none() {
                 unsafe { crate::ui::status_dirty(h as _) };
                 std::thread::sleep(std::time::Duration::from_millis(200));
             }
-            drop(p);
         }
     });
     std::thread::spawn(move || {
         background_io(); // the whole job (walking, copying, deleting) stays friendly to the UI and other apps
-        let r = f(&p);
+        let r = if running::turn(&p) { f(&p) } else { Ok(JobProduct::None) };
         complete(&p, matches!(r, Err(_) | Ok(JobProduct::Partial(..))));
         let _ = ticker.join();
-        let mut cut = None;
-        let (err, undo, invalidate_undo) = match r {
-            Ok(JobProduct::Undo(undo)) => (None, Some(undo), false),
-            Ok(JobProduct::Moved(undo, seq)) => { cut = Some(seq); (None, Some(undo), false) }
-            Ok(JobProduct::Partial(undo, err)) => (Some(err), Some(undo), false),
-            Ok(JobProduct::Invalidate) => (None, None, true),
-            Ok(JobProduct::None) => (None, None, false),
-            Err(e) => (Some(e.message), None, e.invalidate_undo),
+        let none = JobDone::default;
+        let done = match r {
+            Ok(JobProduct::Undo(undo)) => JobDone { undo: Some(undo), ..none() },
+            Ok(JobProduct::Moved(undo, seq)) => JobDone { undo: Some(undo), cut: Some(seq), ..none() },
+            Ok(JobProduct::Partial(undo, err)) => JobDone { err: Some(err), undo: Some(undo), ..none() },
+            Ok(JobProduct::Invalidate) => JobDone { invalidate_undo: true, ..none() },
+            Ok(JobProduct::Again(again)) => JobDone { again: Some(again), ..none() },
+            Ok(JobProduct::None) => none(),
+            Err(e) => JobDone { err: Some(e.message), invalidate_undo: e.invalidate_undo, ..none() },
         };
-        let _ = crate::wm::JOB.post(h, JobDone { err, undo, invalidate_undo, cut });
+        let _ = crate::wm::JOB.post(h, done);
     });
     true
 }

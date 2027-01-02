@@ -170,6 +170,8 @@ pub(crate) const MENU_SHORTCUT: u32 = 0x901E;
 pub(crate) const MENU_CHECKSUM: u32 = 0x901F;
 pub(crate) const MENU_NOTEPAD: u32 = 0x9020;
 pub(crate) const MENU_OPEN_WINDOW: u32 = 0x9021;
+pub(crate) const MENU_PASTE: u32 = 0x9025; // 0x9022 to 0x9024: menus/office.rs, eject.rs, unpack.rs
+pub(crate) const MENU_SHORT: u32 = 0x9026;
 
 
 

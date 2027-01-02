@@ -1,15 +1,15 @@
 //! Background file jobs, faster than the shell's: copying (several files at once on SSDs, unbuffered I/O for big files),
-//! ZIP packing (files compressed on all cores, by our own deflate) and unpacking ZIP / 7z. Progress shows in the status line (`status_text`),
-//! the end comes to the window as WM_JOB.
+//! ZIP packing (files compressed on all cores, by our own deflate) and unpacking ZIP / 7z. They run side by side; two that use
+//! the same files take turns (`touch.rs`, `running.rs`). Each has a progress window and shows in the status line (`status_text`),
+//! its end comes to the window as WM_JOB.
 use std::{
     path::Path,
     sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering::Relaxed},
     },
     time::Instant,
 };
-use winy_common::{t, tf};
 use super::in_use::{self, Choice, Conflicts};
 #[cfg(test)]
 use std::{fs, path::PathBuf};
@@ -31,17 +31,52 @@ pub struct Progress {
     started: Instant,
     paused_at_ms: AtomicU64, // when the pause began (milliseconds since `started`; 0 = running)
     paused_total_ms: AtomicU64, // all completed pauses, so speed and ETA ignore paused time
+    touches: Touches,
+    cut: Option<u32>, // it moves what was cut with this clipboard number
+    held: Mutex<Option<String>>, // it waits for this job, which uses the same files
+    waited: AtomicBool, // it had to wait: what was true when it was asked for may not be any more
+    end: OnceLock<End>,
+    pub window: AtomicIsize, // its progress window
 }
 
+/// How a job ended. `last`: its final counts.
+pub struct End { pub cancelled: bool, pub failed: bool, pub last: Snapshot }
+
+/// What is asked of `spawn`: the name of the job, the files it uses and, for a cut, the number of the clipboard.
+struct Order { what: String, touches: Touches, cut: Option<u32> }
+
 impl Progress {
-    fn new(what: String) -> Arc<Progress> {
+    #[cfg(test)]
+    fn new(what: String) -> Arc<Progress> { Progress::of(Order { what, touches: Touches::default(), cut: None }) }
+
+    fn of(Order { what, touches, cut }: Order) -> Arc<Progress> {
         Arc::new(Progress {
             what, current: Mutex::new(String::new()),
             files: 0.into(), total_files: 0.into(),
             bytes: 0.into(), total_bytes: 0.into(),
             cancel: false.into(), pause: false.into(), conflicts: Conflicts::default(),
             started: Instant::now(), paused_at_ms: 0.into(), paused_total_ms: 0.into(),
+            touches, cut, held: Mutex::new(None), waited: false.into(), end: OnceLock::new(), window: 0.into(),
         })
+    }
+
+    /// Asks the job to stop. Half-made files or archives are cleaned up.
+    pub fn stop(&self) { self.cancel.store(true, Relaxed); }
+
+    /// How it ended; None while it runs.
+    pub fn end(&self) -> Option<&End> { self.end.get() }
+
+    pub fn snapshot(&self) -> Snapshot { snapshot_of(self, true) }
+
+    /// The job whose end this one waits for.
+    fn waits_for(&self) -> Option<String> { self.held.lock().unwrap_or_else(|e| e.into_inner()).clone() }
+
+    /// Its turn has come: the time it waited does not count for its speed.
+    fn begins_now(&self) {
+        self.waited.store(true, Relaxed);
+        let now = self.started.elapsed().as_millis() as u64;
+        self.paused_total_ms.store(now, Relaxed);
+        if self.is_paused() { self.paused_at_ms.store(now, Relaxed); }
     }
 
     fn cancelled(&self) -> bool {
@@ -82,6 +117,20 @@ impl Progress {
         }
     }
 
+    pub fn set_paused(&self, on: bool) {
+        let was = self.pause.swap(on, Relaxed);
+        let elapsed = self.started.elapsed().as_millis() as u64;
+        if on && !was {
+            self.paused_at_ms.store(elapsed, Relaxed);
+        } else if !on && was {
+            let at = self.paused_at_ms.load(Relaxed);
+            self.paused_total_ms.fetch_add(elapsed.saturating_sub(at), Relaxed);
+            self.paused_at_ms.store(0, Relaxed);
+        }
+    }
+
+    pub fn toggle_pause(&self) { self.set_paused(!self.is_paused()); }
+
     /// Time the job was actually running (pauses excluded), in seconds.
     fn active_secs(&self) -> f64 {
         let elapsed = self.started.elapsed().as_millis() as u64;
@@ -91,39 +140,10 @@ impl Progress {
     }
 }
 
-static JOB: Mutex<Option<Arc<Progress>>> = Mutex::new(None);
-static RUNNING: AtomicBool = AtomicBool::new(false);
-static LAST_CANCELLED: AtomicBool = AtomicBool::new(false); // the last finished job was cancelled: the dialog says so
-static LAST_FAILED: AtomicBool = AtomicBool::new(false); // the last finished job failed: the dialog says so
-static FINISHED: Mutex<Option<Snapshot>> = Mutex::new(None); // the last job's final counts, kept after JOB is cleared
-
 /// The file number shown while a job runs: the file being worked on is the next one after those already finished, so
 /// a single file being copied reads "1 of 1" rather than "0 of 1". Never above the total.
 fn shown_files(done: u64, total: u64) -> u64 {
     if total == 0 { done } else { (done + 1).min(total) }
-}
-
-/// The status line text while a job runs.
-pub fn status_text() -> Option<String> {
-    let p = JOB.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
-    let (b, tb, f, tf) = (p.bytes.load(Relaxed), p.total_bytes.load(Relaxed), p.files.load(Relaxed), p.total_files.load(Relaxed));
-    let secs = p.active_secs().max(0.1);
-    let mut s = p.what.clone();
-    if tf > 0 {
-        let count = tf!("файлов: {} из {}", "{} of {} files", ja: "{} 個中 {}", pt: "{} de {} arquivos", zh: "第 {} 个文件，共 {} 个", es: "{} de {} archivos", de: "{} von {} Dateien", fr: "{} sur {} fichiers", tr: "{} / {} dosya", tw: "第 {} 個檔案，共 {} 個", uk: "{} з {} файлів", id: "{} dari {} berkas", shown_files(f, tf), tf);
-        s += &format!("  \u{00B7}  {count}");
-    }
-    if tb > 0 {
-        s += &format!("  \u{00B7}  {}", tf!("{} из {} ({}%)  \u{00B7}  {}/с", "{} of {} ({}%)  \u{00B7}  {}/s", ja: "{}/{} ({}%)  \u{00B7}  {}/秒", pt: "{} de {} ({}%)  \u{00B7}  {}/s", zh: "{} / {}（{}%）  \u{00B7}  {}/秒", es: "{} de {} ({}%)  \u{00B7}  {}/s", de: "{} von {} ({}%)  ·  {}/s", fr: "{} sur {} ({} %)  ·  {}/s", tr: "{} / {} (%{})  ·  {}/sn", tw: "{} / {}（{}%）  \u{00B7}  {}/秒", uk: "{} із {} ({}%)  \u{00B7}  {}/с", id: "{} dari {} ({}%)  \u{00B7}  {}/dtk", super::size_text(b), super::size_text(tb), b * 100 / tb.max(1), super::size_text((b as f64 / secs) as u64)));
-    }
-    if p.is_paused() {
-        s += &format!("  \u{00B7}  {}", t!("пауза", "Paused", ja: "一時停止中", pt: "Pausado", zh: "已暂停", es: "En pausa", de: "Angehalten", fr: "En pause", tr: "Duraklatıldı", tw: "已暫停", uk: "пауза", id: "Dijeda"));
-    }
-    Some(s + "\u{2026}")
-}
-
-pub fn busy() -> bool {
-    RUNNING.load(Relaxed)
 }
 
 /// Puts a job thread into background mode: its disk I/O gets the lowest priority and its CPU priority is lowered, so a
@@ -145,6 +165,7 @@ pub struct Snapshot {
     pub total_bytes: u64,
     pub pct: u32,
     pub paused: bool,
+    pub held: Option<String>, // waits for the end of this job
     pub speed: u64, // bytes per second
     pub eta: Option<u64>, // seconds
 }
@@ -171,75 +192,15 @@ fn snapshot_of(p: &Progress, live: bool) -> Snapshot {
         what: p.what.clone(),
         current: p.current.lock().ok().map(|s| s.clone()).unwrap_or_default(),
         files: if live { shown_files(f, tf) } else { f }, total_files: tf, bytes: b, total_bytes: tb,
-        pct: pct.min(100), paused: p.is_paused(), speed, eta,
+        pct: pct.min(100), paused: p.is_paused(), held: p.waits_for(), speed, eta,
     }
 }
-
-/// A snapshot of the running job for the progress dialog; None while nothing runs.
-pub fn progress() -> Option<Snapshot> {
-    let j = JOB.lock().unwrap_or_else(|e| e.into_inner());
-    j.as_ref().map(|p| snapshot_of(p, true))
-}
-
-/// The final snapshot of the job that just ended (taken before JOB was cleared), so a very short job still shows
-/// its real counts and completion instead of the last polled state.
-pub fn finished() -> Option<Snapshot> {
-    FINISHED.lock().unwrap_or_else(|e| e.into_inner()).clone()
-}
-
-/// Asks the running job to stop (copy/move, delete, pack, unpack). Half-made files or archives are cleaned up.
-pub fn cancel() {
-    if let Some(p) = JOB.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-        p.cancel.store(true, Relaxed);
-    }
-}
-
-pub(super) fn answer(id: u64, choice: Choice) {
-    if let Some(p) = JOB.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-        p.conflicts.answer(id, choice);
-    }
-}
-
-/// Whether the last finished job stopped because it was cancelled.
-pub fn last_cancelled() -> bool {
-    LAST_CANCELLED.load(Relaxed)
-}
-
-pub fn last_failed() -> bool {
-    LAST_FAILED.load(Relaxed)
-}
-
-/// Whether the running job is paused.
-pub fn paused() -> bool {
-    JOB.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|p| p.is_paused())
-}
-
-/// Pauses or resumes the running job.
-pub fn set_paused(on: bool) {
-    let j = JOB.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(p) = j.as_ref() else { return };
-    let was = p.pause.swap(on, Relaxed);
-    let elapsed = p.started.elapsed().as_millis() as u64;
-    if on && !was {
-        p.paused_at_ms.store(elapsed, Relaxed);
-    } else if !on && was {
-        let at = p.paused_at_ms.load(Relaxed);
-        p.paused_total_ms.fetch_add(elapsed.saturating_sub(at), Relaxed);
-        p.paused_at_ms.store(0, Relaxed);
-    }
-}
-
-/// Flips pause on the running job and returns the new state.
-pub fn toggle_pause() -> bool {
-    let on = !paused();
-    set_paused(on);
-    on
-}
-
 
 mod archive;
 mod copy;
 mod delete;
+mod running;
+mod touch;
 mod under;
 mod unpack;
 mod volume;
@@ -253,6 +214,8 @@ use unpack::{extract_now, extract_one};
 #[cfg(test)]
 use copy::{Copied, changed_since_copy, copy_now, finish_move_with};
 pub use delete::{delete, recycle_delete};
+pub(crate) use running::{answer, busy, cancel_last, changes, in_use, moves, status_text, uses};
+pub(crate) use touch::Touches;
 pub(crate) use delete::{recycle_modal};
 #[cfg(test)]
 use delete::{recycle_with};
@@ -263,7 +226,7 @@ pub(crate) use volume::{clear_seek_cache, seek_penalty, long_path};
 #[cfg(test)]
 use volume::{BIG, SEEK_CACHE, copy_file, drive_slot};
 pub use walk::{free_name, can_fast_copy, clashes, writable, same_volume};
-pub(crate) use walk::{JobDone, is_itself};
+pub(crate) use walk::{Again, JobDone, is_itself};
 #[cfg(test)]
 use walk::{outermost, path_inside, walk};
 

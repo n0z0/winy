@@ -30,16 +30,15 @@ pub(super) fn unpack_labels(paths: &[PathBuf]) -> Option<(&'static str, String)>
 }
 
 pub(super) fn unpack_all(h: HWND, archives: Vec<(PathBuf, PathBuf)>, to: To) {
-    OPEN.set(None);
     jobs::extract(h as isize, archives.into_iter().map(|(file, dir)| Unpack { file, names: vec![], dir }).collect(), to);
 }
 
-thread_local! { static OPEN: RefCell<Option<PathBuf>> = const { RefCell::new(None) }; } // the archive that `unpack_open` works on
+thread_local! { static OPEN: RefCell<Vec<(PathBuf, PathBuf)>> = const { RefCell::new(Vec::new()) }; } // the archives that `unpack_open` works on, and where to
 
 /// Out of an archive that is open like a folder, next to it.
 fn unpack_open(h: HWND, file: PathBuf, names: Vec<String>, to: To) {
     let (arc, dir) = (file.clone(), archive_folder(&file));
-    if jobs::extract(h as isize, vec![Unpack { file, names, dir }], to) { OPEN.set(Some(arc)); }
+    if jobs::extract(h as isize, vec![Unpack { file, names, dir: dir.clone() }], to) { OPEN.with_borrow_mut(|o| o.push((arc, dir))); }
 }
 
 /// The archive that is on screen like a folder, and the folder in it.
@@ -64,7 +63,7 @@ pub(crate) fn zip_menu(h: HWND, paths: &[PathBuf], at: Option<POINT>) {
             unsafe { activate(h, p.clone(), is_dir) };
         },
         2 => match materialize(&arc, &names) {
-            Ok(v) => { let _ = sh::clip_set(h, &v, false); }
+            Ok(v) => if let Err(e) = sh::clip_set(h, &v, false) { warn(h, &e.message()) },
             Err(e) => warn(h, &e),
         },
         HERE_ROW => unpack_open(h, arc, names, To::Here),
@@ -103,12 +102,14 @@ pub(crate) fn run_unpack_row(h: HWND, id: i32) -> bool {
 }
 
 /// What came out is selected in its folder, also when the archive itself was on screen: otherwise it would seem that nothing happened.
-pub(crate) fn show_unpacked(h: HWND, new: &[PathBuf]) {
-    let from = OPEN.take();
+/// `kept`: the person has selected something else in the meantime.
+pub(crate) fn show_unpacked(h: HWND, new: &[PathBuf], kept: bool) {
     let Some(dir) = new.first().and_then(|p| p.parent()) else { return };
+    let from = OPEN.with_borrow_mut(|o| o.iter().position(|(_, to)| to == dir).map(|i| o.remove(i).0));
     if desk() || ui::searching() { return; }
-    if from.is_some() && from == on_screen().map(|(arc, _)| arc) { load(h, dir.to_path_buf()); }
-    unsafe { select_paths(new) };
+    let inside = from.is_some() && from == on_screen().map(|(arc, _)| arc);
+    if inside { load(h, dir.to_path_buf()); }
+    if inside || !kept { select_new(new); }
 }
 
 #[cfg(test)]

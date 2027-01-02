@@ -1,6 +1,6 @@
 use super::*;
 use super::copy::{Copied, copy_now};
-use super::walk::{JobError, JobProduct, spawn};
+use super::walk::{Again, JobError, JobProduct, spawn};
 use crate::exact as fs;
 use std::{path::{Path, PathBuf}, sync::{atomic::{AtomicU8, AtomicU32, Ordering::Relaxed}}};
 use winy_common::{t};
@@ -194,7 +194,9 @@ pub(super) fn copy_file(src: &Path, dst: &Path, size: u64, unbuffered: bool, p: 
 pub fn copy(h: isize, from: Vec<PathBuf>, to: PathBuf, cut: Option<u32>) -> bool {
     let then_delete = cut.is_some();
     let what = if then_delete { t!("Перемещение", "Moving", ja: "移動中", pt: "Movendo", zh: "正在移动", es: "Moviendo", de: "Verschieben", fr: "Déplacement", tr: "Taşınıyor", tw: "正在移動", uk: "Переміщення", id: "Memindahkan") } else { t!("Копирование", "Copying", ja: "コピー中", pt: "Copiando", zh: "正在复制", es: "Copiando", de: "Kopieren", fr: "Copie", tr: "Kopyalanıyor", tw: "正在複製", uk: "Копіювання", id: "Menyalin") }.to_string();
-    spawn(h, what, move |p| {
+    spawn(h, Order { what, touches: Touches::paste(&from, &to, then_delete), cut }, move |p| {
+        // while it waited a name may have been taken or a file gone away: judged again, as a new paste
+        if p.waited.load(Relaxed) && !crate::actions::direct_copy(&from, &to, then_delete) { return Ok(JobProduct::Again(Again { from, to, cut })); }
         let pairs = match copy_now(&from, &to, then_delete, p).map_err(|(message, invalidate_undo)| JobError { message, invalidate_undo })? {
             Copied::Done(pairs) => pairs,
             Copied::Cancelled => return Ok(JobProduct::Invalidate), // the destination was rolled back, the list just refreshes

@@ -106,13 +106,29 @@ pub fn clip_set(h: *mut c_void, paths: &[PathBuf], cut: bool) -> Result<()> {
     unsafe {
         let data: IDataObject = ui(HWND(h), paths)?;
         set_preference(&data, if cut { DROPEFFECT_MOVE.0 } else { DROPEFFECT_COPY.0 })?;
-        OleSetClipboard(&data)
+        patiently(10, || OleSetClipboard(&data))
     }
 }
 
-/// What was copied no longer needs this thread.
+/// What was copied no longer needs this thread. Without this it is gone with the thread.
 pub fn clip_keep() {
-    let _ = unsafe { OleFlushClipboard() };
+    let _ = patiently(60, || unsafe { OleFlushClipboard() });
+}
+
+/// Another program can have the clipboard open just now: one that looks at every copy does so at this very moment.
+fn patiently<T>(tries: u32, what: impl Fn() -> Result<T>) -> Result<T> {
+    use windows::Win32::UI::WindowsAndMessaging::{MSG, PEEK_MESSAGE_REMOVE_TYPE, PM_NOREMOVE, PeekMessageW};
+    const PM_QS_SENDMESSAGE: u32 = 0x40 << 16;
+    let mut n = 1;
+    loop {
+        match what() {
+            Err(e) if e.code() == CLIPBRD_E_CANT_OPEN && n < tries => n += 1,
+            r => return r,
+        }
+        // that program may be asking this thread for the files: without an answer it would not let go
+        let _ = unsafe { PeekMessageW(&mut MSG::default(), None, 0, 0, PEEK_MESSAGE_REMOVE_TYPE(PM_NOREMOVE.0 | PM_QS_SENDMESSAGE)) };
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
 }
 
 pub(super) fn set_preference(data: &IDataObject, effect: u32) -> Result<()> {
@@ -170,7 +186,7 @@ pub fn can_paste_link() -> bool {
 pub fn clip_get() -> Option<(Vec<PathBuf>, bool)> {
     unsafe {
         let o = OleGetClipboard().ok()?;
-        let paths = hdrop_paths(&o).ok().filter(|p| !p.is_empty())?;
+        let paths = patiently(10, || hdrop_paths(&o)).ok().filter(|p| !p.is_empty())?;
         let cut = preferred_drop_effect(&o).is_some_and(|v| v & DROPEFFECT_MOVE.0 != 0);
         Some((paths, cut))
     }

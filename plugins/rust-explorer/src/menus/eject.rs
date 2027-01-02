@@ -14,7 +14,7 @@ pub(crate) fn eject_label() -> &'static str { removable::title() }
 
 /// This window leaves the drive first: it must not be the one that uses it. The rest takes some seconds, on a thread.
 pub(crate) fn eject(h: HWND, disk: Disk) {
-    if jobs::busy() { return crate::undo::warn_busy(h); }
+    if jobs::uses(|p| disk.holds(p)) { return crate::undo::warn_busy(h); }
     if disk.holds(&cur_dir()) { go(h, THIS_PC.into()); }
     let h = h as isize;
     std::thread::spawn(move || {

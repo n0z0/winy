@@ -17,13 +17,12 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
     // One row per family: two kinds of "new", five ways to open a terminal here, six switches of how the desktop looks.
     // A column of nineteen equal rows is read from the top every time; each family is a submenu now.
     let disk = env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join(r"winy-disk\wiztree.exe")).filter(|p| p.is_file());
-    let paste_lbl = t!("Вставить", "Paste", ja: "貼り付け", pt: "Colar", zh: "粘贴", es: "Pegar", de: "Einfügen", fr: "Coller", tr: "Yapıştır", tw: "貼上", uk: "Вставити", id: "Tempel");
     add_unpack_rows(m);
     let new = CreatePopupMenu();
     let choices = newfile::populate(new);
     menu::submenu(m, "\u{E710}", new_label(), new);
     // Nothing usable on the clipboard: omit the paste rows instead of leaving dead grey entries at the top.
-    if sh::can_paste() { menu::item(m, 3, "\u{E77F}", paste_lbl, false); }
+    if sh::can_paste() && !in_zip() { menu::item(m, 3, "\u{E77F}", paste_label(), false); }
     // Explorer's "Paste shortcut": a .lnk to each copied file or folder, right under Paste
     if sh::can_paste_link() && !in_zip() { menu::item(m, 48, "\u{E71B}", paste_shortcut_label(), false); }
     if console_dir(&cur_dir()) {
@@ -55,6 +54,8 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         if !this_pc(&cur_dir()) {
             let views = CreatePopupMenu();
             viewmode::append(views);
+            menu::sep(views);
+            menu::item(views, 57, "\u{E712}", full_menu_label(), full_menu_marker().exists()); // not next to Refresh: it was switched on by a slip
             menu::submenu(m, "\u{E890}", viewmode::title(), views);
         }
         menu::submenu(m, "\u{E8CB}", t!("Сортировка", "Sort by", ja: "並べ替え", pt: "Classificar por", zh: "排序方式", es: "Ordenar por", de: "Sortieren nach", fr: "Trier par", tr: "Sırala", tw: "排序方式", uk: "Сортування", id: "Urutkan menurut"), sort);
@@ -67,7 +68,6 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         menu::item(m, 47, "\u{E9D9}", t!("Автовычисление размеров папок", "Auto-calculate folder sizes", ja: "フォルダーサイズを自動計算", pt: "Calcular tamanho das pastas automaticamente", zh: "自动计算文件夹大小", es: "Calcular tamaño de carpetas automáticamente", de: "Ordnergrößen automatisch berechnen", fr: "Calculer automatiquement la taille des dossiers", tr: "Klasör boyutlarını otomatik hesapla", tw: "自動計算資料夾大小", ko: "폴더 크기 자동 계산", cs: "Automaticky počítat velikost složek", uk: "Автоматично обчислювати розміри тек", id: "Hitung ukuran folder otomatis"), auto_sizes_marker().exists());
         menu::item(m, 49, "\u{E8B7}", t!("Открывать .zip файлы приложением по умолчанию", "Open .zip files with the default app", ja: ".zip ファイルを既定のアプリで開く", pt: "Abrir arquivos .zip com o aplicativo padrão", zh: "使用默认应用打开 .zip 文件", cs: "Otevírat soubory .zip ve výchozí aplikaci", es: "Abrir archivos .zip con la aplicación predeterminada", de: ".zip-Dateien mit der Standard-App öffnen", fr: "Ouvrir les fichiers .zip avec l’application par défaut", tr: ".zip dosyalarını varsayılan uygulamayla aç", tw: "使用預設應用程式開啟 .zip 檔案", ko: "기본 앱으로 .zip 파일 열기", uk: "Відкривати .zip файли програмою за замовчуванням", id: "Buka berkas .zip dengan aplikasi bawaan"), zip_default_app());
         menu::item(m, 63, "\u{E74D}", ask_delete::label(), ask_delete::on());
-        menu::item(m, 57, "\u{E712}", full_menu_label(), full_menu_marker().exists());
         menu::sep(m);
         if can_calc_folder_sizes(&cur_dir()) && ST.with_borrow(|st| st.rows.iter().chain(st.hidden.iter().flatten()).any(|r| r.dir && !r.hdr)) {
             menu::item(m, 46, "\u{E9D9}", calc_all_sizes_label(), false);
@@ -177,7 +177,7 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
             let drive: String = dir.to_string_lossy().chars().take(2).collect();
             if let Some(exe) = disk { let _ = std::process::Command::new(exe).arg(drive).spawn(); }
         }
-        3 => paste(h, &dir),
+        3 => return paste(h, &dir),
         48 => {
             let made = paste_shortcuts(h, &dir);
             reload(h);

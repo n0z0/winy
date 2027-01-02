@@ -183,26 +183,14 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
                 .unwrap_or_else(|| DefWindowProcW(h, m, wp, lp)),
             WM_NOTIFY => on_notify(h, lp),
             WM_SETFOCUS => { SetFocus(ST.with_borrow(|st| st.list)); 0 }
-            WM_APP => { reload(h); 0 }
+            WM_APP => { refresh(h); 0 }
             WM_RETRY => { retry_rename(h); 0 }
             WM_RENAMED => { show_renamed(wm::RENAMED.take(wp)); 0 }
             wm::WM_ROWS => { listing::answered(h, wm::ROWS.take(wp)); 0 }
             WM_SELECT => { select_row(&wm::SELECT.take(wp)); 0 }
             WM_NET => { navigate::reached(h, wm::NET.take(wp)); 0 }
             wm::WM_SHELL_SELECT => { shell_select(h as isize, wm::SHELL_SELECT.take(wp)); 0 }
-            WM_JOB => {
-                let done = wm::JOB.take(wp);
-                let new = if let Some(UndoAction::Unpacked(new)) = &done.undo { new.clone() } else { vec![] };
-                if done.invalidate_undo { record_unsupported(); }
-                else if let Some(undo) = done.undo { record(undo); }
-                after_job(h);
-                show_unpacked(h, &new);
-                ui::status_dirty(h);
-                if let Some(e) = done.err { MessageBoxW(h, w(&e).as_ptr(), w("Winy Explorer").as_ptr(), MB_ICONWARNING); }
-                if let Some(seq) = done.cut { actions::cut_arrived(seq); }
-                actions::drain_queued(h); // a paste that waited for this job
-                0
-            }
+            WM_JOB => { handlers::job_done(h, wm::JOB.take(wp)); 0 }
             WM_NAV => {
                 match wp {
                     1 | 2 => nav(h, wp == 1),

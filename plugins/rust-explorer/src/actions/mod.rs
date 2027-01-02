@@ -77,9 +77,14 @@ pub(super) fn new_entry(dir: &PathBuf, base: &str, folder: bool) -> Result<Strin
     new_entry_with(dir, base, folder, |_| Ok(()))
 }
 
+/// For whoever wants to put something into an archive that is open like a folder.
+pub(super) fn in_archive_text() -> &'static str {
+    t!("Эта папка находится внутри архива: здесь нельзя создавать файлы и папки", "This folder is inside an archive: new items cannot be created here", ja: "このフォルダーはアーカイブ内にあります: ここでは新しい項目を作成できません", pt: "Esta pasta está dentro de um arquivo: não é possível criar novos itens aqui", zh: "此文件夹位于压缩文件内：无法在此创建新项目", es: "Esta carpeta está dentro de un archivo: no se pueden crear elementos nuevos aquí", de: "Dieser Ordner liegt in einem Archiv: Hier können keine neuen Elemente erstellt werden", fr: "Ce dossier se trouve dans une archive : impossible d’y créer de nouveaux éléments", tr: "Bu klasör bir arşivin içinde: burada yeni öğe oluşturulamaz", tw: "此資料夾位於壓縮檔內：無法在此建立新項目", ko: "이 폴더는 압축 파일 안에 있어 새 항목을 만들 수 없습니다", uk: "Ця тека всередині архіву: тут не можна створювати файли й теки", id: "Folder ini ada di dalam arsip: item baru tidak bisa dibuat di sini")
+}
+
 pub(super) fn new_entry_with(dir: &PathBuf, base: &str, folder: bool, mut fill: impl FnMut(&mut fs::File) -> std::io::Result<()>) -> Result<String, String> {
     if zipx::split_zip(dir).is_some() {
-        return Err(t!("Эта папка находится внутри архива: здесь нельзя создавать файлы и папки", "This folder is inside an archive: new items cannot be created here", ja: "このフォルダーはアーカイブ内にあります: ここでは新しい項目を作成できません", pt: "Esta pasta está dentro de um arquivo: não é possível criar novos itens aqui", zh: "此文件夹位于压缩文件内：无法在此创建新项目", es: "Esta carpeta está dentro de un archivo: no se pueden crear elementos nuevos aquí", de: "Dieser Ordner liegt in einem Archiv: Hier können keine neuen Elemente erstellt werden", fr: "Ce dossier se trouve dans une archive : impossible d’y créer de nouveaux éléments", tr: "Bu klasör bir arşivin içinde: burada yeni öğe oluşturulamaz", tw: "此資料夾位於壓縮檔內：無法在此建立新項目", ko: "이 폴더는 압축 파일 안에 있어 새 항목을 만들 수 없습니다", uk: "Ця тека всередині архіву: тут не можна створювати файли й теки", id: "Folder ini ada di dalam arsip: item baru tidak bisa dibuat di sini").to_string());
+        return Err(in_archive_text().into());
     }
     let mut last = (new_entry_name(base, folder, 1), None);
     for n in 1..=9999u32 {

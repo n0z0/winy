@@ -147,7 +147,7 @@ fn wait_text() -> &'static str {
     t!("Дождитесь окончания текущей операции", "Wait for the current file operation to finish", ja: "現在のファイル操作が終わるまでお待ちください", pt: "Aguarde o término da operação de arquivo atual", zh: "请等待当前文件操作完成", es: "Espere a que termine la operación de archivo actual", de: "Warten Sie, bis der aktuelle Dateivorgang beendet ist", fr: "Attendez la fin de l’opération de fichier en cours", tr: "Mevcut dosya işleminin bitmesini bekleyin", tw: "請等待目前的檔案操作完成", ko: "현재 파일 작업이 끝날 때까지 기다리세요", uk: "Дочекайтеся завершення поточної операції", id: "Tunggu sampai proses berkas yang berjalan selesai")
 }
 
-/// A delete cannot be queued behind the running job: say so instead of doing nothing.
+/// Something that has to have the files to itself: say so instead of doing nothing.
 pub(crate) fn warn_busy(h: HWND) { warn(h, wait_text()); }
 
 /// Ctrl+Z: undo the last operation recorded by this window.

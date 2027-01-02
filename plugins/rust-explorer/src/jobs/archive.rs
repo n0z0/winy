@@ -1,6 +1,6 @@
 use super::*;
 use super::volume::{seek_penalty};
-use super::walk::{Entry, JobProduct, spawn, walk};
+use super::walk::{Entry, JobProduct, free_name, spawn, walk};
 use crate::exact as fs;
 use std::{path::{Path, PathBuf}, sync::{atomic::{AtomicU64, Ordering::Relaxed}}};
 use winy_common::{t, tf};
@@ -10,9 +10,13 @@ use winy_common::{t, tf};
 /// Files at most this big are compressed on worker threads in memory; bigger ones are streamed by the writer itself.
 const PAR_MAX: u64 = 64 << 20;
 
-pub fn zip(h: isize, from: Vec<PathBuf>, dest: PathBuf) -> bool {
+/// Packs `from` into `dir`, as `name` or the next free one.
+pub fn zip(h: isize, from: Vec<PathBuf>, dir: PathBuf, name: String) -> bool {
+    let dest = free_name(&dir, &name, false);
+    let touches = Touches::make(&from, &[dir.join(&name), dest.clone()]);
     let what = tf!("Упаковка {}", "Packing {}", ja: "{} を圧縮中", pt: "Compactando {}", zh: "正在压缩 {}", es: "Comprimiendo {}", de: "{} wird gepackt", fr: "Création de l’archive {}", tr: "{} paketleniyor", tw: "正在壓縮 {}", uk: "Пакування {}", id: "Mengemas {}", dest.file_name().unwrap_or_default().to_string_lossy());
-    spawn(h, what, move |p| {
+    spawn(h, Order { what, touches, cut: None }, move |p| {
+        let dest = free_name(&dir, &name, false); // again: the one before may have taken the name while this one waited
         let r = zip_now(&from, &dest, p).inspect_err(|_| _ = fs::remove_file(&dest));
         if p.cancelled() { return Ok(JobProduct::None); }
         r.map(|_| JobProduct::Invalidate).map_err(Into::into)

@@ -301,6 +301,7 @@ fn main() {
             DispatchMessageW(&msg);
         }
     }
-    undo::wait_for_deletes();
+    sh::clip_keep(); // what was copied here is asked from this program, and it ends
+    progress::wait_for_all();
     menus::wait_for_office();
 }

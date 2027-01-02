@@ -35,7 +35,7 @@ pub(super) fn place_of(i: usize, dir: &Path) -> Option<usize> {
 /// Tab `i` is about to go: nobody waits for its server any more.
 pub(super) fn forget(i: usize) { if waiting() == Some(i) { wm::NETWORK_NAV.bump(); } }
 
-pub(super) fn in_network(p: &Path) -> bool { unc_server(p).is_some() || unc_share(p).is_some() || mapped(p) }
+pub(crate) fn in_network(p: &Path) -> bool { unc_server(p).is_some() || unc_share(p).is_some() || mapped(p) }
 
 /// Opens `p` from the address bar or the left pane: network paths connect on a worker (the server and the login box
 /// can wait), virtual/portable/archive folders load directly, bare commands like `cmd` or `code .` run in the current

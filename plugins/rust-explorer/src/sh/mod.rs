@@ -38,7 +38,7 @@ pub use menu_wait::elsewhere;
 #[cfg(test)]
 pub use menu::menu_dump;
 
-pub use drop_util::{drag, takes_files, open_with_files, create_shortcut, write_shortcut};
+pub use drop_util::{drag, own_drag, takes_files, open_with_files, create_shortcut, write_shortcut};
 pub use drop::register_drop;
 pub use tab_drop::register_tab_drop;
 

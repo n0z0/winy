@@ -1,6 +1,6 @@
 //! Layout, formatting, hit-testing, and GDI painting for the progress dialog.
 #![allow(unsafe_op_in_unsafe_fn)]
-use super::{HOVER, SNAP, Snap};
+use super::view;
 use super::panel::Action;
 use crate::*;
 use std::mem::zeroed;
@@ -30,14 +30,14 @@ pub(super) unsafe fn hit(hw: HWND, x: i32, y: i32) -> Action {
     let mut rc: RECT = zeroed();
     GetClientRect(hw, &mut rc);
     let inside = |r: &RECT| x >= r.left && x < r.right && y >= r.top && y < r.bottom;
-    SNAP.with_borrow(|s| {
-        let Some(s) = s.as_ref() else { return Action::None };
+    view(hw, |v| {
+        let s = &v.snap;
         if let Some(panel) = &s.panel {
             return panel.buttons(rc).into_iter().find(|(_, r, _)| inside(r)).map_or(Action::None, |(action, _, _)| action);
         }
         let l = lay(rc.right, rc.bottom);
         if inside(&l.cancel) { Action::Cancel } else if !s.done && inside(&l.pause) { Action::Pause } else { Action::None }
-    })
+    }).unwrap_or(Action::None)
 }
 
 /// Remaining time in short units ("1 min 5 s", "30 s", "1 h 2 min"), localized.
@@ -96,10 +96,7 @@ pub(super) unsafe fn paint(hw: HWND) {
     let p = ui::pal();
     ui::fill(dc, rc, p.bg, 0);
     let (f_head, f_body, f_small) = (ui::font(17, 600, ui::ui_face()) as HFONT, ui::font(13, 400, ui::ui_face()) as HFONT, ui::font(12, 400, ui::ui_face()) as HFONT);
-    let snap = SNAP.with_borrow(|s| s.clone()).unwrap_or(Snap {
-        what: t!("Выполнение операции", "Working…", ja: "処理中…", pt: "Trabalhando…", zh: "正在执行操作…", es: "Trabajando…", de: "Arbeiten…", fr: "Opération en cours…", tr: "Çalışılıyor…", tw: "正在執行操作…", uk: "Виконується…", id: "Sedang bekerja…").to_string(),
-        current: String::new(), files: 0, total_files: 0, bytes: 0, total_bytes: 0, pct: 0, done: false, failed: false, cancelled: false, paused: false, speed: 0, eta: None, panel: None,
-    });
+    let (snap, hot) = view(hw, |v| (v.snap.clone(), v.hover)).unwrap_or((super::Snap::default(), Action::None));
     let pad = ui::sc(24);
     let top = ui::sc(10);
     // Heading (operation name) and the big percentage at the right, like Windows 11's file dialog.
@@ -139,13 +136,15 @@ pub(super) unsafe fn paint(hw: HWND) {
         String::new()
     } else if snap.paused {
         t!("Приостановлено", "Paused", ja: "一時停止中", pt: "Pausado", zh: "已暂停", es: "En pausa", de: "Angehalten", fr: "En pause", tr: "Duraklatıldı", tw: "已暫停", uk: "Призупинено", id: "Dijeda").to_string()
+    } else if let Some(other) = &snap.held {
+        tf!("Ждёт окончания: {}", "Waits for the end of: {}", ja: "終了を待っています: {}", pt: "Aguarda o término de: {}", zh: "正在等待完成：{}", cs: "Čeká na dokončení: {}", es: "Espera a que termine: {}", de: "Wartet auf das Ende von: {}", fr: "Attend la fin de : {}", tr: "Bitmesi bekleniyor: {}", tw: "正在等待完成：{}", ko: "끝나기를 기다리는 중: {}", uk: "Чекає завершення: {}", id: "Menunggu selesai: {}", other)
     } else if let Some(secs) = snap.eta {
         tf!("Осталось примерно: {}", "About {} remaining", ja: "残り約 {}", pt: "Cerca de {} restante", zh: "剩余时间：约 {}", es: "Quedan aprox. {}", de: "Noch etwa {}", fr: "Environ {} restant", tr: "Yaklaşık {} kaldı", tw: "剩餘時間：約 {}", uk: "Залишилося приблизно: {}", id: "Sekitar {} lagi", fmt_duration(secs))
     } else {
         t!("Расчёт оставшегося времени…", "Calculating remaining time…", ja: "残り時間を計算しています…", pt: "Calculando tempo restante…", zh: "正在计算剩余时间…", es: "Calculando el tiempo restante…", de: "Verbleibende Zeit wird berechnet…", fr: "Calcul du temps restant…", tr: "Kalan süre hesaplanıyor…", tw: "正在計算剩餘時間…", uk: "Обчислення часу, що залишився…", id: "Menghitung sisa waktu…").to_string()
     };
-    let eta_color = if snap.paused || snap.panel.is_some() { p.accent } else { p.dim };
-    ui::text(dc, &eta_lbl, RECT { left: pad, top: status_top, right: rc.right - pad - ui::sc(160), bottom: status_top + ui::sc(22) }, eta_color, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    let eta_color = if snap.paused || snap.held.is_some() || snap.panel.is_some() { p.accent } else { p.dim };
+    ui::text(dc, &eta_lbl, RECT { left: pad, top: status_top, right: rc.right - pad - if snap.held.is_some() { 0 } else { ui::sc(160) }, bottom: status_top + ui::sc(22) }, eta_color, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
     if !snap.done && !snap.paused && snap.speed > 0 {
         let spd = speed_text(snap.speed);
         ui::text(dc, &spd, RECT { left: rc.right - pad - ui::sc(170), top: status_top, right: rc.right - pad, bottom: status_top + ui::sc(22) }, p.dim, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
@@ -171,7 +170,6 @@ pub(super) unsafe fn paint(hw: HWND) {
 
     // Buttons: Pause/Resume (running) and Cancel/Close.
     let l = lay(rc.right, rc.bottom);
-    let hot = HOVER.get();
     if !snap.done && snap.panel.is_none() {
         draw_button(dc, l.pause, pause_label(snap.paused), false, hot == Action::Pause);
     }

@@ -1,5 +1,5 @@
 //! Unpacking: straight into a folder, or into a new one with the archive's name. Nothing that is already there is written over.
-use super::{Progress, walk::{JobProduct, JobError, free_name, spawn}};
+use super::{Order, Progress, Touches, walk::{JobProduct, JobError, free_name, spawn}};
 use crate::{exact as fs, undo::UndoAction, zipx::{self, Tops, password_text}};
 use sevenz_rust2::{Archive, ArchiveReader, EncoderMethod, Error, Password};
 use std::{path::{Path, PathBuf}, sync::atomic::Ordering::Relaxed};
@@ -22,7 +22,12 @@ pub fn folder_name(file: &Path) -> String {
 
 pub fn extract(h: isize, archives: Vec<Unpack>, to: To) -> bool {
     let what = tf!("Распаковка {}", "Extracting {}", ja: "{} を展開中", pt: "Extraindo {}", zh: "正在解压 {}", es: "Extrayendo {}", de: "{} wird entpackt", fr: "Extraction de {}", tr: "{} çıkarılıyor", tw: "正在解壓縮 {}", uk: "Розпакування {}", id: "Mengekstrak {}", archives.iter().map(|a| a.file.file_name().unwrap_or_default().to_string_lossy()).collect::<Vec<_>>().join(", "));
-    spawn(h, what, move |p| extract_now(&archives, to, p))
+    let files: Vec<PathBuf> = archives.iter().map(|a| a.file.clone()).collect();
+    let touches = match to {
+        To::Here => Touches::fill(&files, &archives.iter().map(|a| a.dir.clone()).collect::<Vec<_>>()),
+        To::Folder => Touches::make(&files, &archives.iter().map(|a| a.dir.join(folder_name(&a.file))).collect::<Vec<_>>()),
+    };
+    spawn(h, Order { what, touches, cut: None }, move |p| extract_now(&archives, to, p))
 }
 
 /// An archive that cannot be unpacked does not keep the others from it. What a cancelled one had written goes again.

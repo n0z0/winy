@@ -75,7 +75,13 @@ pub unsafe fn tab_at(chrome: HWND, x: i32, y: i32) -> Option<usize> {
     let mut r: RECT = std::mem::zeroed();
     GetClientRect(chrome, &mut r);
     let n = ST.with(|c| c.try_borrow().map_or(1, |s| s.tabs.len()));
-    layout(r.right, n).tabs.iter().position(|t| inside(t, x, y))
+    layout(r.right, n).tabs.iter().position(|t| inside(t, x, super::chrome::on_tabs(chrome, y)))
+}
+
+/// Lights the tab that files are held over (None: no tab).
+pub fn tab_hot(chrome: HWND, tab: Option<usize>) {
+    let k = tab.map_or(NONE, |i| TAB + i as i32);
+    if HOT.replace(k) != k { unsafe { InvalidateRect(chrome, std::ptr::null(), 0) }; }
 }
 
 /// The gap between the tabs (0..=len) nearest to client x: where a dragged tab lands, always beside one that is to be seen.

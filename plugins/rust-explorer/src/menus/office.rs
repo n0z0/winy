@@ -42,7 +42,6 @@ pub(crate) fn office_apply(h: HWND, folder: &Path, change: Change) {
 /// The last window closed in the meantime: the process stays until the answer was shown.
 pub(crate) fn wait_for_office() {
     let all = std::mem::take(&mut *AT_WORK.lock().unwrap_or_else(|e| e.into_inner()));
-    if !all.is_empty() { sh::clip_keep(); } // what was copied here is asked from this thread, and it only waits now
     for work in all {
         let _ = work.join();
     }

@@ -187,8 +187,7 @@ pub fn drag_end(h: HWND, list: HWND) -> bool {
             let _ = dir;
             use winy_common::shortcuts::{current_mods, MOD_CONTROL};
             if is_bin(&t) { delete_in_background(h, &paths); } // onto the Recycle Bin icon: into the bin
-            else if is_dir && current_mods() & MOD_CONTROL != 0 { shell_paste(h, false, &paths, &t); } // Ctrl: a copy
-            else if is_dir { move_to(h, &paths, &t); }
+            else if is_dir { bring(h, paths, &t, (current_mods() & MOD_CONTROL == 0).then_some(0)); } // Ctrl: a copy
             else {
                 sh::open_with_files(windows::Win32::Foundation::HWND(h), &t, &paths); // onto a file: run it with the dropped files
                 return true;

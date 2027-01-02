@@ -14,6 +14,23 @@ pub(super) fn to_do(paths: Vec<PathBuf>, to: &std::path::Path, copy: bool) -> Ve
     paths.into_iter().filter(|p| !to.starts_with(p) && (copy || p.parent() != Some(to))).collect()
 }
 
+/// A drop of `paths` onto `to` with this effect changes something: `to_do`, for every move of the pointer.
+pub(super) fn changes(paths: &[PathBuf], to: &Path, eff: DROPEFFECT) -> bool {
+    eff != DROPEFFECT_NONE && paths.iter().any(|p| !to.starts_with(p) && (eff != DROPEFFECT_MOVE || p.parent() != Some(to)))
+}
+
+/// Brings dropped files into `to` and returns what the source hears. Our own are brought by a job, and the window is free at once.
+/// Another program may delete its files as soon as it has an answer (an archive's are taken out for the drag only): it waits.
+pub(super) fn put_down(main: isize, paths: Vec<PathBuf>, to: &Path, eff: DROPEFFECT) -> DROPEFFECT {
+    let (h, copy) = (main as *mut c_void, eff == DROPEFFECT_COPY);
+    if !super::own_drag() { return if crate::undo::shell_paste(h, !copy, &paths, to) { eff } else { DROPEFFECT_NONE }; }
+    match crate::actions::bring(h, paths, to, (!copy).then_some(0)) {
+        crate::actions::Brought::Done => eff,
+        crate::actions::Brought::Running if copy => eff,
+        _ => DROPEFFECT_NONE, // a move that is under way: nobody else deletes the files
+    }
+}
+
 impl DropT {
     /// The folder a drop at screen point `pt` goes into, lighting what the pointer is over (#187): a folder of the
     /// left pane, a folder row (or desktop icon), else the folder shown.
@@ -52,6 +69,8 @@ impl DropT {
         self.light(if row.is_some() { i } else { -1 });
         if crate::in_zip() { return None; } // nothing can be dropped into an archive
         row.or_else(|| {
+            // found files lie elsewhere: one that slipped from the pointer must not move into the folder that was searched
+            if crate::ui::searching() { return None; }
             let dir = crate::cur_dir();
             (!crate::this_pc(&dir)).then_some(DropAt::Folder(dir))
         })
@@ -95,7 +114,12 @@ impl DropT {
                 Some(DropAt::Folder(to)) => {
                     let link = DROPEFFECT(crate::drop_effect::shortcut(k.0, (*e).0));
                     if self.virtual_files.get() { DROPEFFECT(DROPEFFECT_COPY.0 & (*e).0) }
-                    else if link != DROPEFFECT_NONE { link } else { transfer(k, *e, &self.dragged.borrow(), &to) }
+                    else if link != DROPEFFECT_NONE { link } else {
+                        let (dragged, allowed) = (self.dragged.borrow(), *e);
+                        let eff = transfer(k, allowed, &dragged, &to);
+                        // icons of the desktop find another place there
+                        if crate::desk::dragging() || changes(&dragged, &to, eff) { eff } else { DROPEFFECT_NONE }
+                    }
                 }
                 }
             }
@@ -250,9 +274,7 @@ impl IDropTarget_Impl for DropT_Impl {
             return Ok(());
         }
         self.notify_drop(&o, pt, eff);
-        if crate::undo::shell_paste(self.main as *mut c_void, !copy, &paths, &to) {
-            unsafe { *e = eff }; // the source hears what was done only when it was
-        }
+        unsafe { *e = put_down(self.main, paths, &to, eff) };
         unsafe { let _ = PostMessageW(Some(HWND(self.main as *mut c_void)), crate::WM_APP, WPARAM(0), LPARAM(0)); }
         Ok(())
     }

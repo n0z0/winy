@@ -45,11 +45,6 @@ pub(crate) fn shell_paste(h: HWND, cut: bool, paths: &[PathBuf], dir: &Path) -> 
     done
 }
 
-/// Moves items into a folder through the shell and records the undo (drag onto a folder icon, a tab, ...).
-pub(crate) fn move_to(h: HWND, paths: &[PathBuf], dir: &Path) {
-    shell_paste(h, true, paths, dir);
-}
-
 /// Delete to the Recycle Bin through the shell. The progress sink reports the recycle-bin items created by this
 /// operation, so there is no full "scan every drive before and after" on the UI thread.
 /// true = all of it was deleted; false = the shell failed or the user cancelled. Blocks: only for a drop, which has to
@@ -83,16 +78,6 @@ fn recycle_paths(h: HWND, paths: &[PathBuf], asked: bool) -> (bool, Option<Histo
 /// shell through the operation's progress sink; WM_JOB records the undo and reloads.
 pub(crate) fn delete_in_background(h: HWND, paths: &[PathBuf]) {
     let Some(asked) = ask_delete::confirm(h, paths) else { return };
-    if !jobs::recycle_delete(h as isize, paths.to_vec(), asked) { super::run::warn_busy(h); }
-}
-
-/// The last window closed while files are still being deleted: the process stays until they are done.
-pub(crate) fn wait_for_deletes() {
-    jobs::set_paused(false);
-    while jobs::busy() {
-        // The message loop has exited. A new conflict can no longer get a reply.
-        if jobs::progress().is_some_and(|p| p.notice.is_some()) { jobs::cancel(); }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
+    jobs::recycle_delete(h as isize, paths.to_vec(), asked);
 }
 

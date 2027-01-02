@@ -2,6 +2,11 @@ use std::{ffi::c_void, os::windows::ffi::OsStrExt, path::{Path, PathBuf}};
 use windows::{core::*, Win32::{Foundation::*, System::{Com::*, Ole::*}, UI::{Shell::*, WindowsAndMessaging::*}}};
 use super::clip::ui;
 
+thread_local! { static OWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
+/// Files are being dragged that began here.
+pub fn own_drag() -> bool { OWN.get() }
+
 /// Starts an OLE drag of `paths`. A non-null `list` supplies the shell's default drag image; desktop icon drags
 /// pass null and draw their own live, snapped target preview.
 pub fn drag(h: *mut c_void, list: *mut c_void, paths: &[PathBuf]) -> Result<()> {
@@ -13,8 +18,10 @@ pub fn drag(h: *mut c_void, list: *mut c_void, paths: &[PathBuf]) -> Result<()> 
                 let _ = helper.InitializeFromWindow(Some(HWND(list)), None, &data);
             }
         }
-        SHDoDragDrop(Some(hwnd), &data, None, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK)?;
-        Ok(())
+        OWN.set(true);
+        let done = SHDoDragDrop(Some(hwnd), &data, None, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK);
+        OWN.set(false);
+        done.map(|_| ())
     }
 }
 

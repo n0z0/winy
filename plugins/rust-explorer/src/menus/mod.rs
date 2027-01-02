@@ -62,6 +62,7 @@ pub(super) fn quick_menu(h: HWND, paths: &[PathBuf], extra: &[(u32, &str)], shor
         menu::sep(m);
         add(MENU_CUT, "\u{E8C6}", t!("Вырезать", "Cut", ja: "切り取り", pt: "Recortar", zh: "剪切", es: "Cortar", de: "Ausschneiden", fr: "Couper", tw: "剪下", uk: "Вирізати", id: "Potong"));
         add(MENU_COPY, "\u{E8C8}", t!("Копировать", "Copy", ja: "コピー", pt: "Copiar", zh: "复制", es: "Copiar", de: "Kopieren", fr: "Copier", tr: "Kopyala", tw: "複製", uk: "Копіювати", id: "Salin"));
+        if matches!(paths, [p] if p.is_dir()) && sh::can_paste() { add(MENU_PASTE, "\u{E77F}", paste_label()); } // into this folder, as in Windows' menu
         add(MENU_COPY_PATH, "\u{E71B}", copy_path_label());
         let share_entries = share::append_submenu(m, paths);
         if shortcut { add(MENU_SHORTCUT, "\u{E71B}", create_shortcut_label()); } // Windows' own is in the long menu only (#1888)
@@ -83,9 +84,14 @@ pub(super) fn quick_menu(h: HWND, paths: &[PathBuf], extra: &[(u32, &str)], shor
     }
 }
 
-/// The switch in the folder menu and in the desktop's View menu (#1425).
+/// The switch in the View menu of a folder and of the desktop (#1425).
 pub(super) fn full_menu_label() -> &'static str {
     t!("Полное меню Windows по правому щелчку", "Show the full Windows menu on right-click", ja: "右クリックで Windows の完全なメニューを表示", pt: "Mostrar o menu completo do Windows ao clicar com o botão direito", zh: "右键单击时显示完整的 Windows 菜单", es: "Mostrar el menú completo de Windows al hacer clic derecho", de: "Beim Rechtsklick das vollständige Windows-Menü anzeigen", fr: "Afficher le menu Windows complet au clic droit", tr: "Sağ tıklamada tam Windows menüsünü göster", tw: "按一下滑鼠右鍵時顯示完整的 Windows 功能表", ko: "마우스 오른쪽 단추를 클릭하면 전체 Windows 메뉴 표시", uk: "Повне меню Windows за правим клацанням", id: "Tampilkan menu Windows lengkap saat klik kanan")
+}
+
+/// Turns that switch off again, from the long menu itself.
+fn short_menu_label() -> &'static str {
+    t!("Вернуть короткое меню Winy", "Go back to Winy's short menu", ja: "Winy の短いメニューに戻す", pt: "Voltar ao menu curto do Winy", zh: "恢复 Winy 的简短菜单", cs: "Vrátit krátkou nabídku Winy", es: "Volver al menú corto de Winy", de: "Zurück zum kurzen Menü von Winy", fr: "Revenir au menu court de Winy", tr: "Winy'nin kısa menüsüne dön", tw: "恢復 Winy 的簡短選單", ko: "Winy의 짧은 메뉴로 돌아가기", uk: "Повернути коротке меню Winy", id: "Kembali ke menu pendek Winy")
 }
 
 /// (offers "Run as administrator", offers "Edit"), by extension: the types Windows registers those verbs for.
@@ -161,18 +167,22 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         extra.push((MENU_CALC_SIZE, calc_size_label()));
     }
     if matches!(paths, [p] if p.is_file()) { extra.push((MENU_CHECKSUM, checksum::label())); }
-    let extra = if jobs::busy() || paths.iter().any(sh::is_portable) { &[][..] } else { &extra[..] };
+    let phone = paths.iter().any(sh::is_portable);
+    let wanted = full_menu_marker().exists();
+    if phone { extra.clear(); } else if wanted { extra.push((MENU_SHORT, short_menu_label())); }
+    let extra = &extra[..];
     // where the click was: the long menu opens at the same spot as the short one
     let at = at.or_else(|| unsafe {
         let mut pt: POINT = std::mem::zeroed();
         GetCursorPos(&mut pt);
         Some(pt)
     });
-    // Windows' menu waits for every extension before it shows. It comes first only when there is nothing of ours to offer
-    // (a phone, a running job), with Shift, which asks for its extended verbs, or when the user prefers it (#1425).
-    let long = (extra.is_empty() || unsafe { GetKeyState(0x10) } < 0 || full_menu_marker().exists()).then(|| sh::show(h, paths, extra, at, true));
+    // Windows' menu waits for every extension before it shows. It comes first only where ours has nothing to offer (a phone),
+    // with Shift, which asks for its extended verbs, or when the user prefers it (#1425). Never because a job runs: the same
+    // right click would bring another menu all of a sudden.
+    let long = (phone || wanted || unsafe { GetKeyState(0x10) } < 0).then(|| sh::show(h, paths, extra, at, true));
     // rather the short menu than none when an extension of another program does not answer
-    let picked = if let Some(r) = long.filter(|r| extra.is_empty() || !matches!(r, Ok(sh::MenuChoice::TooSlow))) {
+    let picked = if let Some(r) = long.filter(|r| phone || !matches!(r, Ok(sh::MenuChoice::TooSlow))) {
         r
     } else {
         let (id, share_entries) = quick_menu(h, paths, extra, can_make_shortcuts(paths, dir), at);
@@ -198,10 +208,13 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         Ok(sh::MenuChoice::Custom(MENU_DELETE)) | Ok(sh::MenuChoice::Delete) => {
             delete_in_background(h, paths);
         }
-        Ok(sh::MenuChoice::Paste) => {
+        Ok(sh::MenuChoice::Custom(MENU_SHORT)) => {
+            flip_marker(&full_menu_marker());
+            item_menu(h, dir, paths, at);
+        }
+        Ok(sh::MenuChoice::Paste | sh::MenuChoice::Custom(MENU_PASTE)) => {
             let target = match sh::paste_target(dir, paths) { Ok(p) => p, Err(e) => return warn(h, &e.message()) };
-            paste(h, &target.to_owned());
-            reload(h);
+            paste(h, target);
         }
         Ok(sh::MenuChoice::Shell { mutates }) => {
             if mutates { record_unsupported(); }
@@ -239,8 +252,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         },
         Ok(sh::MenuChoice::Custom(MENU_ZIP)) => {
             let base = if paths.len() == 1 { paths[0].file_stem().unwrap_or_default().to_string_lossy().into_owned() } else { own.file_name().map_or("Archive".into(), |n| n.to_string_lossy().into_owned()) };
-            let dest = jobs::free_name(own, &format!("{base}.zip"), false);
-            jobs::zip(h as isize, paths.to_vec(), dest);
+            jobs::zip(h as isize, paths.to_vec(), own.to_path_buf(), format!("{base}.zip"));
         }
         Ok(sh::MenuChoice::Custom(id @ (MENU_EXTRACT | MENU_EXTRACT_TO))) => {
             let to = if id == MENU_EXTRACT { jobs::To::Here } else { jobs::To::Folder };

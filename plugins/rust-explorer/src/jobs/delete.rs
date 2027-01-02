@@ -12,7 +12,7 @@ use crate::undo::UndoAction;
 /// as links, never followed. Used for permanent deletes of large trees.
 pub fn delete(h: isize, from: Vec<PathBuf>) -> bool {
     let what = t!("Удаление", "Deleting", ja: "削除中", pt: "Excluindo", zh: "正在删除", es: "Eliminando", de: "Löschen", fr: "Suppression", tr: "Siliniyor", tw: "正在刪除", uk: "Видалення", id: "Menghapus").to_string();
-    spawn(h, what, move |p| {
+    spawn(h, Order { what, touches: Touches::delete(&from), cut: None }, move |p| {
         let from = outermost(&from); // else what is inside a chosen folder is listed twice and reported as not deleted
         let mut entries = vec![];
         for src in &from {
@@ -80,6 +80,8 @@ pub fn delete(h: isize, from: Vec<PathBuf>) -> bool {
     })
 }
 
+fn recycling(from: &[PathBuf]) -> Order { Order { what: recycle_title(), touches: Touches::delete(from), cut: None } }
+
 fn recycle_title() -> String {
     t!("Удаление в корзину", "Deleting to the Recycle Bin", ja: "ごみ箱へ削除中", pt: "Excluindo para a Lixeira", zh: "正在删除到回收站", cs: "Přesouvání do koše", es: "Eliminando a la Papelera de reciclaje", de: "In den Papierkorb löschen", fr: "Suppression vers la Corbeille", tr: "Geri Dönüşüm Kutusuna siliniyor", tw: "正在刪除至資源回收筒", ko: "휴지통으로 이동 중", uk: "Видалення до Кошика", id: "Memindahkan ke Keranjang Sampah").to_string()
 }
@@ -146,7 +148,7 @@ pub(super) fn recycle_with(from: &[PathBuf], p: &Progress, mut delete: impl FnMu
 
 /// `asked`: the user has agreed to this in our own box (`ask_delete`).
 pub fn recycle_delete(h: isize, from: Vec<PathBuf>, asked: bool) -> bool {
-    spawn(h, recycle_title(), move |p| {
+    spawn(h, recycling(&from), move |p| {
         let r = recycle_queue(h, &from, asked, p);
         let changed = !r.deleted.is_empty() || matches!(r.outcome, crate::sh::Outcome::Done);
         match (r.fresh.is_empty(), r.outcome) {
@@ -160,10 +162,10 @@ pub fn recycle_delete(h: isize, from: Vec<PathBuf>, asked: bool) -> bool {
 }
 
 pub(crate) fn recycle_modal(h: isize, from: &[PathBuf], asked: bool) -> Recycled {
-    let Some(p) = begin(h, recycle_title()) else { return Recycled::empty(crate::sh::Outcome::Cancelled) };
+    let Some(p) = begin(h, recycling(from), true) else { return Recycled::empty(crate::sh::Outcome::Cancelled) };
     let result = std::thread::scope(|s| {
-        let worker = s.spawn(|| recycle_queue(h, from, asked, &p));
-        crate::progress::wait_for_result(|| worker.is_finished());
+        let worker = s.spawn(|| if super::running::turn(&p) { recycle_queue(h, from, asked, &p) } else { Recycled::empty(crate::sh::Outcome::Cancelled) });
+        crate::progress::wait_for_result(&p, || worker.is_finished());
         worker.join().unwrap()
     });
     complete(&p, matches!(result.outcome, crate::sh::Outcome::Failed(_)));

@@ -26,8 +26,24 @@ pub(crate) fn after_job(h: HWND) {
     });
 }
 
+/// Its files have changed, without the person asking for a new look: what they have selected stays selected. Returns whether there
+/// was something. Not while they type a name; the folder is then read again by the next poll.
+pub(crate) fn refresh(h: HWND) -> bool {
+    if desk() { after_job(h); return false; }
+    let (list, _, keep) = selected();
+    if put(list, LVM_GETEDITCONTROL, 0, 0) != 0 && !ui::searching() { return true; }
+    after_job(h);
+    if !keep.is_empty() && !ui::searching() { unsafe { set_selection(&keep, false) }; }
+    !keep.is_empty()
+}
+
+/// What has just come into the folder on screen is selected, so that it is seen to have come.
+pub(crate) fn select_new(new: &[PathBuf]) {
+    if !desk() && !ui::searching() && !new.is_empty() { unsafe { select_paths(new) }; }
+}
+
 /// Gone, or on a drive that is not there. A hit that cannot be read right now (access denied, a server that is away) stays.
-fn is_missing(p: &Path) -> bool {
+pub(crate) fn is_missing(p: &Path) -> bool {
     fs::symlink_metadata(p).is_err_and(|e| matches!(e.raw_os_error().map(|c| c as u32), Some(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND)))
 }
 

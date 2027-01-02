@@ -1,6 +1,6 @@
 use std::{ffi::c_void, path::PathBuf};
 use windows::{core::*, Win32::{Foundation::*, System::Ole::*, UI::{Shell::*, WindowsAndMessaging::*}}};
-use super::{is_portable, clip::{selection_ui, ui}, menu_util::{CMIC_MASK_ASYNCOK, CMIC_MASK_NOASYNC, QUERY_TIMEOUT_MS, MenuMessages, SHELL_MENU_BUSY, MENU_HOST, MENU_HOST_REG, MenuMessagesGuard, row_text, strip_system_zip, hide_shell_pins, MenuChoice, command_verb, shell_verb_is_read_only, invoke_shell_verb, menu_host_proc}};
+use super::{is_portable, clip::{clip_keep, selection_ui, ui}, menu_util::{CMIC_MASK_ASYNCOK, CMIC_MASK_NOASYNC, QUERY_TIMEOUT_MS, MenuMessages, SHELL_MENU_BUSY, MENU_HOST, MENU_HOST_REG, MenuMessagesGuard, row_text, strip_system_zip, hide_shell_pins, MenuChoice, command_verb, shell_verb_is_read_only, invoke_shell_verb, menu_host_proc}};
 use super::menu_wait::{Waited, Wanted, wait_menu_event};
 #[cfg(test)]
 use super::menu_util::is_plain_command;
@@ -174,6 +174,9 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
                     Some("delete") => Some(MenuChoice::Delete),
                     Some("rename") => Some(MenuChoice::Rename),
                     Some("paste") => Some(MenuChoice::Paste),
+                    // on the window's thread, which stays: this one ends, and the files would have to be saved from it at once
+                    Some("copy") => Some(MenuChoice::Custom(crate::MENU_COPY)),
+                    Some("cut") => Some(MenuChoice::Custom(crate::MENU_CUT)),
                     _ => None,
                 };
                 if let Some(choice) = intercepted {
@@ -188,8 +191,7 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
             // Release the main UI thread immediately while InvokeCommand runs off-thread.
             signal(Ok(MenuChoice::Shell { mutates }));
             let _ = invoke_shell_verb(&cm, HWND(main_raw as *mut c_void), id, pt, CMIC_MASK_NOASYNC);
-            // Preserve any clipboard data (e.g. Copy / Cut / Copy as path) before OleUninitialize.
-            let _ = OleFlushClipboard();
+            clip_keep(); // what a row put on the clipboard (Copy as path)
             let _ = PostMessageW(Some(HWND(main_raw as *mut c_void)), crate::WM_APP, WPARAM(0), LPARAM(0));
             drop(popup);
         });

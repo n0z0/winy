@@ -16,7 +16,7 @@ fn twice(i: i32, x: i32) -> bool {
 }
 
 /// Maximized, the tabs reach up to the edge of the screen: a pointer thrown there is over the tab, not over the title bar.
-fn on_tabs(h: HWND, y: i32) -> i32 { if (0..sc(10)).contains(&y) && unsafe { IsZoomed(GetParent(h)) } != 0 { sc(10) } else { y } }
+pub(super) fn on_tabs(h: HWND, y: i32) -> i32 { if (0..sc(10)).contains(&y) && unsafe { IsZoomed(GetParent(h)) } != 0 { sc(10) } else { y } }
 
 /// A tab is pulled out of the bar: clearly, not by a click that slipped over its edge.
 fn pulled_out(x: i32, y: i32, cw: i32) -> bool {

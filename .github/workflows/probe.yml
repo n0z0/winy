@@ -1,0 +1,39 @@
+# Single machine tests with the build of an earlier run: only the scripts changed. Nothing is built or released here.
+name: probe
+on:
+  push:
+    branches: ['probe-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, script: probe-between.ps1, build: 53209555141, copy: 1, load: 0 }
+          - { os: windows-latest, script: probe-between.ps1, build: 53209555141, copy: 2, load: 0 }
+          - { os: windows-latest, script: probe-between.ps1, build: 53209555141, copy: 3, load: 1 }
+          - { os: windows-latest, script: probe-between.ps1, build: 53209555141, copy: 4, load: 1 }
+          - { os: windows-latest, script: probe-between.ps1, build: 53209555141, copy: 5, load: 2 }
+          - { os: windows-latest, script: probe-between.ps1, build: 53209555141, copy: 6, load: 2 }
+          - { os: windows-11-arm, script: probe-between.ps1, build: 53209555141, copy: 7, load: 0 }
+          - { os: windows-11-arm, script: probe-between.ps1, build: 53209555141, copy: 8, load: 0 }
+          - { os: windows-11-arm, script: probe-between.ps1, build: 53209555141, copy: 9, load: 1 }
+          - { os: windows-11-arm, script: probe-between.ps1, build: 53209555141, copy: 10, load: 1 }
+          - { os: windows-11-arm, script: probe-between.ps1, build: 53209555141, copy: 11, load: 2 }
+          - { os: windows-11-arm, script: probe-between.ps1, build: 53209555141, copy: 12, load: 2 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env: { LOAD: "${{ matrix.load }}" }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: machine-tests
+          run-id: ${{ matrix.build }}
+          github-token: ${{ github.token }}
+      - name: Test on this machine
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\${{ matrix.script }}

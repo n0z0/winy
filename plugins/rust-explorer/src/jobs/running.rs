@@ -1,6 +1,6 @@
 //! The jobs at work, in the order they were asked for. They run at the same time; one that uses the files of an earlier one
 //! waits for it, and its progress window says so.
-use super::{Choice, Progress, shown_files, touch::Touches};
+use super::{Choice, Order, Progress, shown_files, touch::Touches};
 use std::{path::Path, sync::{Arc, Mutex, MutexGuard, atomic::Ordering::Relaxed}, time::Duration};
 use winy_common::{t, tf};
 use crate::size_text;
@@ -16,7 +16,27 @@ pub(super) fn remove(p: &Progress) { all().retain(|j| !std::ptr::eq(Arc::as_ptr(
 pub fn busy() -> bool { !all().is_empty() }
 
 /// A job changes something in `dir`: its rows are read again when it ends, not at every file.
-pub fn changes(dir: &Path) -> bool { all().iter().any(|j| j.touches.changes(dir)) }
+pub fn changes(dir: &Path) -> bool {
+    let jobs = all().clone(); // the disk is asked below, and a job must not wait for that
+    jobs.iter().any(|j| j.touches.changes(dir))
+}
+
+/// Something that moves files with a window of the shell's own: the others take turns with it as with a job. Ends when it is dropped.
+pub struct Listed(Arc<Progress>);
+
+impl Listed {
+    pub fn new(what: String, touches: Touches, cut: Option<u32>) -> Listed {
+        let p = Progress::of(Order { what, touches, cut });
+        add(&p);
+        Listed(p)
+    }
+
+    pub fn since(&self) -> u64 { self.0.since }
+}
+
+impl Drop for Listed {
+    fn drop(&mut self) { super::walk::complete(&self.0, false); }
+}
 
 /// A job uses a file that lies `there` (on a drive that is to be taken out).
 pub fn uses(there: impl Fn(&Path) -> bool) -> bool { all().iter().any(|j| j.touches.any(&there)) }
@@ -43,8 +63,8 @@ pub(super) fn turn(p: &Arc<Progress>) -> bool {
     p.wait()
 }
 
-/// Esc in the list: the job that was started last.
-pub fn cancel_last() { if let Some(p) = all().last() { p.stop(); } }
+/// Esc in the list: the job that was started last (of those that listen: the shell has a Cancel button of its own).
+pub fn cancel_last() { if let Some(p) = all().iter().rev().find(|p| p.window.load(Relaxed) != 0) { p.stop(); } }
 
 pub(crate) fn answer(id: u64, choice: Choice) { for p in all().iter() { p.conflicts.answer(id, choice); } }
 

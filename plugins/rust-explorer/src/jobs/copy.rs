@@ -12,6 +12,8 @@ use windows_sys::Win32::Foundation::ERROR_REQUEST_ABORTED;
 #[derive(Debug)]
 pub(super) enum Copied {
     Done(Vec<(PathBuf, PathBuf)>),
+    /// Everything but this folder link, which is not followed.
+    WithoutLink(Vec<(PathBuf, PathBuf)>, PathBuf),
     Cancelled,
     /// A move cancelled after the copy finished: `moved` items were already removed from the source and stay at the
     /// destination; every other item is still at its source and its destination copy was removed again.
@@ -120,7 +122,7 @@ pub(super) fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progr
     let result = (|| -> Result<Copied, String> {
     let mut entries = vec![];
     let mut tops = Vec::new();
-    let mut taken = std::collections::HashSet::new();
+    let (mut taken, mut links) = (std::collections::HashSet::new(), vec![]);
     if then_delete {
         let to_c = fs::canonicalize(to).map_err(|e| format!("{}: {e}", to.display()))?;
         for src in from {
@@ -135,7 +137,7 @@ pub(super) fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progr
         let name = src.file_name().ok_or_else(|| format!("{}: no name", src.display()))?.to_string_lossy().into_owned();
         let top = free_name_beside(to, &name, fs::is_dir(src), &mut taken);
         tops.push((src.clone(), top.clone()));
-        walk_in(src, PathBuf::from(top.file_name().unwrap()), &mut entries, Some(&p.cancel), false).map_err(|e| format!("{}: {e}", src.display()))?;
+        walk_in(src, PathBuf::from(top.file_name().unwrap()), &mut entries, Some(&p.cancel), Some(&mut links)).map_err(|e| format!("{}: {e}", src.display()))?;
         if !p.wait() { return Ok(Copied::Cancelled); }
     }
     p.total_files.store(entries.iter().filter(|e| e.2.is_some()).count() as u64, Relaxed);
@@ -230,7 +232,12 @@ pub(super) fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progr
         }
         return finish_move(&tops, &entries, p);
     }
-    Ok(Copied::Done(tops))
+    // Windows' own ("My Music" in Documents, hidden, for programs of its old versions) lead to what is copied elsewhere
+    use std::os::windows::fs::MetadataExt;
+    Ok(match links.into_iter().find(|l| !fs::symlink_metadata(l).is_ok_and(|m| m.file_attributes() & 6 == 6)) {
+        Some(link) => Copied::WithoutLink(tops, link),
+        None => Copied::Done(tops),
+    })
     })();
     result.map_err(|message| (message, mutated.load(Relaxed)))
 }

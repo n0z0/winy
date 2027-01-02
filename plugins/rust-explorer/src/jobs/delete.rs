@@ -17,7 +17,7 @@ pub fn delete(h: isize, from: Vec<PathBuf>) -> bool {
         let mut entries = vec![];
         for src in &from {
             if !p.wait() { return Ok(JobProduct::Invalidate); }
-            walk_in(src, PathBuf::new(), &mut entries, Some(&p.cancel), true).map_err(|e| JobError { message: format!("{}: {e}", src.display()), invalidate_undo: false })?;
+            walk_in(src, PathBuf::new(), &mut entries, Some(&p.cancel), None).map_err(|e| JobError { message: format!("{}: {e}", src.display()), invalidate_undo: false })?;
             if p.cancelled() { return Ok(JobProduct::Invalidate); } // nothing was removed yet
         }
         let files: Vec<PathBuf> = entries.iter().filter(|e| e.2.is_some()).map(|e| e.0.clone()).collect();

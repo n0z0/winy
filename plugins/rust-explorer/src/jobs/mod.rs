@@ -33,6 +33,7 @@ pub struct Progress {
     paused_total_ms: AtomicU64, // all completed pauses, so speed and ETA ignore paused time
     touches: Touches,
     cut: Option<u32>, // it moves what was cut with this clipboard number
+    since: u64, // how far the undo history was when it began
     held: Mutex<Option<String>>, // it waits for this job, which uses the same files
     waited: AtomicBool, // it had to wait: what was true when it was asked for may not be any more
     end: OnceLock<End>,
@@ -56,7 +57,7 @@ impl Progress {
             bytes: 0.into(), total_bytes: 0.into(),
             cancel: false.into(), pause: false.into(), conflicts: Conflicts::default(),
             started: Instant::now(), paused_at_ms: 0.into(), paused_total_ms: 0.into(),
-            touches, cut, held: Mutex::new(None), waited: false.into(), end: OnceLock::new(), window: 0.into(),
+            touches, cut, since: crate::undo::so_far(), held: Mutex::new(None), waited: false.into(), end: OnceLock::new(), window: 0.into(),
         })
     }
 
@@ -153,6 +154,12 @@ fn background_io() {
     unsafe { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) };
 }
 
+/// For what follows on the same thread and is the person's own doing.
+fn background_io_ends() {
+    use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_END};
+    unsafe { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END) };
+}
+
 /// What the progress dialog shows: operation, current file, counts, speed and remaining time.
 #[derive(Clone)]
 pub struct Snapshot {
@@ -199,6 +206,7 @@ fn snapshot_of(p: &Progress, live: bool) -> Snapshot {
 mod archive;
 mod copy;
 mod delete;
+mod by_shell;
 mod running;
 mod touch;
 mod under;
@@ -214,7 +222,7 @@ use unpack::{extract_now, extract_one};
 #[cfg(test)]
 use copy::{Copied, changed_since_copy, copy_now, finish_move_with};
 pub use delete::{delete, recycle_delete};
-pub(crate) use running::{answer, busy, cancel_last, changes, in_use, moves, status_text, uses};
+pub(crate) use running::{Listed, answer, busy, cancel_last, changes, in_use, moves, status_text, uses};
 pub(crate) use touch::Touches;
 pub(crate) use delete::{recycle_modal};
 #[cfg(test)]
@@ -222,11 +230,12 @@ use delete::{recycle_with};
 #[cfg(test)]
 use under::Under;
 pub use volume::{copy};
+pub(crate) use volume::moving;
 pub(crate) use volume::{clear_seek_cache, seek_penalty, long_path};
 #[cfg(test)]
 use volume::{BIG, SEEK_CACHE, copy_file, drive_slot};
 pub use walk::{free_name, can_fast_copy, clashes, writable, same_volume};
-pub(crate) use walk::{Again, JobDone, is_itself};
+pub(crate) use walk::{JobDone, is_folder_link, is_itself};
 #[cfg(test)]
 use walk::{outermost, path_inside, walk};
 

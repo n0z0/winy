@@ -25,7 +25,11 @@ pub fn extract(h: isize, archives: Vec<Unpack>, to: To) -> bool {
     let files: Vec<PathBuf> = archives.iter().map(|a| a.file.clone()).collect();
     let touches = match to {
         To::Here => Touches::fill(&files, &archives.iter().map(|a| a.dir.clone()).collect::<Vec<_>>()),
-        To::Folder => Touches::make(&files, &archives.iter().map(|a| a.dir.join(folder_name(&a.file))).collect::<Vec<_>>()),
+        // the name, and the one it gets when that is taken: a cancelled job removes its folder with all that is in it
+        To::Folder => Touches::make(&files, &archives.iter().flat_map(|a| {
+            let name = folder_name(&a.file);
+            [a.dir.join(&name), free_name(&a.dir, &name, true)]
+        }).collect::<Vec<_>>()),
     };
     spawn(h, Order { what, touches, cut: None }, move |p| extract_now(&archives, to, p))
 }

@@ -6,14 +6,11 @@ use crate::undo::UndoAction;
 /// What a job posts back to the window as WM_JOB: the error (if any), an undo record for a finished file
 /// operation, and whether a failed job already changed the disk (so older undo entries must be blocked).
 /// `cut`: a cut that fully arrived, with its clipboard sequence number (the clipboard may be emptied now).
-/// `again`: a paste that waited for another job and now meets something only a question can settle.
+/// `since`: how far the undo history was when the job began. What came later did not go by it.
 #[derive(Default)]
-pub(crate) struct JobDone { pub err: Option<String>, pub undo: Option<UndoAction>, pub invalidate_undo: bool, pub cut: Option<u32>, pub again: Option<Again> }
+pub(crate) struct JobDone { pub err: Option<String>, pub undo: Option<UndoAction>, pub invalidate_undo: bool, pub cut: Option<u32>, pub since: u64 }
 
-/// `from` into `to`; `cut`: as for `copy`.
-pub(crate) struct Again { pub from: Vec<PathBuf>, pub to: PathBuf, pub cut: Option<u32> }
-
-pub(crate) enum JobProduct { Undo(UndoAction), Moved(UndoAction, u32), Partial(UndoAction, String), Invalidate, Again(Again), None }
+pub(crate) enum JobProduct { Undo(UndoAction), Moved(UndoAction, u32), Partial(UndoAction, String), Invalidate, Done(JobDone), None }
 
 pub(super) struct JobError { pub(super) message: String, pub(super) invalidate_undo: bool }
 
@@ -23,6 +20,7 @@ impl From<String> for JobError {
 
 /// Puts a job in the list and makes its window. `at_once`: the caller waits for the end, so the window comes to the front now.
 pub(super) fn begin(h: isize, order: Order, at_once: bool) -> Option<Arc<Progress>> {
+    crate::finding::job_begins();
     let p = Progress::of(order);
     running::add(&p);
     if !unsafe { crate::progress::show(&p, at_once) } {
@@ -56,18 +54,22 @@ pub(super) fn spawn(h: isize, order: Order, f: impl FnOnce(&Arc<Progress>) -> Re
     std::thread::spawn(move || {
         background_io(); // the whole job (walking, copying, deleting) stays friendly to the UI and other apps
         let r = if running::turn(&p) { f(&p) } else { Ok(JobProduct::None) };
-        complete(&p, matches!(r, Err(_) | Ok(JobProduct::Partial(..))));
-        let _ = ticker.join();
-        let none = JobDone::default;
+        let none = || JobDone { since: p.since, ..JobDone::default() };
         let done = match r {
             Ok(JobProduct::Undo(undo)) => JobDone { undo: Some(undo), ..none() },
             Ok(JobProduct::Moved(undo, seq)) => JobDone { undo: Some(undo), cut: Some(seq), ..none() },
             Ok(JobProduct::Partial(undo, err)) => JobDone { err: Some(err), undo: Some(undo), ..none() },
             Ok(JobProduct::Invalidate) => JobDone { invalidate_undo: true, ..none() },
-            Ok(JobProduct::Again(again)) => JobDone { again: Some(again), ..none() },
+            Ok(JobProduct::Done(done)) => JobDone { since: p.since, ..done },
             Ok(JobProduct::None) => none(),
             Err(e) => JobDone { err: Some(e.message), invalidate_undo: e.invalidate_undo, ..none() },
         };
+        // the window of files is closed: said here, while the job still keeps the program alive
+        if unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsWindow(h as _) } == 0 {
+            if let Some(e) = &done.err { crate::warn(std::ptr::null_mut(), e); }
+        }
+        complete(&p, done.err.is_some());
+        let _ = ticker.join();
         let _ = crate::wm::JOB.post(h, done);
     });
     true
@@ -78,7 +80,7 @@ pub(super) fn spawn(h: isize, order: Order, f: impl FnOnce(&Arc<Progress>) -> Re
 /// A file or folder to create: (source, path relative to the destination, size; None = folder).
 pub(super) type Entry = (PathBuf, PathBuf, Option<u64>);
 
-pub(super) fn is_folder_link(p: &Path) -> bool {
+pub(crate) fn is_folder_link(p: &Path) -> bool {
     fs::symlink_metadata(p).is_ok_and(|m| std::os::windows::fs::FileTypeExt::is_symlink_dir(&m.file_type()))
 }
 
@@ -89,17 +91,18 @@ pub(super) fn folder_link_in(dir: &Path) -> Option<PathBuf> {
 
 /// Everything under `src`, folders before their contents. Links and junctions to folders are not followed (no loops).
 pub(super) fn walk(src: &Path, rel: PathBuf, out: &mut Vec<Entry>) -> std::io::Result<()> {
-    walk_in(src, rel, out, None, false)
+    walk_in(src, rel, out, None, Some(&mut vec![]))
 }
 
 /// Like `walk`, but stops early (returning no error) as soon as `stop` is set, so cancelling a huge tree is quick.
-/// `links`: folder links are listed as folders (never entered), so a delete removes the link itself.
-pub(super) fn walk_in(src: &Path, rel: PathBuf, out: &mut Vec<Entry>, stop: Option<&AtomicBool>, links: bool) -> std::io::Result<()> {
+/// `left_out`: takes the folder links, which are not followed. None: they are listed as folders (never entered), so a delete
+/// removes the link itself.
+pub(super) fn walk_in(src: &Path, rel: PathBuf, out: &mut Vec<Entry>, stop: Option<&AtomicBool>, mut left_out: Option<&mut Vec<PathBuf>>) -> std::io::Result<()> {
     if stop.is_some_and(|s| s.load(Relaxed)) {
         return Ok(());
     }
     let md = fs::symlink_metadata(src)?;
-    if links && is_folder_link(src) {
+    if left_out.is_none() && is_folder_link(src) {
         out.push((src.to_path_buf(), rel, None));
     } else if md.is_dir() {
         out.push((src.to_path_buf(), rel.clone(), None));
@@ -108,10 +111,10 @@ pub(super) fn walk_in(src: &Path, rel: PathBuf, out: &mut Vec<Entry>, stop: Opti
             if stop.is_some_and(|s| s.load(Relaxed)) {
                 break;
             }
-            walk_in(&src.join(e.file_name()), rel.join(e.file_name()), out, stop, links)?;
+            walk_in(&src.join(e.file_name()), rel.join(e.file_name()), out, stop, left_out.as_deref_mut())?;
         }
     } else if md.file_type().is_symlink() && fs::metadata(src).is_ok_and(|m| m.is_dir()) {
-        // a directory link: skipped on purpose
+        if let Some(v) = left_out { v.push(src.to_path_buf()); } // skipped on purpose
     } else {
         out.push((src.to_path_buf(), rel, Some(fs::metadata(src).map_or(md.len(), |m| m.len()))));
     }
@@ -201,7 +204,8 @@ pub fn clashes(from: &[PathBuf], to: &Path) -> bool {
 pub fn writable(dir: &Path) -> bool {
     use std::os::windows::fs::OpenOptionsExt;
     use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_DELETE_ON_CLOSE;
-    let t = dir.join(format!(".winy-{}.tmp", std::process::id()));
+    static TRY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0); // jobs ask for the same folder at the same time
+    let t = dir.join(format!(".winy-{}-{}.tmp", std::process::id(), TRY.fetch_add(1, Relaxed)));
     fs::OpenOptions::new().write(true).create_new(true).share_mode(0).custom_flags(FILE_FLAG_DELETE_ON_CLOSE).open(fs::exact(&t)).is_ok()
 }
 

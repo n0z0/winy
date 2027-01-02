@@ -24,6 +24,7 @@ struct UndoStack<T> {
     blocked: bool,
     generation: u64, // bumped when an unsupported operation clears the undo history
     redo_generation: u64, // bumped whenever a new operation/unsupported op invalidates redo
+    made: u64, // how many operations were ever recorded
 }
 
 enum Take<T> {
@@ -34,18 +35,24 @@ enum Take<T> {
 
 impl<T> UndoStack<T> {
     const fn new() -> Self {
-        Self { items: Vec::new(), redo: Vec::new(), blocked: false, generation: 0, redo_generation: 0 }
+        Self { items: Vec::new(), redo: Vec::new(), blocked: false, generation: 0, redo_generation: 0, made: 0 }
     }
 
     fn record(&mut self, action: T) {
+        self.made += 1;
         self.items.push(action);
         if self.items.len() > MAX { self.items.remove(0); }
         self.redo.clear();
         self.redo_generation = self.redo_generation.wrapping_add(1);
     }
 
-    fn record_unsupported(&mut self) {
-        self.items.clear();
+    #[cfg(test)]
+    fn record_unsupported(&mut self) { self.record_unsupported_since(self.made); }
+
+    /// The same for one that began when `since` operations had been recorded: the later ones went on beside it and can be undone still.
+    fn record_unsupported_since(&mut self, since: u64) {
+        let later = self.items.len().min(self.made.saturating_sub(since) as usize);
+        self.items.drain(..self.items.len() - later);
         self.redo.clear();
         self.blocked = true;
         self.generation = self.generation.wrapping_add(1);
@@ -100,7 +107,7 @@ impl<T> UndoStack<T> {
 
 enum HistoryEvent {
     Action(UndoAction),
-    Unsupported,
+    Unsupported(u64), // since
 }
 
 thread_local! {
@@ -115,7 +122,7 @@ fn drain_pending() {
     for event in events {
         match event {
             HistoryEvent::Action(action) => STACK.with_borrow_mut(|s| s.record(action)),
-            HistoryEvent::Unsupported => STACK.with_borrow_mut(|s| s.record_unsupported()),
+            HistoryEvent::Unsupported(since) => STACK.with_borrow_mut(|s| s.record_unsupported_since(since)),
         }
     }
 }
@@ -130,13 +137,19 @@ pub(super) fn record(action: UndoAction) {
 
 /// An operation we cannot reverse: clear the older history and redo immediately, and remember that the next
 /// Ctrl+Z should explain why nothing older can be undone.
-pub(super) fn record_unsupported() {
+pub(super) fn record_unsupported() { record_unsupported_since(so_far()); }
+
+/// The same for a job that ran beside others: `since` is what `so_far` said when it began.
+pub(super) fn record_unsupported_since(since: u64) {
     if OPERATING.get() {
-        PENDING.with_borrow_mut(|p| p.push(HistoryEvent::Unsupported));
+        PENDING.with_borrow_mut(|p| p.push(HistoryEvent::Unsupported(since)));
     } else {
-        STACK.with_borrow_mut(|s| s.record_unsupported());
+        STACK.with_borrow_mut(|s| s.record_unsupported_since(since));
     }
 }
+
+/// How many operations this thread has recorded.
+pub(super) fn so_far() -> u64 { STACK.with_borrow(|s| s.made) }
 
 pub(super) fn record_created(path: &Path, dir: bool) {
     record(UndoAction::Created { path: path.to_path_buf(), dir });
@@ -179,6 +192,20 @@ mod tests {
         let mut stack = UndoStack::new();
         for &v in values { stack.record(v); }
         stack
+    }
+
+    #[test]
+    fn a_job_that_cannot_be_undone_leaves_what_was_done_beside_it() {
+        let mut stack = stack_of(&[1, 2]);
+        let since = stack.made; // a long packing begins
+        stack.record(3); // something is deleted meanwhile
+        stack.record_unsupported_since(since);
+        assert!(matches!(stack.take(), Take::Action { action: 3, .. }));
+        assert!(matches!(stack.take(), Take::Unsupported), "and nothing older without a word");
+        assert!(matches!(stack.take(), Take::Empty));
+        let mut stack = stack_of(&[1, 2]);
+        stack.record_unsupported();
+        assert!(matches!(stack.take(), Take::Unsupported));
     }
 
     #[test]

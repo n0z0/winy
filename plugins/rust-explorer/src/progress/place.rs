@@ -10,8 +10,12 @@ pub(super) fn free(area: &RECT, (w, h): (i32, i32), taken: &[RECT], gap: i32) ->
         x >= area.left && y >= area.top && x + w <= area.right && y + h <= area.bottom
             && !taken.iter().any(|r| x < r.right && x + w > r.left && y < r.bottom && y + h > r.top)
     };
-    let aside = taken.len() as i32 * 3 * gap;
-    places.into_iter().find(free).unwrap_or((middle.0 + aside, (middle.1 + aside).min(area.bottom - h).max(area.top)))
+    // on a laptop there is only room for one: a step aside that no window has taken yet
+    let aside = |n: i32| (middle.0 + n * 3 * gap, (middle.1 + n * 3 * gap).min(area.bottom - h).max(area.top));
+    places.into_iter().find(free).unwrap_or_else(|| {
+        let n = (1..).find(|&n| !taken.iter().any(|r| (r.left, r.top) == aside(n)));
+        aside(n.unwrap_or(1))
+    })
 }
 
 #[cfg(test)]
@@ -42,5 +46,13 @@ mod tests {
         let taken = [RECT { left: first.0, top: first.1, right: first.0 + 500, bottom: first.1 + 236 }];
         let second = free(&area, (500, 236), &taken, 12);
         assert!(second != first && second.1 >= 0 && second.1 + 236 <= 400);
+    }
+
+    #[test]
+    fn on_a_laptop_the_third_does_not_lie_on_the_second() {
+        let area = RECT { left: 0, top: 0, right: 1366, bottom: 728 };
+        let at = |(x, y): (i32, i32)| RECT { left: x, top: y, right: x + 500, bottom: y + 236 };
+        let second = free(&area, (500, 236), &[at(free(&area, (500, 236), &[], 12))], 12);
+        assert_ne!(free(&area, (500, 236), &[at(second)], 12), second, "the first has closed");
     }
 }

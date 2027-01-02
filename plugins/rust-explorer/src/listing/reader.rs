@@ -102,10 +102,11 @@ pub(crate) unsafe fn refresh_if_changed(h: HWND) { unsafe {
         InvalidateRect(list, ptr::null(), 0); // This PC draws free space from the drive table: no reload, the selection stays
         details::refresh();
     }
-    if jobs::changes(&dir) { return; } // the list is read again at the end of the job (WM_JOB), not at every file
+    if owed(list) { refresh(h); return; }
     if ui::searching() || this_pc(&dir) || in_zip() || sh::is_portable(&dir) || dir.to_string_lossy().starts_with(r"\\") { return; }
     let root: PathBuf = dir.components().take(2).collect();
     if windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(w(&root.to_string_lossy()).as_ptr()) == 4 { return; } // DRIVE_REMOTE
+    if jobs::changes(&dir) { return; } // the list is read again at the end of the job (WM_JOB), not at every file. Asks the disk
     if BUSY.swap(true, Relaxed) { return; }
     let (hw, era, seen, sort) = (h as isize, wm::LISTING.current(), SEEN_CHANGE.get(), sorted_by());
     let started = std::thread::Builder::new().spawn(move || {

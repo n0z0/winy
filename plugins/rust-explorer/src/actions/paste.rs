@@ -4,7 +4,7 @@ use super::warn;
 struct ShellMove {
     worker: std::thread::JoinHandle<Result<bool, String>>,
     clipboard: u32,
-    dest: PathBuf,
+    since: u64, // how far the undo history was
     close: bool,
 }
 
@@ -15,7 +15,7 @@ thread_local! {
 pub(crate) const MOVE_TIMER: usize = 12;
 pub(crate) const RESORT_TIMER: usize = 13; // sharing MOVE_TIMER's id made the re-sort unreachable
 
-fn clipboard_sequence() -> u32 {
+pub(crate) fn clipboard_sequence() -> u32 {
     unsafe { windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber() }
 }
 
@@ -31,11 +31,14 @@ fn start_move(h: HWND, paths: Vec<PathBuf>, dest: PathBuf, clipboard: u32) {
         return warn(h, &std::io::Error::last_os_error().to_string());
     }
     let owner = h as isize;
-    let to = dest.clone();
+    let listed = jobs::Listed::new(jobs::moving().into(), jobs::Touches::paste(&paths, &dest, true), Some(clipboard));
+    let since = listed.since();
+    job_begins();
     let worker = std::thread::Builder::new().spawn(move || {
         use windows::Win32::System::Ole::{OleInitialize, OleUninitialize};
+        let _listed = listed; // until the files are there
         unsafe { OleInitialize(None) }.map_err(|e| e.to_string())?;
-        let result = sh::fileop(owner as _, sh::Op::Move, &paths, &to);
+        let result = sh::fileop(owner as _, sh::Op::Move, &paths, &dest);
         unsafe { OleUninitialize() };
         match result {
             sh::Outcome::Done => Ok(true),
@@ -44,7 +47,7 @@ fn start_move(h: HWND, paths: Vec<PathBuf>, dest: PathBuf, clipboard: u32) {
         }
     });
     match worker {
-        Ok(worker) => MOVING.set(Some(ShellMove { worker, clipboard, dest, close: false })),
+        Ok(worker) => MOVING.set(Some(ShellMove { worker, clipboard, since, close: false })),
         Err(e) => {
             unsafe { KillTimer(h, MOVE_TIMER) };
             warn(h, &e.to_string());
@@ -67,55 +70,70 @@ pub(crate) fn finish_move(h: HWND) {
     match job.worker.join() {
         Ok(Ok(done)) => {
             // A merged tree has no unambiguous inverse. Keep the undo stack on the UI thread.
-            if done { record_unsupported(); }
+            if done { record_unsupported_since(job.since); }
             if clear_cut(done, job.clipboard, clipboard_sequence()) { sh::clip_clear(); }
         }
-        Ok(Err(e)) => { record_unsupported(); warn(h, &e); }
-        Err(_) => record_unsupported(),
+        Ok(Err(e)) => { record_unsupported_since(job.since); warn(h, &e); }
+        Err(_) => record_unsupported_since(job.since),
     }
     if job.close { unsafe { PostMessageW(h, WM_CLOSE, 0, 0) }; }
-    else if cur_dir() == job.dest { after_job(h); }
+    else { refresh(h); } // also where it came from
 }
 
 /// Our own copier can take `paths` into `dir` directly: no name clash other than the items themselves, and writable.
 pub(crate) fn direct_copy(paths: &[PathBuf], dir: &Path, cut: bool) -> bool {
-    !(cut && paths.iter().all(|p| jobs::same_volume(p, dir))) && jobs::can_fast_copy(paths, dir) && !jobs::clashes(paths, dir) && jobs::writable(dir)
+    !(cut && paths.iter().all(|p| jobs::same_volume(p, dir)))
+        && (cut || !paths.iter().any(|p| jobs::is_folder_link(p))) // what is behind the link is meant
+        && jobs::can_fast_copy(paths, dir) && !jobs::clashes(paths, dir) && jobs::writable(dir)
+        // what may not be taken away asks for an administrator, before everything has been copied
+        && (!cut || paths.iter().filter_map(|p| p.parent()).collect::<std::collections::HashSet<_>>().into_iter().all(jobs::writable))
 }
 
 /// What became of files that were to be brought into a folder. `Running`: a job or a worker does it, its end comes by itself.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Brought { Running, Done, No }
 
+/// Without what was deleted or moved since it was copied, and what to say about that: the shell says nothing at all.
+pub(crate) fn still_there(paths: Vec<PathBuf>) -> (Vec<PathBuf>, Option<String>) {
+    let (gone, paths): (Vec<_>, Vec<_>) = paths.into_iter().partition(|p| !sh::is_portable(p) && is_missing(p));
+    let text = gone.first().map(|p| {
+        let more = if gone.len() > 1 { format!(" (+{})", gone.len() - 1) } else { String::new() };
+        tf!("Этого больше нет: {}{}", "This is no longer there: {}{}", ja: "もうありません: {}{}", pt: "Isto não existe mais: {}{}", zh: "已不存在：{}{}", cs: "Už neexistuje: {}{}", es: "Esto ya no existe: {}{}", de: "Das gibt es nicht mehr: {}{}", fr: "Ceci n’existe plus : {}{}", tr: "Bu artık yok: {}{}", tw: "已不存在：{}{}", ko: "더 이상 없습니다: {}{}", uk: "Цього вже немає: {}{}", id: "Ini sudah tidak ada: {}{}", p.display(), more)
+    });
+    (paths, text)
+}
+
 /// Copies or moves `paths` into `dir`. `cut`: a move, with the number of the clipboard it came from (0: a drag).
 /// Copies and moves to another drive run in our own copier (jobs.rs: parallel on SSDs, unbuffered for big files), next to whatever
 /// else runs. Moves on the same drive (rename or merge), shell items, and folders that need elevation go through the shell.
 pub(crate) fn bring(h: HWND, paths: Vec<PathBuf>, dir: &Path, cut: Option<u32>) -> Brought {
-    // deleted or moved since it was copied: the shell says nothing at all then
-    let (gone, paths): (Vec<_>, Vec<_>) = paths.into_iter().partition(|p| !sh::is_portable(p) && is_missing(p));
+    if let Some(text) = still_there(vec![dir.to_path_buf()]).1 { warn(h, &text); return Brought::No; }
+    let (paths, gone) = still_there(paths);
     let brought = if paths.is_empty() { Brought::No } else { bring_all(h, paths, dir, cut) };
-    if let Some(p) = gone.first() {
-        let more = if gone.len() > 1 { format!(" (+{})", gone.len() - 1) } else { String::new() };
-        warn(h, &tf!("Файла больше нет: {}{}", "This file is no longer there: {}{}", ja: "ファイルはもうありません: {}{}", pt: "Este arquivo não existe mais: {}{}", zh: "文件已不存在：{}{}", cs: "Soubor už neexistuje: {}{}", es: "Este archivo ya no existe: {}{}", de: "Diese Datei gibt es nicht mehr: {}{}", fr: "Ce fichier n’existe plus : {}{}", tr: "Bu dosya artık yok: {}{}", tw: "檔案已不存在：{}{}", ko: "파일이 더 이상 없습니다: {}{}", uk: "Цього файлу вже немає: {}{}", id: "Berkas ini sudah tidak ada: {}{}", p.display(), more));
-    }
+    if let Some(text) = gone { warn(h, &text); }
     brought
 }
 
 fn bring_all(h: HWND, paths: Vec<PathBuf>, dir: &Path, cut: Option<u32>) -> Brought {
-    // A running job uses the same files: this one waits for it as a job too, so that it is seen waiting, and is judged again after
-    // that (`jobs::Again`). The shell would start at once, on names that are only just being made.
+    // A running job uses the same files: this one waits for it as a job too, so that it is seen waiting, and is judged again when its
+    // turn comes (jobs/by_shell.rs). The shell would start at once, on names that are only just being made.
     let waits = jobs::in_use(&jobs::Touches::paste(&paths, dir, cut.is_some()));
+    if waits && sh::is_portable(&dir.to_path_buf()) { crate::undo::warn_busy(h); return Brought::No; } // a phone is known to this thread only
     // A plain rename finishes faster on the calling thread. Only a taken folder
     // name can turn this local move into a recursive shell merge.
     if let Some(clipboard) = cut.filter(|_| !waits && folder_merge(&paths, dir)) {
-        if MOVING.with_borrow(Option::is_some) { crate::undo::warn_busy(h); return Brought::No; }
-        start_move(h, paths, dir.to_path_buf(), clipboard);
+        if MOVING.with_borrow(Option::is_none) {
+            start_move(h, paths, dir.to_path_buf(), clipboard);
+        } else if !jobs::copy(h as isize, paths, dir.to_path_buf(), cut, true) { // a second one beside it
+            return Brought::No;
+        }
         return Brought::Running;
     }
     // a name taken by another file in `dir` goes to the shell, which asks what to do with it; our copier would only rename (#433).
     // A copy into the folder the file is already in is not a clash: our copier makes "name (2)" instead of the shell's
     // "source and destination names are the same" box.
     if waits || direct_copy(&paths, dir, cut.is_some()) {
-        return if jobs::copy(h as isize, paths, dir.to_path_buf(), cut) { Brought::Running } else { Brought::No };
+        return if jobs::copy(h as isize, paths, dir.to_path_buf(), cut, waits) { Brought::Running } else { Brought::No };
     }
     if !shell_paste(h, cut.is_some(), &paths, dir) { return Brought::No; }
     if let Some(clipboard) = cut { cut_arrived(clipboard); }
@@ -130,7 +148,7 @@ pub(crate) fn paste(h: HWND, dir: &Path) {
     }
     let clipboard = clipboard_sequence();
     // this cut is already on its way (the clipboard keeps it until it has arrived)
-    if jobs::moves(clipboard) || MOVING.with_borrow(|m| m.as_ref().is_some_and(|job| job.clipboard == clipboard)) { return; }
+    if jobs::moves(clipboard) { return; }
     // shortcut: "cut" on a phone pastes as a copy, the originals stay
     let Some((paths, cut)) = sh::clip_get() else {
         if !sh::can_paste() { return; } // text, or nothing at all

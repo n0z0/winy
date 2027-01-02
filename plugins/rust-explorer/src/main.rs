@@ -301,7 +301,8 @@ fn main() {
             DispatchMessageW(&msg);
         }
     }
-    sh::clip_keep(); // what was copied here is asked from this program, and it ends
+    // What was copied here is asked from this program, and it ends. What was cut and is on its way is nowhere to be found later
+    if jobs::moves(clipboard_sequence()) { sh::clip_clear() } else { sh::clip_keep() }
     progress::wait_for_all();
     menus::wait_for_office();
 }

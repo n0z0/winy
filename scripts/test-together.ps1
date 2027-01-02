@@ -143,12 +143,29 @@ Remove-Item "$from\*", "$to\*" -Recurse -Force -ErrorAction SilentlyContinue; $n
 [E]::Click($x, $row, $false); Start-Sleep -Milliseconds 300; [E]::Keys(0x11, 0x41); Start-Sleep -Milliseconds 600; [E]::Keys(0x11, 0x43); Start-Sleep 1
 $null = Show 1 $to; [E]::Keys(0x11, 0x56); Start-Sleep -Milliseconds 300; $null = Show 2 $many
 [E]::Click($x, $row, $false); [E]::Keys(0x11, 0x41); Start-Sleep -Milliseconds 300; [E]::Keys(0, 0x2E)
-$early = 0; $null = Until 240 { $there = @([IO.Directory]::GetFiles($to)).Count; $here = Left; if ($here -lt $all -and $there -lt $all) { $script:early++ }; $here -eq 0 -and $there -eq $all }
+$early = 0; $null = Until 240 { $here = Left; $there = @([IO.Directory]::GetFiles($to)).Count; if ($here -lt $all -and $there -lt $all) { $script:early++ }; $here -eq 0 -and $there -eq $all }
 $there = @([IO.Directory]::GetFiles($to)).Count
 Check ($there -eq $all -and (Left) -eq 0) "copied and then deleted: $there arrived, $(Left) left; $(Seen)"
 Check ($early -eq 0) "nothing was deleted before it was copied ($early times seen)"
 Check (@([IO.Directory]::GetFiles($to) | Where-Object { [IO.File]::ReadAllText($_) -ne ([IO.Path]::GetFileNameWithoutExtension($_) -replace 'buang', 'buang ') }).Count -eq 0) 'and every file is whole'
 Check (Until 10 { (Jobs) -eq 0 }) "no window stays: $(Seen)"
+
+Write-Host '== a move that has to wait, and then a delete for good of where it came from'
+New-Item -ItemType Directory "$many\isi" -Force | Out-Null; foreach ($i in 1..$all) { [IO.File]::WriteAllText("$many\isi\buang$i.txt", "buang $i") }
+Set-Content "$many\isi\0 pindah.txt" 'jangan hilang'; Remove-Item "$from\*", "$to\*" -Recurse -Force -ErrorAction SilentlyContinue
+$null = Show 2 $many; Fresh; [E]::Click($x, $row, $false); Start-Sleep -Milliseconds 300; [E]::Keys(0x11, 0x43); Start-Sleep -Milliseconds 700 # the folder
+$null = Show 0 $from; [E]::Keys(0x11, 0x56); $null = Until 5 { Jobs }
+# cut by another program, as from any file manager: into the other tab, while the folder is still being copied
+$list = New-Object Collections.Specialized.StringCollection; $null = $list.Add("$many\isi\0 pindah.txt"); $data = New-Object Windows.Forms.DataObject
+$data.SetFileDropList($list); $data.SetData('Preferred DropEffect', [IO.MemoryStream]::new([byte[]](2, 0, 0, 0))); [Windows.Forms.Clipboard]::SetDataObject($data, $true, 10, 100)
+$null = Show 1 $to; [E]::Keys(0x11, 0x56); Start-Sleep -Milliseconds 300
+$null = Show 2 $many; [E]::Click($x, $row, $false); Start-Sleep -Milliseconds 300; [E]::Keys(0x10, 0x2E); $asked = Until 6 { [E]::Boxes($id) -match '#32770|OperationStatus' }; $at = Seen; [E]::Keys(0, 0x59) # Yes
+Check $asked "a delete for good asks first: $at"
+Check (Until 240 { -not (Test-Path "$many\isi") }) "the folder goes: $(Seen)"
+Check ((Test-Path "$to\0 pindah.txt") -or (Test-Path "$from\isi\0 pindah.txt")) "the file that was to be moved is not lost: $(Seen)"
+Check (Test-Path "$to\0 pindah.txt") "it was moved before the folder went: $(Seen)"
+Check (@([IO.Directory]::GetFiles("$from\isi") | Where-Object { $_ -match 'buang' }).Count -eq $all) 'and the copy of the folder is whole'
+Boxes-Away; $null = Until 10 { (Jobs) -eq 0 }
 
 Write-Host '== back to the short menu'
 Boxes-Away; Set-Content "$from\satu.txt" 'isi'; $null = Show 0 $from; Fresh; Set-Content "$own\full-menu" 1

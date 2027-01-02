@@ -35,7 +35,7 @@ fn deleting_foo_dot_leaves_foo() {
     create_dir_all(d.0.join("proj.")).unwrap();
     put(&d.0.join("proj").join("thesis.txt"), "years");
     let mut found = vec![];
-    walk_in(&d.0.join("proj."), PathBuf::new(), &mut found, None, true).unwrap();
+    walk_in(&d.0.join("proj."), PathBuf::new(), &mut found, None, None).unwrap();
     assert_eq!(found.len(), 1);
 }
 

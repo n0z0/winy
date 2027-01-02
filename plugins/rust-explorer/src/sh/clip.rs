@@ -156,7 +156,7 @@ fn has_clipboard_format(name: PCWSTR) -> bool {
 pub(super) fn preferred_drop_effect(o: &IDataObject) -> Option<u32> {
     unsafe {
         let fmt = FORMATETC { cfFormat: RegisterClipboardFormatW(w!("Preferred DropEffect")) as u16, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: TYMED_HGLOBAL.0 as u32 };
-        let mut m = o.GetData(&fmt).ok()?;
+        let mut m = patiently(10, || o.GetData(&fmt)).ok()?; // not asked again, a cut would become a copy
         let p = GlobalLock(m.u.hGlobal) as *const u32;
         let v = (!p.is_null()).then(|| *p);
         let _ = GlobalUnlock(m.u.hGlobal);

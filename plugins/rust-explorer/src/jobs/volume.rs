@@ -1,9 +1,9 @@
 use super::*;
 use super::copy::{Copied, copy_now};
-use super::walk::{Again, JobError, JobProduct, spawn};
+use super::walk::{JobError, JobProduct, spawn};
 use crate::exact as fs;
 use std::{path::{Path, PathBuf}, sync::{atomic::{AtomicU8, AtomicU32, Ordering::Relaxed}}};
-use winy_common::{t};
+use winy_common::{t, tf};
 use crate::in_use;
 use crate::undo::UndoAction;
 
@@ -189,16 +189,20 @@ pub(super) fn copy_file(src: &Path, dst: &Path, size: u64, unbuffered: bool, p: 
     }
 }
 
+/// The name of a move, in its window and in the status line.
+pub(crate) fn moving() -> &'static str { t!("Перемещение", "Moving", ja: "移動中", pt: "Movendo", zh: "正在移动", es: "Moviendo", de: "Verschieben", fr: "Déplacement", tr: "Taşınıyor", tw: "正在移動", uk: "Переміщення", id: "Memindahkan") }
+
 /// Copies `from` into `to` (names that exist there get " (2)"); `cut` (the clipboard sequence number) = a move across
-/// drives: the sources go away only when every file arrived.
-pub fn copy(h: isize, from: Vec<PathBuf>, to: PathBuf, cut: Option<u32>) -> bool {
+/// drives: the sources go away only when every file arrived. `waits`: another job uses these files, which may have changed what can be
+/// done directly by the time it ends.
+pub fn copy(h: isize, from: Vec<PathBuf>, to: PathBuf, cut: Option<u32>, waits: bool) -> bool {
     let then_delete = cut.is_some();
-    let what = if then_delete { t!("Перемещение", "Moving", ja: "移動中", pt: "Movendo", zh: "正在移动", es: "Moviendo", de: "Verschieben", fr: "Déplacement", tr: "Taşınıyor", tw: "正在移動", uk: "Переміщення", id: "Memindahkan") } else { t!("Копирование", "Copying", ja: "コピー中", pt: "Copiando", zh: "正在复制", es: "Copiando", de: "Kopieren", fr: "Copie", tr: "Kopyalanıyor", tw: "正在複製", uk: "Копіювання", id: "Menyalin") }.to_string();
+    let what = if then_delete { moving() } else { t!("Копирование", "Copying", ja: "コピー中", pt: "Copiando", zh: "正在复制", es: "Copiando", de: "Kopieren", fr: "Copie", tr: "Kopyalanıyor", tw: "正在複製", uk: "Копіювання", id: "Menyalin") }.to_string();
     spawn(h, Order { what, touches: Touches::paste(&from, &to, then_delete), cut }, move |p| {
-        // while it waited a name may have been taken or a file gone away: judged again, as a new paste
-        if p.waited.load(Relaxed) && !crate::actions::direct_copy(&from, &to, then_delete) { return Ok(JobProduct::Again(Again { from, to, cut })); }
+        if (waits || p.waited.load(Relaxed)) && !crate::actions::direct_copy(&from, &to, then_delete) { return super::by_shell::bring(h, &from, &to, cut, p); }
         let pairs = match copy_now(&from, &to, then_delete, p).map_err(|(message, invalidate_undo)| JobError { message, invalidate_undo })? {
             Copied::Done(pairs) => pairs,
+            Copied::WithoutLink(pairs, link) => return Ok(JobProduct::Partial(UndoAction::Copy(pairs), tf!("Скопировано, но без ссылки на папку: {}", "Copied, but without this folder link: {}", ja: "コピーしましたが、次のフォルダー リンクは含まれていません: {}", pt: "Copiado, mas sem este link de pasta: {}", zh: "已复制，但不包含此文件夹链接：{}", cs: "Zkopírováno, ale bez tohoto odkazu na složku: {}", es: "Copiado, pero sin este vínculo a carpeta: {}", de: "Kopiert, aber ohne diese Ordnerverknüpfung: {}", fr: "Copié, mais sans ce lien de dossier : {}", tr: "Kopyalandı, ancak bu klasör bağlantısı olmadan: {}", tw: "已複製，但不包含此資料夾連結：{}", ko: "복사했지만 이 폴더 링크는 제외되었습니다: {}", uk: "Скопійовано, але без цього посилання на теку: {}", id: "Sudah disalin, tetapi tanpa tautan folder ini: {}", link.display()))),
             Copied::Cancelled => return Ok(JobProduct::Invalidate), // the destination was rolled back, the list just refreshes
             Copied::PartiallyMoved(moved) => return Ok(JobProduct::Undo(UndoAction::Move(moved))), // the items already moved stay undoable
         };

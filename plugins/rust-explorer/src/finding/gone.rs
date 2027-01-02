@@ -8,6 +8,9 @@ thread_local! {
     static TITLE: RefCell<(String, String)> = const { RefCell::new((String::new(), String::new())) };
     /// Hits that went while pictures were being made for a search still streaming in.
     static LATER: RefCell<HashSet<PathBuf>> = RefCell::new(HashSet::new());
+    /// What was selected when the last file job began.
+    static BEFORE: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
+    static OWED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// The window's title for a search with `n` hits; kept, so that the count follows when hits are deleted.
@@ -26,25 +29,37 @@ pub(crate) fn after_job(h: HWND) {
     });
 }
 
-/// Its files have changed, without the person asking for a new look: what they have selected stays selected. Returns whether there
-/// was something. Not while they type a name; the folder is then read again by the next poll.
+/// A file job begins: what is selected now belongs to it.
+pub(crate) fn job_begins() { if !desk() { BEFORE.set(selected().2); } }
+
+/// Its files have changed, without the person asking for a new look: what they have selected stays selected. Returns whether that
+/// is something else than when the last job began: then they have gone on to other files. Not while they type a name; the folder is
+/// then read again after that (`owed`).
 pub(crate) fn refresh(h: HWND) -> bool {
     if desk() { after_job(h); return false; }
     let (list, _, keep) = selected();
-    if put(list, LVM_GETEDITCONTROL, 0, 0) != 0 && !ui::searching() { return true; }
+    if put(list, LVM_GETEDITCONTROL, 0, 0) != 0 && !ui::searching() { OWED.set(true); return true; }
     after_job(h);
-    if !keep.is_empty() && !ui::searching() { unsafe { set_selection(&keep, false) }; }
-    !keep.is_empty()
+    if keep.is_empty() || ui::searching() { return false; }
+    unsafe { set_selection(&keep, false) };
+    BEFORE.with_borrow(|b| *b != keep)
 }
+
+/// A reading of the folder that had to wait for the end of a name. A network drive has no poll that would make up for it.
+pub(crate) fn owed(list: HWND) -> bool { OWED.get() && put(list, LVM_GETEDITCONTROL, 0, 0) == 0 }
+
+/// The folder is being read.
+pub(crate) fn settled() { OWED.set(false); }
 
 /// What has just come into the folder on screen is selected, so that it is seen to have come.
 pub(crate) fn select_new(new: &[PathBuf]) {
-    if !desk() && !ui::searching() && !new.is_empty() { unsafe { select_paths(new) }; }
+    let here = || { let dir = cur_dir(); new.iter().any(|p| p.parent().is_some_and(|d| pins::same_path(d, &dir))) };
+    if !desk() && !ui::searching() && here() { unsafe { select_paths(new) }; }
 }
 
 /// Gone, or on a drive that is not there. A hit that cannot be read right now (access denied, a server that is away) stays.
 pub(crate) fn is_missing(p: &Path) -> bool {
-    fs::symlink_metadata(p).is_err_and(|e| matches!(e.raw_os_error().map(|c| c as u32), Some(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND)))
+    crate::exact::symlink_metadata(p).is_err_and(|e| matches!(e.raw_os_error().map(|c| c as u32), Some(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND)))
 }
 
 /// WM_GONE: takes the hits in `gone` out of the list.

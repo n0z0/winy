@@ -38,7 +38,7 @@ thread_local! { static OPEN: RefCell<Vec<(PathBuf, PathBuf)>> = const { RefCell:
 /// Out of an archive that is open like a folder, next to it.
 fn unpack_open(h: HWND, file: PathBuf, names: Vec<String>, to: To) {
     let (arc, dir) = (file.clone(), archive_folder(&file));
-    if jobs::extract(h as isize, vec![Unpack { file, names, dir: dir.clone() }], to) { OPEN.with_borrow_mut(|o| o.push((arc, dir))); }
+    if jobs::extract(h as isize, vec![Unpack { file, names, dir: dir.clone() }], to) { OPEN.with_borrow_mut(|o| { o.retain(|(a, _)| *a != arc); o.push((arc, dir)); }); }
 }
 
 /// The archive that is on screen like a folder, and the folder in it.
@@ -105,9 +105,9 @@ pub(crate) fn run_unpack_row(h: HWND, id: i32) -> bool {
 /// `kept`: the person has selected something else in the meantime.
 pub(crate) fn show_unpacked(h: HWND, new: &[PathBuf], kept: bool) {
     let Some(dir) = new.first().and_then(|p| p.parent()) else { return };
-    let from = OPEN.with_borrow_mut(|o| o.iter().position(|(_, to)| to == dir).map(|i| o.remove(i).0));
     if desk() || ui::searching() { return; }
-    let inside = from.is_some() && from == on_screen().map(|(arc, _)| arc);
+    let shown = on_screen().map(|(arc, _)| arc);
+    let inside = OPEN.with_borrow_mut(|o| o.iter().position(|(arc, to)| to == dir && Some(arc) == shown.as_ref()).map(|i| o.remove(i))).is_some();
     if inside { load(h, dir.to_path_buf()); }
     if inside || !kept { select_new(new); }
 }

@@ -171,7 +171,7 @@ pub fn can_paste_link() -> bool {
 
 pub fn clip_get() -> Option<(Vec<PathBuf>, bool)> {
     unsafe {
-        let o = OleGetClipboard().ok()?;
+        let o = patiently(|| OleGetClipboard()).ok()?;
         let paths = patiently(|| hdrop_paths(&o)).ok().filter(|p| !p.is_empty())?;
         let cut = preferred_drop_effect(&o).is_some_and(|v| v & DROPEFFECT_MOVE.0 != 0);
         Some((paths, cut))

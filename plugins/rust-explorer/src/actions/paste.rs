@@ -158,6 +158,8 @@ pub(crate) fn paste(h: HWND, dir: &Path) {
         return reload(h);
     };
     let new: Vec<PathBuf> = paths.iter().filter_map(|p| p.file_name()).map(|n| dir.join(n)).collect();
+    // the reading below drops it anyway; what is selected after this is the person's own
+    if !desk() { unsafe { set_selection(&[], true) }; }
     let done = bring(h, paths, dir, cut.then_some(clipboard)) == Brought::Done;
     reload(h);
     if done { select_new(&new); }

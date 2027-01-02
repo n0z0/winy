@@ -29,7 +29,7 @@ pub(super) fn has_virtual_files(data: &IDataObject) -> bool {
 /// and virtual files such as RDP clipboard transfers (`FileGroupDescriptorW` + `FileContents`, #617).
 pub fn paste_items(h: *mut c_void, to: &PathBuf) -> Outcome {
     unsafe {
-        let data = match OleGetClipboard() { Ok(d) => d, Err(e) => return Outcome::Failed(e.message()) };
+        let data = match OleGetClipboard() { Ok(d) => d, Err(e) => return Outcome::Failed(super::clip_busy::why_not(e)) };
         match paste_data_object(HWND(h), &data, to) {
             Ok(true) => Outcome::Done,
             Ok(false) => Outcome::Cancelled,

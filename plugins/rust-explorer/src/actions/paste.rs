@@ -33,7 +33,6 @@ fn start_move(h: HWND, paths: Vec<PathBuf>, dest: PathBuf, clipboard: u32) {
     let owner = h as isize;
     let listed = jobs::Listed::new(jobs::moving().into(), jobs::Touches::paste(&paths, &dest, true), Some(clipboard));
     let since = listed.since();
-    job_begins();
     let worker = std::thread::Builder::new().spawn(move || {
         use windows::Win32::System::Ole::{OleInitialize, OleUninitialize};
         let _listed = listed; // until the files are there
@@ -77,7 +76,7 @@ pub(crate) fn finish_move(h: HWND) {
         Err(_) => record_unsupported_since(job.since),
     }
     if job.close { unsafe { PostMessageW(h, WM_CLOSE, 0, 0) }; }
-    else { refresh(h); } // also where it came from
+    else { refresh(h, &[]); } // also where it came from
 }
 
 /// Our own copier can take `paths` into `dir` directly: no name clash other than the items themselves, and writable.
@@ -85,8 +84,7 @@ pub(crate) fn direct_copy(paths: &[PathBuf], dir: &Path, cut: bool) -> bool {
     !(cut && paths.iter().all(|p| jobs::same_volume(p, dir)))
         && (cut || !paths.iter().any(|p| jobs::is_folder_link(p))) // what is behind the link is meant
         && jobs::can_fast_copy(paths, dir) && !jobs::clashes(paths, dir) && jobs::writable(dir)
-        // what may not be taken away asks for an administrator, before everything has been copied
-        && (!cut || paths.iter().filter_map(|p| p.parent()).collect::<std::collections::HashSet<_>>().into_iter().all(jobs::writable))
+        && (!cut || paths.iter().all(|p| jobs::may_go(p))) // else an administrator is asked for, before everything has been copied
 }
 
 /// What became of files that were to be brought into a folder. `Running`: a job or a worker does it, its end comes by itself.
@@ -168,7 +166,7 @@ pub(crate) fn paste(h: HWND, dir: &Path) {
 /// Ctrl+C, Ctrl+X and their buttons. An error is said: else the next paste brings what was copied before.
 pub(crate) fn to_clipboard(h: HWND, paths: &[PathBuf], cut: bool) {
     match real_paths(paths) {
-        Ok(p) => if let Err(e) = sh::clip_set(h, &p, cut && !in_zip()) { warn(h, &e.message()) },
+        Ok(p) => if let Err(e) = sh::clip_set(h, &p, cut && !in_zip()) { warn(h, &e) },
         Err(e) => warn(h, &e),
     }
 }

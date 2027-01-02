@@ -9,7 +9,7 @@ pub(crate) fn job_done(h: HWND, done: jobs::JobDone) {
     };
     if done.invalidate_undo { record_unsupported_since(done.since); }
     else if let Some(undo) = done.undo { record(undo); }
-    let kept = refresh(h); // the person may have gone on to other files while it ran
+    let kept = refresh(h, &done.before); // the person may have gone on to other files while it ran
     if unpacked { show_unpacked(h, &new, kept); } else if !kept { select_new(&new); }
     unsafe { ui::status_dirty(h) };
     if let Some(e) = done.err { warn(h, &e); }

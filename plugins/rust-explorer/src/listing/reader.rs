@@ -102,7 +102,7 @@ pub(crate) unsafe fn refresh_if_changed(h: HWND) { unsafe {
         InvalidateRect(list, ptr::null(), 0); // This PC draws free space from the drive table: no reload, the selection stays
         details::refresh();
     }
-    if owed(list) { refresh(h); return; }
+    if owed(list) { refresh(h, &[]); return; }
     if ui::searching() || this_pc(&dir) || in_zip() || sh::is_portable(&dir) || dir.to_string_lossy().starts_with(r"\\") { return; }
     let root: PathBuf = dir.components().take(2).collect();
     if windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(w(&root.to_string_lossy()).as_ptr()) == 4 { return; } // DRIVE_REMOTE

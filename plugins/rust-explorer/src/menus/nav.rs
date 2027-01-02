@@ -94,7 +94,7 @@ pub(crate) fn nav_menu(h: HWND, path: PathBuf, pinned_row: bool, row: usize, at:
             let message = pins::changed_msg(); // other windows rebuild their pane now, not only when activated
             if message != 0 { unsafe { PostMessageW(HWND_BROADCAST, message, h as usize, 0); } }
         }
-        Ok(sh::MenuChoice::Custom(MENU_COPY_PATH)) => if let Err(e) = sh::clip_text(h, &path_text(std::slice::from_ref(&path))) { warn(h, &e.message()) },
+        Ok(sh::MenuChoice::Custom(MENU_COPY_PATH)) => if let Err(e) = sh::clip_text(h, &path_text(std::slice::from_ref(&path))) { warn(h, &e) },
         Ok(sh::MenuChoice::Custom(MENU_TERM)) => open_term(h, &path),
         Ok(sh::MenuChoice::Custom(MENU_CMD)) => open_cmd(&path),
         Ok(sh::MenuChoice::Custom(MENU_PROPERTIES)) => properties(&path),

@@ -199,7 +199,8 @@ pub fn copy(h: isize, from: Vec<PathBuf>, to: PathBuf, cut: Option<u32>, waits: 
     let then_delete = cut.is_some();
     let what = if then_delete { moving() } else { t!("Копирование", "Copying", ja: "コピー中", pt: "Copiando", zh: "正在复制", es: "Copiando", de: "Kopieren", fr: "Copie", tr: "Kopyalanıyor", tw: "正在複製", uk: "Копіювання", id: "Menyalin") }.to_string();
     spawn(h, Order { what, touches: Touches::paste(&from, &to, then_delete), cut }, move |p| {
-        if (waits || p.waited.load(Relaxed)) && !crate::actions::direct_copy(&from, &to, then_delete) { return super::by_shell::bring(h, &from, &to, cut, p); }
+        if waits { p.waited.store(true, Relaxed); } // the other one may have ended just now
+        if p.waited.load(Relaxed) && !crate::actions::direct_copy(&from, &to, then_delete) { return super::by_shell::bring(h, &from, &to, cut, p); }
         let pairs = match copy_now(&from, &to, then_delete, p).map_err(|(message, invalidate_undo)| JobError { message, invalidate_undo })? {
             Copied::Done(pairs) => pairs,
             Copied::WithoutLink(pairs, link) => return Ok(JobProduct::Partial(UndoAction::Copy(pairs), tf!("Скопировано, но без ссылки на папку: {}", "Copied, but without this folder link: {}", ja: "コピーしましたが、次のフォルダー リンクは含まれていません: {}", pt: "Copiado, mas sem este link de pasta: {}", zh: "已复制，但不包含此文件夹链接：{}", cs: "Zkopírováno, ale bez tohoto odkazu na složku: {}", es: "Copiado, pero sin este vínculo a carpeta: {}", de: "Kopiert, aber ohne diese Ordnerverknüpfung: {}", fr: "Copié, mais sans ce lien de dossier : {}", tr: "Kopyalandı, ancak bu klasör bağlantısı olmadan: {}", tw: "已複製，但不包含此資料夾連結：{}", ko: "복사했지만 이 폴더 링크는 제외되었습니다: {}", uk: "Скопійовано, але без цього посилання на теку: {}", id: "Sudah disalin, tetapi tanpa tautan folder ini: {}", link.display()))),

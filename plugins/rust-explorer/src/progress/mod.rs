@@ -156,6 +156,12 @@ pub(super) unsafe fn job_ended(job: &Progress) {
     }
 }
 
+/// Called from a job's worker thread when the shell goes on with the job and shows that in a window of its own.
+pub(super) unsafe fn hand_over(job: &Progress) {
+    let h = job.window.swap(0, Ordering::Relaxed) as HWND;
+    if !h.is_null() { PostMessageW(h, WM_JOB_ENDED, 1, 0); }
+}
+
 /// Refresh the snapshot from the job; when it is over, latch the completed state (once); the caller then
 /// closes the window after a short pause.
 unsafe fn tick(hw: HWND) -> bool {
@@ -235,6 +241,7 @@ unsafe extern "system" fn proc(hw: HWND, msg: u32, wp: usize, lp: isize) -> LRES
     match msg {
         WM_PAINT => { paint(hw); 0 },
         WM_ERASEBKGND => 1,
+        WM_JOB_ENDED if wp == 1 => { DestroyWindow(hw); 0 } // not WM_CLOSE, which stops the job
         WM_TIMER | WM_JOB_ENDED => { refresh(hw); 0 },
         WM_MOUSEMOVE => {
             let hit = hit(hw, x, y);

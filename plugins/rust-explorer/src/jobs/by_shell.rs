@@ -3,7 +3,7 @@
 //! window instead, a delete that waits for this job would have taken them away first.
 use super::{Progress, background_io_ends, walk::{JobDone, JobError, JobProduct}};
 use crate::{actions::still_there, sh, undo::UndoAction};
-use std::{path::{Path, PathBuf}, sync::atomic::Ordering::Relaxed};
+use std::path::{Path, PathBuf};
 use windows::Win32::System::Ole::{OleInitialize, OleUninitialize};
 use windows_sys::Win32::UI::WindowsAndMessaging::IsWindow;
 
@@ -14,15 +14,18 @@ pub(super) fn bring(h: isize, from: &[PathBuf], to: &Path, cut: Option<u32>, p: 
     let plan: Vec<(PathBuf, PathBuf)> = if super::clashes(&from, to) { vec![] } else {
         from.iter().filter_map(|p| p.file_name().map(|n| (p.clone(), to.join(n)))).collect()
     };
+    if !p.wait() { return Ok(JobProduct::None); }
+    unsafe { crate::progress::hand_over(p) }; // the shell shows its own, with a Cancel button that works
     background_io_ends();
     unsafe { OleInitialize(None) }.map_err(|e| e.to_string())?;
-    let owner = if unsafe { IsWindow(h as _) } != 0 { h } else { p.window.load(Relaxed) }; // for the questions of the shell
+    let owner = if unsafe { IsWindow(h as _) } != 0 { h } else { 0 }; // for the questions of the shell
     let outcome = sh::fileop(owner as _, if cut.is_some() { sh::Op::Move } else { sh::Op::Copy }, &from, &to.to_path_buf());
     unsafe { OleUninitialize() };
     let there = |p: &Path| crate::exact::symlink_metadata(p).is_ok();
+    let changed = || plan.is_empty() || plan.iter().any(|(src, dst)| there(dst) || !there(src));
     match outcome {
-        sh::Outcome::Cancelled => { p.stop(); Ok(JobProduct::None) }
-        sh::Outcome::Failed(message) => Err(JobError { message, invalidate_undo: plan.is_empty() || plan.iter().any(|(src, dst)| there(dst) || !there(src)) }),
+        sh::Outcome::Cancelled => { p.stop(); Ok(if changed() { JobProduct::Invalidate } else { JobProduct::None }) }
+        sh::Outcome::Failed(message) => Err(JobError { message, invalidate_undo: changed() }),
         sh::Outcome::Done => {
             let known = plan.len() == from.len() && plan.iter().all(|(src, dst)| !crate::pins::same_path(src, dst) && there(dst));
             let undo = known.then(|| if cut.is_some() { UndoAction::Move(plan) } else { UndoAction::Copy(plan) });

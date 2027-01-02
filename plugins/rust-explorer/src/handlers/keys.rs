@@ -105,7 +105,7 @@ pub(crate) unsafe fn handle_list_key(h: HWND, vk: u32, mods: u32) -> bool {
                 delete_in_background(h, &paths);
             }
             Action::ExplorerCopyPath => if !paths.is_empty() {
-                let _ = sh::clip_text(h, &path_text(&paths));
+                if let Err(e) = sh::clip_text(h, &path_text(&paths)) { warn(h, &e); }
             }
             Action::ExplorerPasteShortcut => if !this_pc(&dir) && !in_zip() {
                 let made = paste_shortcuts(h, &dir);

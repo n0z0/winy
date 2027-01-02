@@ -9,6 +9,7 @@ mod portable;
 mod fileop;
 mod rename_sink;
 mod clip;
+mod clip_busy;
 #[allow(clippy::duplicate_mod)]
 mod menu_util;
 mod menu_wait;

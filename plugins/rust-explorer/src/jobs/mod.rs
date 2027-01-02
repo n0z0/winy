@@ -234,7 +234,7 @@ pub(crate) use volume::moving;
 pub(crate) use volume::{clear_seek_cache, seek_penalty, long_path};
 #[cfg(test)]
 use volume::{BIG, SEEK_CACHE, copy_file, drive_slot};
-pub use walk::{free_name, can_fast_copy, clashes, writable, same_volume};
+pub use walk::{free_name, can_fast_copy, clashes, writable, may_go, same_volume};
 pub(crate) use walk::{JobDone, is_folder_link, is_itself};
 #[cfg(test)]
 use walk::{outermost, path_inside, walk};
@@ -287,7 +287,7 @@ mod tests {
         assert!(writable(&dir));
         assert!(!file.exists());
         fs::write(&file, b"keep").unwrap();
-        assert!(!writable(&dir));
+        assert!(writable(&dir), "a file of nearly the same name is not in the way");
         assert_eq!(fs::read(&file).unwrap(), b"keep");
         fs::remove_file(file).unwrap();
         fs::remove_dir(dir).unwrap();

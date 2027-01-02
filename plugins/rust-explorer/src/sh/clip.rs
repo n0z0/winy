@@ -1,6 +1,6 @@
 use std::{ffi::c_void, path::PathBuf};
 use windows::{core::*, Win32::{Foundation::*, System::{Com::*, DataExchange::{IsClipboardFormatAvailable, RegisterClipboardFormatW}, Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock}, Ole::*}, UI::Shell::{Common::ITEMIDLIST, *}}};
-use super::{fileop::{wide, item}, drop_util::hdrop_paths};
+use super::{clip_busy::{patiently, why_not}, fileop::{wide, item}, drop_util::hdrop_paths};
 
 /// Background thumbnail loaders: GetImage for each (era, row, path) asked for, result posted to the main window.
 /// Several threads: a folder seen for the first time has its pictures made one by one by their handlers (3D models,
@@ -102,33 +102,19 @@ pub unsafe fn pad_group(src: *mut c_void) -> *mut c_void {
 
 /// Puts `paths` on the system clipboard like Explorer: the shell's own data object plus the "Preferred DropEffect"
 /// marker (copy or cut), so Ctrl+V works in a real Explorer window and in other file managers.
-pub fn clip_set(h: *mut c_void, paths: &[PathBuf], cut: bool) -> Result<()> {
+pub fn clip_set(h: *mut c_void, paths: &[PathBuf], cut: bool) -> std::result::Result<(), String> { put_files(h, paths, cut).map_err(why_not) }
+
+fn put_files(h: *mut c_void, paths: &[PathBuf], cut: bool) -> Result<()> {
     unsafe {
         let data: IDataObject = ui(HWND(h), paths)?;
         set_preference(&data, if cut { DROPEFFECT_MOVE.0 } else { DROPEFFECT_COPY.0 })?;
-        patiently(10, || OleSetClipboard(&data))
+        patiently(|| OleSetClipboard(&data))
     }
 }
 
 /// What was copied no longer needs this thread. Without this it is gone with the thread.
 pub fn clip_keep() {
-    let _ = patiently(60, || unsafe { OleFlushClipboard() });
-}
-
-/// Another program can have the clipboard open just now: one that looks at every copy does so at this very moment.
-fn patiently<T>(tries: u32, what: impl Fn() -> Result<T>) -> Result<T> {
-    use windows::Win32::UI::WindowsAndMessaging::{MSG, PEEK_MESSAGE_REMOVE_TYPE, PM_NOREMOVE, PeekMessageW};
-    const PM_QS_SENDMESSAGE: u32 = 0x40 << 16;
-    let mut n = 1;
-    loop {
-        match what() {
-            Err(e) if e.code() == CLIPBRD_E_CANT_OPEN && n < tries => n += 1,
-            r => return r,
-        }
-        // that program may be asking this thread for the files: without an answer it would not let go
-        let _ = unsafe { PeekMessageW(&mut MSG::default(), None, 0, 0, PEEK_MESSAGE_REMOVE_TYPE(PM_NOREMOVE.0 | PM_QS_SENDMESSAGE)) };
-        std::thread::sleep(std::time::Duration::from_millis(25));
-    }
+    let _ = patiently(|| unsafe { OleFlushClipboard() });
 }
 
 pub(super) fn set_preference(data: &IDataObject, effect: u32) -> Result<()> {
@@ -156,7 +142,7 @@ fn has_clipboard_format(name: PCWSTR) -> bool {
 pub(super) fn preferred_drop_effect(o: &IDataObject) -> Option<u32> {
     unsafe {
         let fmt = FORMATETC { cfFormat: RegisterClipboardFormatW(w!("Preferred DropEffect")) as u16, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: TYMED_HGLOBAL.0 as u32 };
-        let mut m = patiently(10, || o.GetData(&fmt)).ok()?; // not asked again, a cut would become a copy
+        let mut m = patiently(|| o.GetData(&fmt)).ok()?; // not asked again, a cut would become a copy
         let p = GlobalLock(m.u.hGlobal) as *const u32;
         let v = (!p.is_null()).then(|| *p);
         let _ = GlobalUnlock(m.u.hGlobal);
@@ -186,7 +172,7 @@ pub fn can_paste_link() -> bool {
 pub fn clip_get() -> Option<(Vec<PathBuf>, bool)> {
     unsafe {
         let o = OleGetClipboard().ok()?;
-        let paths = patiently(10, || hdrop_paths(&o)).ok().filter(|p| !p.is_empty())?;
+        let paths = patiently(|| hdrop_paths(&o)).ok().filter(|p| !p.is_empty())?;
         let cut = preferred_drop_effect(&o).is_some_and(|v| v & DROPEFFECT_MOVE.0 != 0);
         Some((paths, cut))
     }
@@ -195,11 +181,13 @@ pub fn clip_get() -> Option<(Vec<PathBuf>, bool)> {
 pub fn clip_clear() { unsafe { let _ = OleSetClipboard(None); } }
 
 /// Plain text on the clipboard ("Copy as path").
-pub fn clip_text(h: *mut c_void, text: &str) -> Result<()> {
+pub fn clip_text(h: *mut c_void, text: &str) -> std::result::Result<(), String> { put_text(h, text).map_err(why_not) }
+
+fn put_text(h: *mut c_void, text: &str) -> Result<()> {
     use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
     let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
     unsafe {
-        OpenClipboard(Some(HWND(h)))?;
+        patiently(|| OpenClipboard(Some(HWND(h))))?;
         let put = (|| {
             EmptyClipboard()?;
             let hg = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2)?;

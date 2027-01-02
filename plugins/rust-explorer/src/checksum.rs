@@ -109,7 +109,7 @@ unsafe extern "system" fn on_event(h: HWND, event: u32, button: WPARAM, _: LPARA
         TDN_CREATED => { SetForegroundWindow(h); }
         TDN_TIMER => dialog.tick(h),
         TDN_BUTTON_CLICKED if button == FIRST_ID as usize => if let Some(Err(e)) = dialog.hash.get().map(|hash| sh::clip_text(h, hash)) {
-            warn(h, &e.message());
+            warn(h, &e);
             return 1; // S_FALSE: the box stays
         },
         _ => {}

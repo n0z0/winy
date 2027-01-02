@@ -8,8 +8,6 @@ thread_local! {
     static TITLE: RefCell<(String, String)> = const { RefCell::new((String::new(), String::new())) };
     /// Hits that went while pictures were being made for a search still streaming in.
     static LATER: RefCell<HashSet<PathBuf>> = RefCell::new(HashSet::new());
-    /// What was selected when the last file job began.
-    static BEFORE: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
     static OWED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -29,24 +27,22 @@ pub(crate) fn after_job(h: HWND) {
     });
 }
 
-/// A file job begins: what is selected now belongs to it.
-pub(crate) fn job_begins() { if !desk() { BEFORE.set(selected().2); } }
-
 /// Its files have changed, without the person asking for a new look: what they have selected stays selected. Returns whether that
-/// is something else than when the last job began: then they have gone on to other files. Not while they type a name; the folder is
-/// then read again after that (`owed`).
-pub(crate) fn refresh(h: HWND) -> bool {
+/// is something else than `before`, when the job began: then they have gone on to other files. Not while they type a name; the folder
+/// is then read again after that (`owed`).
+pub(crate) fn refresh(h: HWND, before: &[PathBuf]) -> bool {
     if desk() { after_job(h); return false; }
     let (list, _, keep) = selected();
     if put(list, LVM_GETEDITCONTROL, 0, 0) != 0 && !ui::searching() { OWED.set(true); return true; }
     after_job(h);
     if keep.is_empty() || ui::searching() { return false; }
     unsafe { set_selection(&keep, false) };
-    BEFORE.with_borrow(|b| *b != keep)
+    keep != before
 }
 
-/// A reading of the folder that had to wait for the end of a name. A network drive has no poll that would make up for it.
-pub(crate) fn owed(list: HWND) -> bool { OWED.get() && put(list, LVM_GETEDITCONTROL, 0, 0) == 0 }
+/// A reading of the folder that had to wait for the end of a name. A network drive has no poll that would make up for it. Tried once:
+/// its server may be away by now.
+pub(crate) fn owed(list: HWND) -> bool { OWED.get() && put(list, LVM_GETEDITCONTROL, 0, 0) == 0 && OWED.replace(false) }
 
 /// The folder is being read.
 pub(crate) fn settled() { OWED.set(false); }

@@ -168,7 +168,7 @@ Check (@([IO.Directory]::GetFiles("$from\isi") | Where-Object { $_ -match 'buang
 Boxes-Away; $null = Until 10 { (Jobs) -eq 0 }
 
 Write-Host '== back to the short menu'
-Boxes-Away; Set-Content "$from\satu.txt" 'isi'; $null = Show 0 $from; Fresh; Set-Content "$own\full-menu" 1
+Boxes-Away; Remove-Item "$from\*", "$to\*" -Recurse -Force -ErrorAction SilentlyContinue; Set-Content "$from\satu.txt" 'isi'; $null = Show 0 $from; Fresh; Set-Content "$own\full-menu" 1
 $rows = Menu-At $row; Check ($rows -contains "Go back to Winy's short menu") "the long menu says how to get rid of it: $(($rows | Select-Object -First 5) -join ', ')"
 Check ([E]::Pick("Go back to Winy's short menu")) 'it can be clicked'
 $null = Until 8 { [E]::Menu() -contains 'Show more options' }; $rows = @([E]::Menu())

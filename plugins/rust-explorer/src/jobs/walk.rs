@@ -6,9 +6,9 @@ use crate::undo::UndoAction;
 /// What a job posts back to the window as WM_JOB: the error (if any), an undo record for a finished file
 /// operation, and whether a failed job already changed the disk (so older undo entries must be blocked).
 /// `cut`: a cut that fully arrived, with its clipboard sequence number (the clipboard may be emptied now).
-/// `since`: how far the undo history was when the job began. What came later did not go by it.
+/// `since`: how far the undo history was when the job began; what came later did not go by it. `before`: what was selected then.
 #[derive(Default)]
-pub(crate) struct JobDone { pub err: Option<String>, pub undo: Option<UndoAction>, pub invalidate_undo: bool, pub cut: Option<u32>, pub since: u64 }
+pub(crate) struct JobDone { pub err: Option<String>, pub undo: Option<UndoAction>, pub invalidate_undo: bool, pub cut: Option<u32>, pub since: u64, pub before: Vec<PathBuf> }
 
 pub(crate) enum JobProduct { Undo(UndoAction), Moved(UndoAction, u32), Partial(UndoAction, String), Invalidate, Done(JobDone), None }
 
@@ -20,7 +20,6 @@ impl From<String> for JobError {
 
 /// Puts a job in the list and makes its window. `at_once`: the caller waits for the end, so the window comes to the front now.
 pub(super) fn begin(h: isize, order: Order, at_once: bool) -> Option<Arc<Progress>> {
-    crate::finding::job_begins();
     let p = Progress::of(order);
     running::add(&p);
     if !unsafe { crate::progress::show(&p, at_once) } {
@@ -40,6 +39,7 @@ pub(super) fn complete(p: &Progress, failed: bool) {
 
 /// Runs a worker and posts its error and undo record back as WM_JOB.
 pub(super) fn spawn(h: isize, order: Order, f: impl FnOnce(&Arc<Progress>) -> Result<JobProduct, JobError> + Send + 'static) -> bool {
+    let before = if crate::desk() { vec![] } else { crate::selected().2 };
     let Some(p) = begin(h, order, false) else { return false };
     let ticker = std::thread::spawn({
         let p = p.clone();
@@ -54,13 +54,15 @@ pub(super) fn spawn(h: isize, order: Order, f: impl FnOnce(&Arc<Progress>) -> Re
     std::thread::spawn(move || {
         background_io(); // the whole job (walking, copying, deleting) stays friendly to the UI and other apps
         let r = if running::turn(&p) { f(&p) } else { Ok(JobProduct::None) };
-        let none = || JobDone { since: p.since, ..JobDone::default() };
+        // one that waited goes by what it waited for: together with this job, that cannot be taken back alone any more
+        let since = if p.waited.load(Relaxed) { u64::MAX } else { p.since };
+        let none = || JobDone { since, ..JobDone::default() };
         let done = match r {
             Ok(JobProduct::Undo(undo)) => JobDone { undo: Some(undo), ..none() },
             Ok(JobProduct::Moved(undo, seq)) => JobDone { undo: Some(undo), cut: Some(seq), ..none() },
             Ok(JobProduct::Partial(undo, err)) => JobDone { err: Some(err), undo: Some(undo), ..none() },
             Ok(JobProduct::Invalidate) => JobDone { invalidate_undo: true, ..none() },
-            Ok(JobProduct::Done(done)) => JobDone { since: p.since, ..done },
+            Ok(JobProduct::Done(done)) => JobDone { since, ..done },
             Ok(JobProduct::None) => none(),
             Err(e) => JobDone { err: Some(e.message), invalidate_undo: e.invalidate_undo, ..none() },
         };
@@ -69,8 +71,9 @@ pub(super) fn spawn(h: isize, order: Order, f: impl FnOnce(&Arc<Progress>) -> Re
             if let Some(e) = &done.err { crate::warn(std::ptr::null_mut(), e); }
         }
         complete(&p, done.err.is_some());
+        // at once: a job that waited for this one must not be heard of before it
+        let _ = crate::wm::JOB.post(h, JobDone { before, ..done });
         let _ = ticker.join();
-        let _ = crate::wm::JOB.post(h, done);
     });
     true
 }
@@ -207,6 +210,15 @@ pub fn writable(dir: &Path) -> bool {
     static TRY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0); // jobs ask for the same folder at the same time
     let t = dir.join(format!(".winy-{}-{}.tmp", std::process::id(), TRY.fetch_add(1, Relaxed)));
     fs::OpenOptions::new().write(true).create_new(true).share_mode(0).custom_flags(FILE_FLAG_DELETE_ON_CLOSE).open(fs::exact(&t)).is_ok()
+}
+
+/// It may be taken away without an administrator. That is asked of the item itself: in C:\ a person may make no files, and yet move
+/// a folder of their own.
+pub fn may_go(p: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::{Foundation::ERROR_ACCESS_DENIED, Storage::FileSystem::{DELETE, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT}};
+    let it = fs::OpenOptions::new().access_mode(DELETE).share_mode(7).custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).open(fs::exact(p));
+    !it.is_err_and(|e| e.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32)) // one that is in use is asked about later
 }
 
 /// Same volume: a move is a rename there, the shell does that instantly.

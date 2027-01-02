@@ -63,7 +63,7 @@ pub(crate) fn zip_menu(h: HWND, paths: &[PathBuf], at: Option<POINT>) {
             unsafe { activate(h, p.clone(), is_dir) };
         },
         2 => match materialize(&arc, &names) {
-            Ok(v) => if let Err(e) = sh::clip_set(h, &v, false) { warn(h, &e.message()) },
+            Ok(v) => if let Err(e) = sh::clip_set(h, &v, false) { warn(h, &e) },
             Err(e) => warn(h, &e),
         },
         HERE_ROW => unpack_open(h, arc, names, To::Here),
